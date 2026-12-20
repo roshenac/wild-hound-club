@@ -207,6 +207,17 @@ export interface TrainingLogIn {
   notes: string;
 }
 
+export interface LogMedia {
+  id: string;
+  content_type: string;
+}
+
+export interface PracticeLogIn extends TrainingLogIn {
+  dog_id: string;
+  skill_slug: string | null;
+  stage: number | null;
+}
+
 export interface TrainingLog extends TrainingLogIn {
   id: string;
   owner_id: string;
@@ -215,7 +226,56 @@ export interface TrainingLog extends TrainingLogIn {
   dog_name: string;
   pod_id: string | null;
   skill_slug: string | null;
+  stage: number | null;
+  media: LogMedia[];
   created_at: string;
+}
+
+// ---- Phase 2 progression (backend/routers/training.py) ----
+export type StageStatus = "locked" | "available" | "in_progress" | "pending_approval" | "completed";
+
+export interface StageState {
+  number: number;
+  accessible: boolean;
+  status: StageStatus;
+  checked: number[];
+  checklist: string[];
+  feedback: string;
+  completed_at: string | null;
+}
+
+export interface SkillProgress {
+  skill: SkillDetail;
+  unlocked: boolean;
+  passed: boolean;
+  stages: StageState[];
+}
+
+export interface Approval {
+  id: string;
+  dog_id: string;
+  dog_name: string;
+  owner_name: string;
+  owner_email: string;
+  skill_slug: string;
+  skill_name: string;
+  submitted_at: string | null;
+  practice_logs: number;
+}
+
+export interface StageEdit {
+  number: number;
+  points: number;
+  objectives: string;
+  instructions: string;
+  exercises: string[];
+  guidance: string;
+}
+
+export interface SkillEdit {
+  name: string;
+  description: string;
+  stages: StageEdit[];
 }
 
 export interface PodMessage {
@@ -260,5 +320,55 @@ export interface Achievement {
   title: string;
   detail: string;
   dog_id: string;
+  created_at: string;
+}
+
+// ---- Phase 3 rewards (backend/routers/rewards.py) ----
+export type ClaimStatus = "requested" | "processing" | "dispatched" | "fulfilled" | "cancelled";
+
+export interface Address {
+  name: string;
+  line1: string;
+  line2: string;
+  city: string;
+  postcode: string;
+}
+
+export interface RewardState {
+  key: string;
+  order: number;
+  title: string;
+  threshold: number | null;
+  reward: string;
+  kind: string;
+  physical: boolean;
+  eligible: boolean;
+  progress_note: string;
+  claim_status: ClaimStatus | null;
+  claimed_at: string | null;
+}
+
+export interface Claim {
+  id: string;
+  dog_id: string;
+  dog_name: string;
+  owner_id: string;
+  owner_name: string;
+  owner_email: string;
+  milestone_key: string;
+  title: string;
+  reward: string;
+  physical: boolean;
+  address: Address | null;
+  status: ClaimStatus;
+  note: string;
+  created_at: string;
+  updated_at: string | null;
+}
+
+export interface LedgerRow {
+  id: string;
+  points: number;
+  reason: string;
   created_at: string;
 }

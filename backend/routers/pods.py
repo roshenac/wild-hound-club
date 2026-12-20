@@ -166,7 +166,7 @@ async def get_pod(pod_id: str, me: dict = Depends(current_member)):
             dog=PodMemberDog(id=d["id"], name=d["name"], breed=d.get("breed", ""), has_photo=bool(d.get("photo_path"))) if d else None,
             share_progress=m.get("share_progress", True), progress_visible=visible,
             checkins_done=await db.pod_checkins.count_documents({"pod_id": pod_id, "user_id": m["user_id"]}) if visible else None,
-            sessions_logged=await db.training_logs.count_documents({"pod_id": pod_id, "owner_id": m["user_id"]}) if visible else None,
+            sessions_logged=await db.training_logs.count_documents({"pod_id": pod_id, "owner_id": m["user_id"], "is_deleted": {"$ne": True}}) if visible else None,
             completed=bool(m.get("completed_at")) if visible else None,
         ))
     mine = next((m for m in members if m["user_id"] == me["user_id"]), None)
@@ -243,7 +243,7 @@ async def pod_sessions(pod_id: str, me: dict = Depends(current_member)):
     _, members = await _pod_for_member(pod_id, me)
     visible = [m["user_id"] for m in members
                if m["user_id"] == me["user_id"] or m.get("share_progress", True) or me["role"] == "admin"]
-    docs = await db.training_logs.find({"pod_id": pod_id, "owner_id": {"$in": visible}}, {"_id": 0}).sort("date", -1).to_list(500)
+    docs = await db.training_logs.find({"pod_id": pod_id, "owner_id": {"$in": visible}, "is_deleted": {"$ne": True}}, {"_id": 0}).sort("date", -1).to_list(500)
     return [TrainingLog(**d) for d in docs]
 
 
@@ -256,7 +256,7 @@ async def log_pod_session(pod_id: str, body: TrainingLogIn, me: dict = Depends(c
     log = TrainingLog(owner_id=me["user_id"], owner_name=_first_name(me), dog_id=mine["dog_id"],
                       dog_name=dog["name"] if dog else "", pod_id=pod_id, skill_slug=pod.get("skill_slug"), **body.model_dump())
     await db.training_logs.insert_one({**log.model_dump(), "date": body.date.isoformat()})
-    if await db.training_logs.count_documents({"dog_id": mine["dog_id"]}) >= 10:
+    if await db.training_logs.count_documents({"dog_id": mine["dog_id"], "is_deleted": {"$ne": True}}) >= 10:
         try:
             await db.achievements.insert_one({"id": str(uuid.uuid4()), "key": f"consistency-club:{mine['dog_id']}",
                                               "badge": "consistency-club", "title": "Consistency Club",
@@ -266,12 +266,6 @@ async def log_pod_session(pod_id: str, body: TrainingLogIn, me: dict = Depends(c
         except DuplicateKeyError:
             pass
     return log
-
-
-@router.get("/training-logs", response_model=list[TrainingLog])
-async def my_training_logs(me: dict = Depends(current_member)):
-    docs = await db.training_logs.find({"owner_id": me["user_id"]}, {"_id": 0}).sort("date", -1).to_list(1000)
-    return [TrainingLog(**d) for d in docs]
 
 
 @router.get("/pods/{pod_id}/certificate")

@@ -76,7 +76,7 @@ export function DogFormDialog({ open, onOpenChange, dog }: { open: boolean; onOp
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md" data-testid="dog-form-dialog">
+      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-md" data-testid="dog-form-dialog">
         <DialogHeader>
           <DialogTitle className="font-heading text-xl text-forest">{dog ? `Edit ${dog.name}` : "Add a dog"}</DialogTitle>
           <DialogDescription>Each dog keeps its own skills, practice history and points.</DialogDescription>

@@ -116,6 +116,17 @@ class TrainingLogIn(BaseModel):
         return v
 
 
+class LogMedia(BaseModel):
+    id: str
+    content_type: str
+
+
+class PracticeLogIn(TrainingLogIn):
+    dog_id: str
+    skill_slug: Optional[str] = None
+    stage: Optional[int] = Field(None, ge=1, le=5)
+
+
 class TrainingLog(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     owner_id: str
@@ -124,6 +135,8 @@ class TrainingLog(BaseModel):
     dog_name: str = ""
     pod_id: Optional[str] = None
     skill_slug: Optional[str] = None
+    stage: Optional[int] = None
+    media: list[LogMedia] = []
     date: date
     duration_min: int
     outcome: Outcome

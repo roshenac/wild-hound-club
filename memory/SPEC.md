@@ -51,5 +51,22 @@ Bottom/top nav: Train (/, /skills, /logged) · Connect (/connect pods, /connect/
 ## Agreed spec for next build: Monthly pack matching
 Auto-generate DRAFT packs on the 1st (opted-in active members only), match on location/radius/availability/interests/dog compatibility (dog safety first, never force unsuitable groups, 3-5 ideal, smaller OK), admin review/edit/approve/reject, manual run/re-run, notify only after approval, avoid repeat pairings using match history.
 
+## Phase 2 – Training (built)
+- stage_progress {id, dog_id, owner_id, skill_slug, stage 1-5, checked[], status available|in_progress|pending_approval|completed, feedback, submitted_at, completed_at, approved_by}
+- Rules: skill must be unlocked (default Loose-Lead Legends or skill_unlocks); Level n needs n-1 completed; Stretch (5) needs Level 4. Checklist = stage.exercises (fallback single item "I've worked through this level's objectives").
+  Levels 1-3 + Stretch: member ticks all → complete → points via points_ledger source_key stage:<dog>:<slug>:<n> (once). Stretch → achievement stretch-star.
+  Level 4: submit → pending_approval → admin /admin Approvals approve (points +20, skill_passes, achievement skill-master, notification) or send back with feedback.
+- Admin manual unlock POST /api/admin/dogs/{dog}/unlocks (+unlock points once, source_key unlock:<dog>:<slug>) — member sheet in /admin Members. Paid unlocks come in Phase 4.
+- Admin skill editor (/admin Training): name, description, per-level points/objectives/instructions/exercises/guidance.
+- Practice logs: /api/training-logs GET (filters dog_id, skill_slug, from, to), POST, PUT /{id}, POST /bulk-delete (soft delete), POST/GET /{id}/media (photos/videos ≤50MB, max 6). UI /logged: filters, Group by Skill, Select Multiple + delete, edit, add. "Log practice" on each level.
+## Phase 3 – Rewards (built)
+- reward_claims {id, dog_id, owner_id, milestone_key unique per dog, title, reward, physical, address (UK), status requested|processing|dispatched|fulfilled|cancelled, note}
+- Eligibility server-side: rank → points ≥ threshold; membership-active; attend-10-walks (walk_bookings attended); all-14-skills-passed. Digital-only rewards (Digital Badge / App Title) are fulfilled immediately; physical require address.
+- GET /api/dogs/{id}/rewards, POST /api/dogs/{id}/rewards/{key}/claim, GET /api/dogs/{id}/points-history; admin GET/PATCH /api/admin/reward-claims, PUT /api/admin/milestones/{key}. /admin Rewards tab.
+- Seed state: member's dog Luna has 78 pts, Loose-Lead Legends passed, Reliable Recalls L1-3 done, claimed Trail Dog Starter (fulfilled) + Trail Dog Rookie (dispatched, test claim).
+
+## Pending user requests (next builds, in order)
+Phase 4 Stripe (membership £35/mo, £4.99 unlocks, codes) → Merch Shop (user skipped questions; defaults: editable placeholder products, UK-only delivery, flat delivery fee, stock tracking) → Phase 5 bookings → Phase 6 admin/launch (About editing, reporting, rate limiting, account deletion, PWA offline).
+
 ## Not yet built (by design)
 Stage completion & practice logs, unlock purchases, Stripe, membership codes, reward claims, bookings, assessments, admin content editing, reporting, service worker/offline, rate limiting, account deletion.

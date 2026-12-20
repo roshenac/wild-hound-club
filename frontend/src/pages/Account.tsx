@@ -27,15 +27,22 @@ export default function Account() {
   const { data: cfg } = useConfig();
   const qc = useQueryClient();
   const [form, setForm] = useState<ProfileUpdate>({ first_name: "", last_name: "", phone: "", country: "" });
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
 
+  // Fill the form once per account; background refetches never overwrite what's being typed.
   useEffect(() => {
-    if (me) setForm({ first_name: me.first_name, last_name: me.last_name, phone: me.phone, country: me.country });
-  }, [me]);
+    if (me && loadedFor !== me.user_id) {
+      setForm({ first_name: me.first_name, last_name: me.last_name, phone: me.phone, country: me.country });
+      setLoadedFor(me.user_id);
+    }
+  }, [me, loadedFor]);
+  const dirty = !!me && (["first_name", "last_name", "phone", "country"] as const).some((k) => form[k].trim() !== (me[k] ?? ""));
 
   const save = useMutation({
     mutationFn: () => apiPatch<Profile>("/me", form),
     onSuccess: (p) => {
       qc.setQueryData(["me"], p);
+      setForm({ first_name: p.first_name, last_name: p.last_name, phone: p.phone, country: p.country });
       toast.success("Your details have been saved");
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -88,10 +95,13 @@ export default function Account() {
             </div>
             {field("phone", "Phone", "tel")}
             {field("country", "Country")}
-            <div className="sm:col-span-2">
-              <Button type="submit" disabled={save.isPending || !me} data-testid="account-save-button">
+            <div className="sticky bottom-24 z-10 flex items-center gap-3 rounded-xl bg-white/95 py-2 sm:col-span-2 lg:static lg:bg-transparent">
+              <Button type="submit" disabled={save.isPending || !me || !dirty} data-testid="account-save-button">
                 {save.isPending ? "Saving…" : "Save details"}
               </Button>
+              <span className="text-xs text-sage" data-testid="account-save-state">
+                {dirty ? "You have unsaved changes" : "All changes saved"}
+              </span>
             </div>
           </form>
         </Panel>

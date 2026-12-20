@@ -122,9 +122,19 @@ async def dog_skills(dog_id: str, member: dict = Depends(current_member)):
     await _get_dog(dog_id, member)
     skills = await active_skills()
     unlocked = await unlocked_slugs(dog_id, skills)
+    passed = {p["skill_slug"] for p in await db.skill_passes.find({"dog_id": dog_id}, {"_id": 0, "skill_slug": 1}).to_list(100)}
+    started = {p["skill_slug"] for p in await db.stage_progress.find(
+        {"dog_id": dog_id, "status": {"$in": ["in_progress", "completed", "pending_approval"]}}, {"_id": 0, "skill_slug": 1}).to_list(500)}
+
+    def status(slug: str) -> str:
+        if slug in passed:
+            return "passed"
+        if slug not in unlocked:
+            return "locked"
+        return "in_progress" if slug in started else "not_started"
+
     return [SkillCard(slug=s["slug"], order=s["order"], name=s["name"], description=s["description"],
-                      requires_all_previous=s.get("requires_all_previous", False),
-                      status="not_started" if s["slug"] in unlocked else "locked") for s in skills]
+                      requires_all_previous=s.get("requires_all_previous", False), status=status(s["slug"])) for s in skills]
 
 
 @router.get("/dogs/{dog_id}/overview", response_model=Overview)

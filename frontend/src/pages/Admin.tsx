@@ -13,6 +13,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyState, Panel } from "@/components/ui-kit";
 import { AdminPods, AdminReports } from "@/pages/AdminPods";
+import { AdminApprovals, AdminSkills, UnlockSkill } from "@/pages/AdminTraining";
+import { AdminRewards } from "@/pages/AdminRewards";
 import { apiGet, apiPatch, apiPut, errorMessage } from "@/lib/api";
 import { dogAge, useConfig, useMe } from "@/lib/hooks";
 import type { AppConfig, Dog, MemberRow, MembersResponse, SkillRef } from "@/lib/types";
@@ -33,14 +35,17 @@ function MemberDogs({ member, onClose }: { member: MemberRow | null; onClose: ()
         <div className="grid gap-3 px-4">
           {dogs?.length === 0 && <EmptyState>No dogs registered.</EmptyState>}
           {dogs?.map((d) => (
-            <div key={d.id} className="flex items-center gap-3 rounded-xl border border-tan p-3" data-testid={`admin-dog-${d.id}`}>
-              <DogAvatar dog={d} className="size-11" />
-              <div>
-                <div className="font-medium text-forest">{d.name}</div>
-                <div className="text-xs text-sage">
-                  {d.breed || "Breed not set"} · {dogAge(d.date_of_birth)}
+            <div key={d.id} className="rounded-xl border border-tan p-3" data-testid={`admin-dog-${d.id}`}>
+              <div className="flex items-center gap-3">
+                <DogAvatar dog={d} className="size-11" />
+                <div>
+                  <div className="font-medium text-forest">{d.name}</div>
+                  <div className="text-xs text-sage">
+                    {d.breed || "Breed not set"} · {dogAge(d.date_of_birth)}
+                  </div>
                 </div>
               </div>
+              <UnlockSkill dogId={d.id} />
             </div>
           ))}
         </div>
@@ -147,15 +152,19 @@ export default function Admin() {
         </div>
 
         <Tabs defaultValue="members">
-          <TabsList data-testid="admin-tabs">
+          <TabsList className="h-auto flex-wrap" data-testid="admin-tabs">
             <TabsTrigger value="members" data-testid="admin-tab-members">Members</TabsTrigger>
             <TabsTrigger value="pods" data-testid="admin-tab-pods">Training Pods</TabsTrigger>
             <TabsTrigger value="reports" data-testid="admin-tab-reports">Reports</TabsTrigger>
+            <TabsTrigger value="approvals" data-testid="admin-tab-approvals">Approvals</TabsTrigger>
             <TabsTrigger value="training" data-testid="admin-tab-training">Training</TabsTrigger>
+            <TabsTrigger value="rewards" data-testid="admin-tab-rewards">Rewards</TabsTrigger>
           </TabsList>
           <TabsContent value="pods" className="mt-4"><AdminPods /></TabsContent>
           <TabsContent value="reports" className="mt-4"><AdminReports /></TabsContent>
-          <TabsContent value="training" className="mt-4"><MonthlySkill cfg={cfg} /></TabsContent>
+          <TabsContent value="approvals" className="mt-4"><AdminApprovals /></TabsContent>
+          <TabsContent value="rewards" className="mt-4"><AdminRewards /></TabsContent>
+          <TabsContent value="training" className="mt-4 grid gap-4"><MonthlySkill cfg={cfg} /><AdminSkills /></TabsContent>
           <TabsContent value="members" className="mt-4">
         <Panel testId="admin-members-panel">
           <div className="mb-3 flex flex-wrap items-center gap-3">

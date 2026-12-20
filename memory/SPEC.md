@@ -1,4 +1,4 @@
-# Wild Hound Club — SPEC (Phase 1 built)
+# Wild Hound Club — SPEC (Phase 1 + Training Pods built)
 
 Dog-training progression PWA. Stack: FastAPI + MongoDB (motor) backend, Vite/React 19/TS frontend,
 Emergent-managed Clerk sign-in (email + password, email verification, password reset), Emergent object storage (dog photos).
@@ -30,5 +30,25 @@ Admin: GET /admin/members, GET /admin/members/{uid}/dogs, PATCH /admin/members/{
 /sign-in, /sign-up (Clerk), / Home, /skills, /skills/:slug, /rewards, /booking, /logged, /about, /dogs, /account, /account/security (Clerk UserProfile), /admin.
 Mobile bottom nav (6 items) / desktop top nav. Active dog persisted in localStorage (whc.activeDog).
 
-## Not yet built (by design, Phase 2+)
+## Skill structure
+Each skill: Level 1 – Foundation (+5), Level 2 – Developing (+5), Level 3 – Advanced (+5), Level 4 – Mastery (+20), Stretch Goal (+8, optional=True, never blocks completion). Skill Master = 4 formal levels.
+
+## Navigation (round 2)
+Bottom/top nav: Train (/, /skills, /logged) · Connect (/connect pods, /connect/pack placeholder) · Explore (/booking, /explore placeholder) · Progress (/rewards, /progress/passport) · About. Section sub-tabs rendered by AppShell.
+
+## Training Pods
+- pods {id, name, objective, category (6 fixed), skill_slug?, start_date, duration_weeks 1-12, capacity 3-5, weekly_target_sessions, cancelled}
+  status derived from dates (open before start, active, completed after end; cancelled flag). Joinable while open or in week 1 and not full.
+- pod_members {pod_id,user_id,dog_id,status active|left|removed,share_progress,completed_at}; one unfinished pod per dog.
+- pod_checkins unique(pod,user,week) — week from server date. Checking in all weeks → completed_at + achievement "wild-hound-graduate" + notification.
+- training_logs {owner_id,dog_id,pod_id?,date,duration_min,outcome great|good|tough,location,notes} — 10 logs for a dog → "consistency-club" achievement.
+- pod_messages (text or media up to 50MB video/photo via object storage, served only to pod members), reports (members report messages; admin dismiss/remove).
+- notifications (in-app bell). achievements {key unique, badge, title, detail, dog_id}.
+- Visibility: non-members get 404 on pod detail/messages/sessions/media; members with share_progress=false have progress hidden from others (not admins). Pod co-members can see each other's dog photo.
+- Admin (/admin tabs Members | Training Pods | Reports | Training): create/edit/cancel pods, add member+dog (notifies), remove member, moderate reports.
+
+## Agreed spec for next build: Monthly pack matching
+Auto-generate DRAFT packs on the 1st (opted-in active members only), match on location/radius/availability/interests/dog compatibility (dog safety first, never force unsuitable groups, 3-5 ideal, smaller OK), admin review/edit/approve/reject, manual run/re-run, notify only after approval, avoid repeat pairings using match history.
+
+## Not yet built (by design)
 Stage completion & practice logs, unlock purchases, Stripe, membership codes, reward claims, bookings, assessments, admin content editing, reporting, service worker/offline, rate limiting, account deletion.

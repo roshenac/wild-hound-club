@@ -23,11 +23,15 @@ export default function SkillDetail() {
             <span className="absolute top-5 -left-[29px] flex size-4 items-center justify-center rounded-full border-2 border-tan bg-white" />
             <Panel>
               <div className="flex items-baseline justify-between gap-3">
-                <h3 className="text-lg font-semibold text-forest">
-                  Stage {st.number}: {st.title}
-                </h3>
-                <span className="rounded-full bg-moss-soft px-2.5 py-0.5 text-xs font-semibold text-forest">+{st.points} pts</span>
+                <h3 className="text-lg font-semibold text-forest">{st.title}</h3>
+                <span className="flex items-center gap-1.5">
+                  {st.optional && <span className="rounded-full border border-[#CDBB8A] px-2 py-0.5 text-[11px] font-semibold text-[#8C6A38]">Optional achievement</span>}
+                  <span className="rounded-full bg-moss-soft px-2.5 py-0.5 text-xs font-semibold text-forest">+{st.points} pts</span>
+                </span>
               </div>
+              {st.optional && (
+                <p className="mt-1 text-xs text-sage">Beyond Level 4. Never required to complete the skill, earn the certificate or progress.</p>
+              )}
               <dl className="mt-3 grid gap-2 text-sm">
                 <div>
                   <dt className="text-[11px] tracking-[0.08em] text-sage uppercase">Objectives</dt>
@@ -45,7 +49,7 @@ export default function SkillDetail() {
           </li>
         ))}
       </ol>
-      <PhaseNote>Stage content, completion and practice logging arrive in Phase 2. Placeholder text is editable by admins.</PhaseNote>
+      <PhaseNote>Four formal levels; completing all four earns Skill Master. Level content, completion and skill logging arrive next. Placeholder text is editable by admins.</PhaseNote>
     </div>
   );
 }

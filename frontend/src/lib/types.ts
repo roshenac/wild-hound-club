@@ -42,6 +42,7 @@ export interface Stage {
   number: number;
   title: string;
   points: number;
+  optional: boolean;
   objectives: string;
   instructions: string;
   exercises: string[];
@@ -127,4 +128,137 @@ export interface MemberRow {
 export interface MembersResponse {
   roles: string[];
   members: MemberRow[];
+}
+
+// ---- Training Pods (backend/models/pods.py) ----
+export type PodStatus = "open" | "active" | "completed" | "cancelled";
+export type Outcome = "great" | "good" | "tough";
+
+export interface PodIn {
+  name: string;
+  objective: string;
+  category: string;
+  skill_slug: string | null;
+  start_date: string;
+  duration_weeks: number;
+  capacity: number;
+  weekly_target_sessions: number;
+}
+
+export interface PodSummary {
+  id: string;
+  name: string;
+  objective: string;
+  category: string;
+  skill_slug: string | null;
+  start_date: string;
+  end_date: string;
+  duration_weeks: number;
+  capacity: number;
+  weekly_target_sessions: number;
+  status: PodStatus;
+  current_week: number;
+  member_count: number;
+  participation_pct: number;
+  is_member: boolean;
+  my_dog_id: string | null;
+  my_completed: boolean;
+}
+
+export interface PodMemberView {
+  user_id: string;
+  first_name: string;
+  is_me: boolean;
+  dog: { id: string; name: string; breed: string; has_photo: boolean } | null;
+  share_progress: boolean;
+  progress_visible: boolean;
+  checkins_done: number | null;
+  sessions_logged: number | null;
+  completed: boolean | null;
+}
+
+export interface CheckIn {
+  id: string;
+  week: number;
+  sessions_done: number;
+  confidence: number;
+  note: string;
+  created_at: string;
+}
+
+export interface PodDetail extends PodSummary {
+  members: PodMemberView[];
+  my_share_progress: boolean;
+  my_checkins: CheckIn[];
+  current_week_checked_in: boolean;
+}
+
+export interface CheckInIn {
+  sessions_done: number;
+  confidence: number;
+  note: string;
+}
+
+export interface TrainingLogIn {
+  date: string;
+  duration_min: number;
+  outcome: Outcome;
+  location: string;
+  notes: string;
+}
+
+export interface TrainingLog extends TrainingLogIn {
+  id: string;
+  owner_id: string;
+  owner_name: string;
+  dog_id: string;
+  dog_name: string;
+  pod_id: string | null;
+  skill_slug: string | null;
+  created_at: string;
+}
+
+export interface PodMessage {
+  id: string;
+  pod_id: string;
+  user_id: string;
+  author_name: string;
+  text: string;
+  media_id: string | null;
+  media_type: string | null;
+  is_me: boolean;
+  created_at: string;
+}
+
+export interface Report {
+  id: string;
+  kind: "pod_message";
+  target_id: string;
+  pod_id: string;
+  pod_name: string;
+  reporter_id: string;
+  reporter_email: string;
+  reason: string;
+  message_text: string;
+  message_author: string;
+  status: "open" | "dismissed" | "removed";
+  created_at: string;
+}
+
+export interface AppNotification {
+  id: string;
+  text: string;
+  link: string;
+  read: boolean;
+  created_at: string;
+}
+
+export interface Achievement {
+  id: string;
+  key: string;
+  badge: string;
+  title: string;
+  detail: string;
+  dog_id: string;
+  created_at: string;
 }

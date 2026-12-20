@@ -7,13 +7,16 @@ from lib.db import db
 
 PLACEHOLDER = "PLACEHOLDER: content to be supplied by Wild Hound Club."
 
+# Four formal levels + an optional Stretch Goal (never blocks completion or certificates).
+# Points carried over from the mock-up's five stages (5/5/5/20, stretch 8).
 STAGES = [
-    (1, "Teaching Basics", 5),
-    (2, "Building Reliability", 5),
-    (3, "Real-World Practice", 5),
-    (4, "Pass Criteria", 20),
-    (5, "Stretch Goal", 8),
+    (1, "Level 1 – Foundation", 5, False),
+    (2, "Level 2 – Developing", 5, False),
+    (3, "Level 3 – Advanced", 5, False),
+    (4, "Level 4 – Mastery", 20, False),
+    (5, "Stretch Goal", 8, True),
 ]
+OLD_TITLES = ["Teaching Basics", "Building Reliability", "Real-World Practice", "Pass Criteria", "Stretch Goal"]
 
 # (slug, name, description) — names and descriptions exactly as in the mock-up's Skills Overview.
 SKILLS = [
@@ -69,11 +72,18 @@ async def seed_defaults() -> None:
             "default_unlocked": slug == "loose-lead-legends",
             "requires_all_previous": slug == "trail-etiquette-pro",
             "active": True,
-            "stages": [{"number": n, "title": t, "points": p, "objectives": PLACEHOLDER,
+            "stages": [{"number": n, "title": t, "points": p, "optional": o, "objectives": PLACEHOLDER,
                         "instructions": PLACEHOLDER, "exercises": [], "guidance": PLACEHOLDER}
-                       for n, t, p in STAGES],
+                       for n, t, p, o in STAGES],
             "created_at": now,
         }}, upsert=True)
+    # one-off migration: skills still on the original stage names move to the level structure
+    async for sk in db.skills.find({"stages.title": "Teaching Basics"}, {"_id": 0, "slug": 1, "stages": 1}):
+        stages = sk["stages"]
+        if [st["title"] for st in stages] == OLD_TITLES:
+            for st, (n, t, p, o) in zip(stages, STAGES):
+                st.update({"title": t, "optional": o})
+            await db.skills.update_one({"slug": sk["slug"]}, {"$set": {"stages": stages}})
     for key, order, title, threshold, reward, kind in MILESTONES:
         await db.milestones.update_one({"key": key}, {"$setOnInsert": {
             "key": key, "order": order, "title": title, "threshold": threshold,

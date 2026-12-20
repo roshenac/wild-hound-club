@@ -99,7 +99,15 @@ async def upload_photo(dog_id: str, file: UploadFile = File(...), member: dict =
 
 @router.get("/dogs/{dog_id}/photo")
 async def get_photo(dog_id: str, member: dict = Depends(current_member)):
-    doc = await _get_dog(dog_id, member)
+    doc = await db.dogs.find_one({"id": dog_id, **_scope(member)}, {"_id": 0})
+    if not doc:
+        # pod co-members may see each other's dog photos (name/photo only; nothing else is exposed)
+        theirs = await db.pod_members.find({"dog_id": dog_id, "status": "active"}, {"_id": 0, "pod_id": 1}).to_list(50)
+        shared = await db.pod_members.find_one({"pod_id": {"$in": [t["pod_id"] for t in theirs]},
+                                                "user_id": member["user_id"], "status": "active"})
+        doc = await db.dogs.find_one({"id": dog_id}, {"_id": 0}) if shared else None
+    if not doc:
+        raise HTTPException(404, "Dog not found")
     if not doc.get("photo_path"):
         raise HTTPException(404, "No photo")
     try:
@@ -150,3 +158,13 @@ async def dog_overview(dog_id: str, member: dict = Depends(current_member)):
             skills_passed=await db.skill_passes.count_documents({"dog_id": dog_id}),
         ),
     )
+
+
+@router.get("/dogs/{dog_id}/achievements")
+async def dog_achievements(dog_id: str, member: dict = Depends(current_member)):
+    await _get_dog(dog_id, member)
+    docs = await db.achievements.find({"dog_id": dog_id}, {"_id": 0, "user_id": 0}).sort("created_at", -1).to_list(200)
+    for d in docs:
+        if d.get("created_at") and d["created_at"].tzinfo is None:
+            d["created_at"] = d["created_at"].replace(tzinfo=timezone.utc)
+    return docs

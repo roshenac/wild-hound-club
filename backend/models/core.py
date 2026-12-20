@@ -67,6 +67,7 @@ class Stage(BaseModel):
     number: int
     title: str
     points: int
+    optional: bool = False
     objectives: str = ""
     instructions: str = ""
     exercises: list[str] = []

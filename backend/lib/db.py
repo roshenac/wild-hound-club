@@ -35,6 +35,19 @@ INDEXES: dict[str, list[IndexModel]] = {
     "walk_bookings": [IndexModel([("dog_id", ASCENDING), ("status", ASCENDING)], name="dog_status")],
     "assessment_bookings": [IndexModel([("dog_id", ASCENDING), ("status", ASCENDING)], name="dog_status")],
     "skill_passes": [IndexModel([("dog_id", ASCENDING)], name="dog_id")],
+    "pods": [IndexModel([("id", ASCENDING)], name="id", unique=True),
+             IndexModel([("start_date", ASCENDING)], name="start_date")],
+    "pod_members": [IndexModel([("pod_id", ASCENDING), ("user_id", ASCENDING)], name="pod_user", unique=True),
+                    IndexModel([("user_id", ASCENDING), ("status", ASCENDING)], name="user_status"),
+                    IndexModel([("dog_id", ASCENDING), ("status", ASCENDING)], name="dog_status")],
+    "pod_checkins": [IndexModel([("pod_id", ASCENDING), ("user_id", ASCENDING), ("week", ASCENDING)], name="pod_user_week", unique=True)],
+    "training_logs": [IndexModel([("owner_id", ASCENDING), ("date", DESCENDING)], name="owner_date"),
+                      IndexModel([("pod_id", ASCENDING), ("owner_id", ASCENDING)], name="pod_owner")],
+    "pod_messages": [IndexModel([("pod_id", ASCENDING), ("is_deleted", ASCENDING), ("created_at", DESCENDING)], name="pod_created")],
+    "reports": [IndexModel([("created_at", DESCENDING)], name="created")],
+    "achievements": [IndexModel([("key", ASCENDING)], name="key", unique=True),
+                     IndexModel([("dog_id", ASCENDING)], name="dog_id")],
+    "notifications": [IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)], name="user_created")],
 }
 
 

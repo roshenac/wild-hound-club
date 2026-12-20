@@ -1,0 +1,9 @@
+{"passed":5,"failed":0,"bugs":[],"action_items":[],"retest_needed":false,
+"notes":"Clerk integration used (ticket sign-in, 401/403/404 verified). Object storage: pod media upload/download PNG verified via API and UI inline render; storage-specific extras (413, soft-delete) not separately tested. Admin check posts a message/report in the TEST Loose Lead Pod created by the seed (adds new tscheck- messages only; seed rows untouched; share toggle restored to true). Seed pod 'Hello pod' report untouched.",
+"checks":[
+{"criterion":"Pods API: admin CRUD, join rules, check-in once/week, sessions, messages, media, privacy, 401/403/404, report/moderation, completion+badge+notification","name":"test_tscheck_pods.py (3 tests)","lane":"backend","status":"passed","evidence":"3 passed; 409 duplicate/dual-pod join, 409 second check-in, 403 member->admin, 404 non-member, 415 bad media, wild-hound-graduate badge present"},
+{"criterion":"Primary nav (5 mobile items, sub-tabs) + skill 4 levels + Stretch Goal","name":"nav-and-skill-levels","lane":"browser","status":"passed","evidence":"390px; all nav-mobile items, section tabs and Level 1-4/Stretch Goal/Optional achievement visible"},
+{"criterion":"Member join, discussion, media, report, session, check-in, completion, passport, bell","name":"member-pod-join-and-complete","lane":"browser","status":"passed","evidence":"full flow passed; participation 50%, completed badge, notification, passport badge"},
+{"criterion":"Admin pod create/edit/assign/remove/cancel and report removal","name":"admin-pods-and-reports","lane":"browser","status":"passed","evidence":"passed; removed message gone from API list"},
+{"criterion":"Privacy hides progress (via public preview URL)","name":"pod-privacy-hides-progress-preview","lane":"browser","status":"passed","evidence":"'Keeps progress private' shown to other member"}
+]}

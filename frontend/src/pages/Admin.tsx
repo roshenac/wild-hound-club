@@ -10,7 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyState, Panel } from "@/components/ui-kit";
+import { AdminPods, AdminReports } from "@/pages/AdminPods";
 import { apiGet, apiPatch, apiPut, errorMessage } from "@/lib/api";
 import { dogAge, useConfig, useMe } from "@/lib/hooks";
 import type { AppConfig, Dog, MemberRow, MembersResponse, SkillRef } from "@/lib/types";
@@ -144,8 +146,17 @@ export default function Admin() {
           </Panel>
         </div>
 
-        <MonthlySkill cfg={cfg} />
-
+        <Tabs defaultValue="members">
+          <TabsList data-testid="admin-tabs">
+            <TabsTrigger value="members" data-testid="admin-tab-members">Members</TabsTrigger>
+            <TabsTrigger value="pods" data-testid="admin-tab-pods">Training Pods</TabsTrigger>
+            <TabsTrigger value="reports" data-testid="admin-tab-reports">Reports</TabsTrigger>
+            <TabsTrigger value="training" data-testid="admin-tab-training">Training</TabsTrigger>
+          </TabsList>
+          <TabsContent value="pods" className="mt-4"><AdminPods /></TabsContent>
+          <TabsContent value="reports" className="mt-4"><AdminReports /></TabsContent>
+          <TabsContent value="training" className="mt-4"><MonthlySkill cfg={cfg} /></TabsContent>
+          <TabsContent value="members" className="mt-4">
         <Panel testId="admin-members-panel">
           <div className="mb-3 flex flex-wrap items-center gap-3">
             <h2 className="flex items-center gap-2 text-lg font-semibold text-forest">
@@ -200,7 +211,9 @@ export default function Admin() {
             </TableBody>
           </Table>
         </Panel>
-        <p className="text-xs text-sage italic">Training, events, assessments, rewards and reporting tools are added to this dashboard in later phases.</p>
+          </TabsContent>
+        </Tabs>
+        <p className="text-xs text-sage italic">Pack matching review, events, assessments, rewards and reporting tools are added to this dashboard in later builds.</p>
       </main>
       <MemberDogs member={viewing} onClose={() => setViewing(null)} />
     </div>

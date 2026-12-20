@@ -1,5 +1,6 @@
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
-import { Award, CalendarDays, Compass, Home, Info, NotebookPen, Plus, Settings, Shield, LogOut, Dog as DogIcon, ChevronDown } from "lucide-react";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Compass, Info, Mountain, Plus, Settings, Shield, LogOut, Dog as DogIcon, ChevronDown, Users, Award } from "lucide-react";
+import { NotificationBell } from "@/components/NotificationBell";
 import { BrandMark } from "@/components/BrandMark";
 import { DogAvatar } from "@/components/DogAvatar";
 import {
@@ -14,14 +15,55 @@ import { useActiveDog, useMe } from "@/lib/hooks";
 import { endSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
-export const NAV = [
-  { to: "/", label: "Home", icon: Home, end: true },
-  { to: "/skills", label: "Skills", icon: Compass },
-  { to: "/rewards", label: "Rewards", icon: Award },
-  { to: "/booking", label: "Booking", icon: CalendarDays },
-  { to: "/logged", label: "Logged", icon: NotebookPen },
-  { to: "/about", label: "About", icon: Info },
+// Primary sections (Train / Connect / Explore / Progress / About) with their sub-pages.
+export const SECTIONS = [
+  {
+    key: "train", label: "Train", icon: Compass, to: "/",
+    match: (p: string) => p === "/" || p.startsWith("/skills") || p.startsWith("/logged"),
+    tabs: [{ to: "/", label: "Dashboard", end: true }, { to: "/skills", label: "14 Skills" }, { to: "/logged", label: "Training Logs" }],
+  },
+  {
+    key: "connect", label: "Connect", icon: Users, to: "/connect",
+    match: (p: string) => p.startsWith("/connect"),
+    tabs: [{ to: "/connect", label: "Training Pods", end: true }, { to: "/connect/pack", label: "Find Your Pack" }],
+  },
+  {
+    key: "explore", label: "Explore", icon: Mountain, to: "/booking",
+    match: (p: string) => p.startsWith("/booking") || p.startsWith("/explore"),
+    tabs: [{ to: "/booking", label: "Walks & Assessments" }, { to: "/explore", label: "Adventures" }],
+  },
+  {
+    key: "progress", label: "Progress", icon: Award, to: "/rewards",
+    match: (p: string) => p.startsWith("/rewards") || p.startsWith("/progress"),
+    tabs: [{ to: "/rewards", label: "Points & Rewards" }, { to: "/progress/passport", label: "Adventure Passport" }],
+  },
+  { key: "about", label: "About", icon: Info, to: "/about", match: (p: string) => p.startsWith("/about"), tabs: [] },
 ];
+
+function SectionTabs() {
+  const { pathname } = useLocation();
+  const section = SECTIONS.find((s) => s.match(pathname));
+  if (!section || section.tabs.length === 0 || pathname.split("/").length > 3) return null;
+  return (
+    <div className="-mx-4 mb-5 overflow-x-auto px-4 md:mx-0 md:px-0" data-testid={`section-tabs-${section.key}`}>
+      <div className="flex w-max gap-1 rounded-full border border-tan bg-white p-1">
+        {section.tabs.map((t) => (
+          <NavLink
+            key={t.to}
+            to={t.to}
+            end={"end" in t ? t.end : false}
+            data-testid={`section-tab-${t.to.replace(/\//g, "-").replace(/^-$/, "-dashboard")}`}
+            className={({ isActive }) =>
+              cn("rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap text-sage transition-colors hover:text-forest", isActive && "bg-forest text-cream hover:text-cream")
+            }
+          >
+            {t.label}
+          </NavLink>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function DogSwitcher() {
   const { dogs, activeDog, setActiveDogId } = useActiveDog();
@@ -89,6 +131,7 @@ function AccountMenu() {
 }
 
 export default function AppShell() {
+  const { pathname } = useLocation();
   return (
     <div className="min-h-dvh bg-canvas">
       <header className="sticky top-0 z-30 border-b border-tan/80 bg-canvas/85 backdrop-blur-md">
@@ -98,31 +141,30 @@ export default function AppShell() {
             <span className="hidden font-heading text-lg whitespace-nowrap text-forest min-[440px]:inline md:text-xl">Wild Hound Club</span>
           </Link>
           <nav className="ml-6 hidden items-center gap-1 lg:flex" aria-label="Main">
-            {NAV.map((n) => (
-              <NavLink
-                key={n.to}
+            {SECTIONS.map((n) => (
+              <Link
+                key={n.key}
                 to={n.to}
-                end={n.end}
-                data-testid={`nav-desktop-${n.label.toLowerCase()}`}
-                className={({ isActive }) =>
-                  cn(
-                    "rounded-lg px-3 py-2 text-sm font-medium text-sage transition-colors hover:bg-cream/70 hover:text-forest",
-                    isActive && "bg-cream text-forest",
-                  )
-                }
+                data-testid={`nav-desktop-${n.key}`}
+                className={cn(
+                  "rounded-lg px-3 py-2 text-sm font-semibold tracking-wide text-sage uppercase transition-colors hover:bg-cream/70 hover:text-forest",
+                  n.match(pathname) && "bg-cream text-forest",
+                )}
               >
                 {n.label}
-              </NavLink>
+              </Link>
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-2">
             <DogSwitcher />
+            <NotificationBell />
             <AccountMenu />
           </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-[1120px] px-4 pt-6 pb-28 md:px-6 lg:pb-16">
+        <SectionTabs />
         <Outlet />
       </main>
 
@@ -130,31 +172,24 @@ export default function AppShell() {
         aria-label="Main"
         className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-tan bg-white/95 backdrop-blur-md lg:hidden"
       >
-        <ul className="mx-auto grid max-w-xl grid-cols-6">
-          {NAV.map((n) => (
-            <li key={n.to}>
-              <NavLink
-                to={n.to}
-                end={n.end}
-                data-testid={`nav-mobile-${n.label.toLowerCase()}`}
-                className={({ isActive }) =>
-                  cn(
-                    "flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium text-sage transition-colors",
-                    isActive && "text-forest",
-                  )
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    <span className={cn("flex h-7 w-11 items-center justify-center rounded-full transition-colors", isActive && "bg-cream")}>
-                      <n.icon className="size-[18px]" strokeWidth={isActive ? 2.2 : 1.7} aria-hidden />
-                    </span>
-                    {n.label}
-                  </>
-                )}
-              </NavLink>
-            </li>
-          ))}
+        <ul className="mx-auto grid max-w-xl grid-cols-5">
+          {SECTIONS.map((n) => {
+            const isActive = n.match(pathname);
+            return (
+              <li key={n.key}>
+                <Link
+                  to={n.to}
+                  data-testid={`nav-mobile-${n.key}`}
+                  className={cn("flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium text-sage transition-colors", isActive && "text-forest")}
+                >
+                  <span className={cn("flex h-7 w-11 items-center justify-center rounded-full transition-colors", isActive && "bg-cream")}>
+                    <n.icon className="size-[18px]" strokeWidth={isActive ? 2.2 : 1.7} aria-hidden />
+                  </span>
+                  {n.label}
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       </nav>
     </div>

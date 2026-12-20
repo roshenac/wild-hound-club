@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, formatDistanceToNow } from "date-fns";
-import { ArrowLeft, EyeOff, Flag, Paperclip, Send, Trophy } from "lucide-react";
+import { ArrowLeft, Download, EyeOff, Flag, Paperclip, Send, Trophy } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -16,6 +16,7 @@ import { DogAvatar } from "@/components/DogAvatar";
 import { EmptyState, Panel, ProgressBar } from "@/components/ui-kit";
 import { apiBlob, apiGet, apiPatch, apiPost, apiUpload, errorMessage } from "@/lib/api";
 import type { CheckInIn, Dog, Outcome, PodDetail as Pod, PodMessage, TrainingLog, TrainingLogIn } from "@/lib/types";
+import { downloadCertificate } from "@/lib/certificate";
 import { cn } from "@/lib/utils";
 import { PodStatusPill, ddmm } from "@/pages/Connect";
 
@@ -385,6 +386,7 @@ export default function PodDetail() {
     onError: (e) => toast.error(errorMessage(e)),
   });
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [downloading, setDownloading] = useState(false);
 
   return (
     <div>
@@ -428,8 +430,23 @@ export default function PodDetail() {
               </div>
             </div>
             {pod.my_completed && (
-              <div className="mt-4 inline-flex items-center gap-2 rounded-full bg-cream px-3 py-1.5 text-sm font-semibold text-forest" data-testid="pod-completed-badge">
-                <Trophy className="size-4" /> Challenge complete — Wild Hound Graduate
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-2 rounded-full bg-cream px-3 py-1.5 text-sm font-semibold text-forest" data-testid="pod-completed-badge">
+                  <Trophy className="size-4" /> Challenge complete — Wild Hound Graduate
+                </span>
+                <Button
+                  size="sm"
+                  className="bg-cream text-forest hover:bg-white"
+                  disabled={downloading}
+                  onClick={async () => {
+                    setDownloading(true);
+                    await downloadCertificate(pod.id, pod.members.find((m) => m.is_me)?.dog?.name ?? "dog");
+                    setDownloading(false);
+                  }}
+                  data-testid="pod-certificate-download-button"
+                >
+                  <Download className="size-4" /> {downloading ? "Preparing…" : "Download certificate"}
+                </Button>
               </div>
             )}
           </header>

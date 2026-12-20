@@ -12,6 +12,7 @@ from pymongo.errors import DuplicateKeyError
 from starlette.concurrency import run_in_threadpool
 
 from lib.auth import current_member, require_role
+from lib.certificate import render_certificate
 from lib.dates import today_iso
 from lib.db import db
 from models.pods import (POD_CATEGORIES, AssignIn, CheckIn, CheckInIn, JoinIn, MessageIn, Notification,
@@ -271,6 +272,28 @@ async def log_pod_session(pod_id: str, body: TrainingLogIn, me: dict = Depends(c
 async def my_training_logs(me: dict = Depends(current_member)):
     docs = await db.training_logs.find({"owner_id": me["user_id"]}, {"_id": 0}).sort("date", -1).to_list(1000)
     return [TrainingLog(**d) for d in docs]
+
+
+@router.get("/pods/{pod_id}/certificate")
+async def pod_certificate(pod_id: str, me: dict = Depends(current_member)):
+    """Graduation certificate for the caller's own completed membership of this pod."""
+    pod = await db.pods.find_one({"id": pod_id}, {"_id": 0})
+    mine = await db.pod_members.find_one({"pod_id": pod_id, "user_id": me["user_id"]}, {"_id": 0})
+    if not pod or not mine:
+        raise HTTPException(404, "Pod not found")
+    if not mine.get("completed_at"):
+        raise HTTPException(403, "The certificate unlocks once you've completed every weekly check-in")
+    dog = await db.dogs.find_one({"id": mine["dog_id"]}, {"_id": 0})
+    if not dog:
+        raise HTTPException(404, "This dog's profile has been removed")
+    ach = await db.achievements.find_one({"key": f"pod-graduate:{pod_id}:{mine['dog_id']}"}, {"_id": 0}) or {}
+    owner = " ".join(x for x in [me.get("first_name"), me.get("last_name")] if x) or _first_name(me)
+    pdf = await run_in_threadpool(
+        render_certificate, dog_name=dog["name"], owner_name=owner, pod_name=pod["name"], category=pod["category"],
+        weeks=pod["duration_weeks"], completed_at=mine["completed_at"], certificate_id=ach.get("id", mine.get("id", pod_id)))
+    safe = "".join(ch for ch in dog["name"] if ch.isalnum() or ch in "-_") or "dog"
+    return Response(content=pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="wild-hound-certificate-{safe}.pdf"'})
 
 
 # ---------- discussion ----------

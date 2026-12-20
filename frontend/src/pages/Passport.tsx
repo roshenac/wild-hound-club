@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Award, Footprints, Mountain, Repeat, ScanSearch, Star, Trophy } from "lucide-react";
+import { Award, Download, Footprints, Mountain, Repeat, ScanSearch, Star, Trophy } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { downloadCertificate } from "@/lib/certificate";
 import { EmptyState, PageHeader, Panel, PhaseNote, ProgressBar } from "@/components/ui-kit";
 import { apiGet } from "@/lib/api";
 import { useActiveDog } from "@/lib/hooks";
@@ -62,14 +64,24 @@ export default function Passport() {
               <EmptyState>No badges yet. Complete a Training Pod or log sessions to earn your first.</EmptyState>
             ) : (
               <ol className="grid gap-2">
-                {earned!.map((a) => (
-                  <li key={a.id} className="flex justify-between rounded-xl border border-tan p-3 text-sm">
-                    <span className="font-medium text-forest">
-                      {a.title} <span className="font-normal text-sage">· {a.detail}</span>
-                    </span>
-                    <span className="text-xs text-sage">{format(new Date(a.created_at), "dd/MM/yyyy")}</span>
-                  </li>
-                ))}
+                {earned!.map((a) => {
+                  const podId = a.badge === "wild-hound-graduate" ? a.key.split(":")[1] : null;
+                  return (
+                    <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-tan p-3 text-sm" data-testid={`passport-history-${a.id}`}>
+                      <span className="font-medium text-forest">
+                        {a.title} <span className="font-normal text-sage">· {a.detail}</span>
+                      </span>
+                      <span className="flex items-center gap-3">
+                        {podId && (
+                          <Button size="sm" variant="outline" onClick={() => void downloadCertificate(podId, activeDog.name)} data-testid={`passport-certificate-${a.id}`}>
+                            <Download className="size-3.5" /> Certificate
+                          </Button>
+                        )}
+                        <span className="text-xs text-sage">{format(new Date(a.created_at), "dd/MM/yyyy")}</span>
+                      </span>
+                    </li>
+                  );
+                })}
               </ol>
             )}
           </Panel>

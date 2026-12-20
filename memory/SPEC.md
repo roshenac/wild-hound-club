@@ -45,6 +45,7 @@ Bottom/top nav: Train (/, /skills, /logged) · Connect (/connect pods, /connect/
 - pod_messages (text or media up to 50MB video/photo via object storage, served only to pod members), reports (members report messages; admin dismiss/remove).
 - notifications (in-app bell). achievements {key unique, badge, title, detail, dog_id}.
 - Visibility: non-members get 404 on pod detail/messages/sessions/media; members with share_progress=false have progress hidden from others (not admins). Pod co-members can see each other's dog photo.
+- Graduation certificate: GET /api/pods/{id}/certificate (A4 landscape PDF via reportlab, lib/certificate.py) — only the member who completed the pod (403 if not completed, 404 if not in pod). Download buttons on pod header + Passport history.
 - Admin (/admin tabs Members | Training Pods | Reports | Training): create/edit/cancel pods, add member+dog (notifies), remove member, moderate reports.
 
 ## Agreed spec for next build: Monthly pack matching

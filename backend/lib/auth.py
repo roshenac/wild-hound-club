@@ -5,7 +5,7 @@ import os
 from datetime import datetime, timezone
 
 import requests
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 from starlette.concurrency import run_in_threadpool
@@ -51,7 +51,11 @@ def _first_sign_in_facts(user_id: str) -> dict:
     }
 
 
-async def current_member(user: dict = Depends(require_user)) -> dict:
+# While a deletion request is pending the account is hidden: only these stay reachable.
+PENDING_DELETION_ALLOWED = {("GET", "/api/me"), ("POST", "/api/me/restore"), ("GET", "/api/me/export")}
+
+
+async def current_member(request: Request, user: dict = Depends(require_user)) -> dict:
     uid = user["user_id"]
     member = await db.users.find_one({"user_id": uid}, {"_id": 0})
     if member is None or not member.get("role"):
@@ -71,6 +75,8 @@ async def current_member(user: dict = Depends(require_user)) -> dict:
                 upsert=True, projection={"_id": 0}, return_document=ReturnDocument.AFTER)
         except DuplicateKeyError:
             member = await db.users.find_one({"user_id": uid}, {"_id": 0})
+    if member.get("deletion_scheduled_for") and (request.method, request.url.path.rstrip("/")) not in PENDING_DELETION_ALLOWED:
+        raise HTTPException(status_code=403, detail="This account is scheduled for deletion. Restore it from My Account to continue.")
     if member.get("env") != ENV:
         await db.users.update_one({"user_id": uid}, {"$set": {"env": ENV}})
     return {**member, "env": ENV, "role": effective_role(member["role"])}

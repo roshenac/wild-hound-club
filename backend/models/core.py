@@ -24,6 +24,8 @@ class Profile(BaseModel):
     membership_status: MembershipStatus = "none"
     membership_renews_at: Optional[UTCDateTime] = None
     created_at: Optional[UTCDateTime] = None
+    deletion_requested_at: Optional[UTCDateTime] = None
+    deletion_scheduled_for: Optional[UTCDateTime] = None
 
 
 class ProfileUpdate(BaseModel):
@@ -164,6 +166,7 @@ class MemberRow(BaseModel):
     membership_status: MembershipStatus = "none"
     dog_count: int = 0
     created_at: Optional[UTCDateTime] = None
+    deletion_scheduled_for: Optional[UTCDateTime] = None
 
 
 class MembersResponse(BaseModel):

@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Compass, Info, Mountain, Plus, Settings, Shield, LogOut, Dog as DogIcon, ChevronDown, Users, Award } from "lucide-react";
 import { NotificationBell } from "@/components/NotificationBell";
+import { DeletionPending, OfflineSync } from "@/components/OfflineSync";
 import { BrandMark } from "@/components/BrandMark";
 import { DogAvatar } from "@/components/DogAvatar";
 import {
@@ -137,6 +138,8 @@ function AccountMenu() {
 
 export default function AppShell() {
   const { pathname } = useLocation();
+  const { data: me } = useMe();
+  const hidden = !!me?.deletion_scheduled_for;
   return (
     <div className="min-h-dvh bg-canvas">
       <header className="sticky top-0 z-30 border-b border-tan/80 bg-canvas/85 backdrop-blur-md">
@@ -169,8 +172,15 @@ export default function AppShell() {
       </header>
 
       <main className="mx-auto max-w-[1120px] px-4 pt-6 pb-28 md:px-6 lg:pb-16">
-        <SectionTabs />
-        <Outlet />
+        <OfflineSync />
+        {hidden && me ? (
+          <DeletionPending me={me} />
+        ) : (
+          <>
+            <SectionTabs />
+            <Outlet />
+          </>
+        )}
       </main>
 
       <nav

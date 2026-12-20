@@ -12,7 +12,7 @@ function AuthLayout({ children }: { children: React.ReactNode }) {
         <div className="relative z-10 max-w-md">
           <h1 className="text-4xl leading-tight font-semibold">Train for the trail, one skill at a time.</h1>
           <p className="mt-4 text-cream/80">
-            Fourteen structured skills, five stages each, practice logs and trail rewards for every dog in your pack.
+            Fourteen structured skills, four levels each, practice logs and trail rewards for every dog in your pack.
           </p>
         </div>
         <svg className="absolute right-0 bottom-0 left-0 w-full text-forest-soft/60" viewBox="0 0 600 200" preserveAspectRatio="none" aria-hidden>

@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { apiBlob, apiGet, apiPost, apiPut, apiUpload, errorMessage } from "@/lib/api";
 import { useActiveDog } from "@/lib/hooks";
+import { isNetworkError, queueLog, useOnline } from "@/lib/offline";
 import type { LogMedia, Outcome, PracticeLogIn, SkillDetail, SkillRef, TrainingLog } from "@/lib/types";
 
 export const OUTCOMES: Record<Outcome, string> = { great: "Great session", good: "Good progress", tough: "Tough day" };
@@ -58,8 +59,14 @@ export function LogDialog({
   const { data: skills } = useQuery({ queryKey: ["skills"], queryFn: () => apiGet<SkillRef[]>("/skills") });
   const { data: skill } = useQuery({ queryKey: ["skill", f.skill_slug], queryFn: () => apiGet<SkillDetail>(`/skills/${f.skill_slug}`), enabled: !!f.skill_slug });
 
+  const online = useOnline();
   const save = useMutation({
+    networkMode: "always", // offline saves go to the on-phone queue instead of pausing
     mutationFn: async () => {
+      if (!navigator.onLine && !log) {
+        queueLog(f);
+        return -1;
+      }
       const saved = log ? await apiPut<TrainingLog>(`/training-logs/${log.id}`, f) : await apiPost<TrainingLog>("/training-logs", f);
       let failed = 0;
       for (const file of files) {
@@ -74,12 +81,25 @@ export function LogDialog({
       return failed;
     },
     onSuccess: async (failed) => {
+      if (failed === -1) {
+        toast.success("Saved on this phone — it'll sync when you're back online");
+        onClose();
+        return;
+      }
       await qc.invalidateQueries({ queryKey: ["training-logs"] });
       toast.success(log ? "Practice log updated" : "Practice session saved");
       if (failed) toast.error(`${failed} file(s) didn't upload. You can add them again by editing the log.`);
       onClose();
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => {
+      if (!log && isNetworkError(e)) {
+        queueLog(f);
+        toast.success("Saved on this phone — it'll sync when you're back online");
+        onClose();
+        return;
+      }
+      toast.error(errorMessage(e));
+    },
   });
 
   const dogNames = Object.fromEntries(dogs.map((d) => [d.id, d.name]));
@@ -182,15 +202,20 @@ export function LogDialog({
             <Label htmlFor="log-notes">Notes</Label>
             <Textarea id="log-notes" maxLength={2000} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} data-testid="log-notes-input" />
           </div>
+          {!online && (
+            <p className="rounded-lg bg-cream px-3 py-2 text-xs text-forest" data-testid="log-offline-note">
+              {log ? "You're offline — editing needs a connection." : "You're offline. This log will be saved on your phone and synced later (photos and videos can be added once online)."}
+            </p>
+          )}
           <div className="grid gap-1.5">
             <Label htmlFor="log-files">Photos or videos (optional, up to 50 MB each)</Label>
-            <Input id="log-files" type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" onChange={(e) => setFiles(Array.from(e.target.files ?? []).slice(0, 6))} data-testid="log-files-input" />
+            <Input id="log-files" type="file" multiple disabled={!online} accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" onChange={(e) => setFiles(Array.from(e.target.files ?? []).slice(0, 6))} data-testid="log-files-input" />
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} data-testid="log-cancel-button">
               Cancel
             </Button>
-            <Button type="submit" disabled={save.isPending || !f.dog_id} data-testid="log-save-button">
+            <Button type="submit" disabled={save.isPending || !f.dog_id || (!online && !!log)} data-testid="log-save-button">
               {save.isPending ? (files.length ? "Uploading…" : "Saving…") : "Save log"}
             </Button>
           </DialogFooter>

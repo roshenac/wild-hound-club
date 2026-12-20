@@ -29,7 +29,8 @@ export function setAuthTokenGetter(getter: TokenGetter | null): void {
 async function request<T>(method: string, path: string, body?: JsonBody): Promise<T> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const token = await getAuthToken?.();
+  // Offline: skip the token refresh (it needs the network) — the service worker answers from cache.
+  const token = navigator.onLine ? await getAuthToken?.() : null;
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(`${BASE}${path}`, {
     method,

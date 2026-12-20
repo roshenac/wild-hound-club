@@ -12,6 +12,7 @@ import { LEVEL_LABEL, LogDialog, LogMediaView, OUTCOMES } from "@/components/Log
 import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
 import { apiGet, apiPost, errorMessage } from "@/lib/api";
 import { useActiveDog } from "@/lib/hooks";
+import { usePendingLogs } from "@/lib/offline";
 import type { SkillRef, TrainingLog } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -42,6 +43,7 @@ export default function Logged() {
   const { data: skills } = useQuery({ queryKey: ["skills"], queryFn: () => apiGet<SkillRef[]>("/skills") });
   const skillNames = useMemo(() => Object.fromEntries((skills ?? []).map((s) => [s.slug, s.name])), [skills]);
   const dogNames = Object.fromEntries(dogs.map((d) => [d.id, d.name]));
+  const pending = usePendingLogs();
 
   const del = useMutation({
     mutationFn: () => apiPost("/training-logs/bulk-delete", { ids: [...selected] }),
@@ -80,6 +82,21 @@ export default function Logged() {
           <Plus className="size-4" /> Log session
         </Button>
       </div>
+
+      {pending.length > 0 && (
+        <Panel title="Waiting to sync" className="mb-4" testId="logged-pending-panel">
+          <ul className="grid gap-2">
+            {pending.map((p) => (
+              <li key={p.local_id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-tan px-3 py-2 text-sm" data-testid={`logged-pending-${p.local_id}`}>
+                <span className="text-forest">
+                  {format(new Date(p.date), "dd/MM/yyyy")} · {dogNames[p.dog_id] ?? "Dog"} · {p.skill_slug ? (skillNames[p.skill_slug] ?? p.skill_slug) : "General practice"}
+                </span>
+                <span className="text-xs text-sage">{p.duration_min} min · saved offline</span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
 
       <Panel testId="logged-panel">
         <div className="flex flex-wrap items-center justify-between gap-3">

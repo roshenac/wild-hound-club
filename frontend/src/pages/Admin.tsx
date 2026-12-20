@@ -15,6 +15,8 @@ import { EmptyState, Panel } from "@/components/ui-kit";
 import { AdminPods, AdminReports } from "@/pages/AdminPods";
 import { AdminApprovals, AdminSkills, UnlockSkill } from "@/pages/AdminTraining";
 import { AdminRewards } from "@/pages/AdminRewards";
+import { AdminContent } from "@/pages/AdminContent";
+import { AdminInsights } from "@/pages/AdminInsights";
 import { apiGet, apiPatch, apiPut, errorMessage } from "@/lib/api";
 import { dogAge, useConfig, useMe } from "@/lib/hooks";
 import type { AppConfig, Dog, MemberRow, MembersResponse, SkillRef } from "@/lib/types";
@@ -155,12 +157,16 @@ export default function Admin() {
           <TabsList className="h-auto flex-wrap" data-testid="admin-tabs">
             <TabsTrigger value="members" data-testid="admin-tab-members">Members</TabsTrigger>
             <TabsTrigger value="pods" data-testid="admin-tab-pods">Training Pods</TabsTrigger>
-            <TabsTrigger value="reports" data-testid="admin-tab-reports">Reports</TabsTrigger>
+            <TabsTrigger value="insights" data-testid="admin-tab-insights">Reports</TabsTrigger>
+            <TabsTrigger value="reports" data-testid="admin-tab-reports">Moderation</TabsTrigger>
             <TabsTrigger value="approvals" data-testid="admin-tab-approvals">Approvals</TabsTrigger>
             <TabsTrigger value="training" data-testid="admin-tab-training">Training</TabsTrigger>
             <TabsTrigger value="rewards" data-testid="admin-tab-rewards">Rewards</TabsTrigger>
+            <TabsTrigger value="content" data-testid="admin-tab-content">Content &amp; files</TabsTrigger>
           </TabsList>
           <TabsContent value="pods" className="mt-4"><AdminPods /></TabsContent>
+          <TabsContent value="insights" className="mt-4"><AdminInsights /></TabsContent>
+          <TabsContent value="content" className="mt-4"><AdminContent /></TabsContent>
           <TabsContent value="reports" className="mt-4"><AdminReports /></TabsContent>
           <TabsContent value="approvals" className="mt-4"><AdminApprovals /></TabsContent>
           <TabsContent value="rewards" className="mt-4"><AdminRewards /></TabsContent>
@@ -199,6 +205,11 @@ export default function Admin() {
                   <TableCell className="text-sm text-sage">{m.created_at ? format(new Date(m.created_at), "dd/MM/yyyy") : "—"}</TableCell>
                   <TableCell>
                     <span className="rounded-full bg-cream px-2.5 py-0.5 text-xs font-semibold text-forest">{m.membership_status === "active" ? "Active" : "None"}</span>
+                    {m.deletion_scheduled_for && (
+                      <span className="ml-1.5 rounded-full bg-destructive/10 px-2.5 py-0.5 text-xs font-semibold text-destructive" data-testid={`admin-member-deletion-${m.user_id}`}>
+                        Deleting {format(new Date(m.deletion_scheduled_for), "dd/MM")}
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell>{m.dog_count}</TableCell>
                   <TableCell>
@@ -222,7 +233,7 @@ export default function Admin() {
         </Panel>
           </TabsContent>
         </Tabs>
-        <p className="text-xs text-sage italic">Pack matching review, events, assessments, rewards and reporting tools are added to this dashboard in later builds.</p>
+        <p className="text-xs text-sage italic">Pack matching review, adventures, bookings and payments are added to this dashboard in later builds.</p>
       </main>
       <MemberDogs member={viewing} onClose={() => setViewing(null)} />
     </div>

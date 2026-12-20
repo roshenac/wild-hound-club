@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ClerkProvider, useAuth } from "@clerk/react";
 import { beginSession, configureAuthSession } from "@/lib/session";
+import { markSignedIn, OFFLINE_BOOT } from "@/lib/offline";
 
 const appearance = {
   variables: {
@@ -25,6 +26,12 @@ interface ClerkCfg {
 
 // Starts Clerk from the backend's runtime config, so live keys need no rebuild.
 export default function ClerkAuthProvider({ children }: { children: React.ReactNode }) {
+  // Opened with no signal: show the last saved data; Clerk starts after the page reloads online.
+  if (OFFLINE_BOOT) return <>{children}</>;
+  return <OnlineClerk>{children}</OnlineClerk>;
+}
+
+function OnlineClerk({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
   const [config, setConfig] = useState<ClerkCfg | null>(null);
   const [unavailable, setUnavailable] = useState(false);
@@ -84,6 +91,7 @@ function AuthBridge({ children }: { children: React.ReactNode }) {
   const [readySession, setReadySession] = useState<typeof sessionId>();
   useLayoutEffect(() => {
     if (!isLoaded) return;
+    markSignedIn(!!sessionId);
     configureAuthSession({ getToken, signOut: (redirectUrl) => signOut({ redirectUrl }) });
     if (readySession === sessionId) return;
     if (readySession !== undefined) beginSession();

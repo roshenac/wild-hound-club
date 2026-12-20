@@ -2,6 +2,7 @@
 // duty here is wiping the react-query cache so one account's data never renders for the next.
 import { queryClient } from "./queryClient";
 import { apiPost, setAuthTokenGetter } from "./api";
+import { clearOfflineData, markSignedIn, OFFLINE_BOOT } from "./offline";
 import type { TokenGetter } from "./api";
 
 export type SignOutHandler = (redirectTo: string) => Promise<unknown>;
@@ -20,10 +21,19 @@ export function configureAuthSession(
 // Call after every successful login/signup, or whenever the active Clerk session changes.
 export function beginSession(): void {
   queryClient.clear();
+  void clearOfflineData();
 }
 
 // Call from every sign-out control; clears cached account data before leaving the session.
 export async function endSession(redirectTo: string = "/login"): Promise<void> {
+  // Signed-out devices keep no cached account data or unsynced logs.
+  markSignedIn(false);
+  await clearOfflineData();
+  if (OFFLINE_BOOT) {
+    queryClient.clear();
+    window.location.assign(redirectTo);
+    return;
+  }
   if (customSignOut) {
     // Clear before and after so the auth provider owns navigation without leaking cached data.
     queryClient.clear();

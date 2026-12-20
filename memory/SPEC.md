@@ -1,4 +1,4 @@
-# Wild Hound Club — SPEC (Phase 1 + Training Pods built)
+# Wild Hound Club — SPEC (Phases 1–3, Training Pods and Phase 6 admin/launch built)
 
 Dog-training progression PWA. Stack: FastAPI + MongoDB (motor) backend, Vite/React 19/TS frontend,
 Emergent-managed Clerk sign-in (email + password, email verification, password reset), Emergent object storage (dog photos).
@@ -66,7 +66,16 @@ Auto-generate DRAFT packs on the 1st (opted-in active members only), match on lo
 - Seed state: member's dog Luna has 78 pts, Loose-Lead Legends passed, Reliable Recalls L1-3 done, claimed Trail Dog Starter (fulfilled) + Trail Dog Rookie (dispatched, test claim).
 
 ## Pending user requests (next builds, in order)
-Phase 4 Stripe (membership £35/mo, £4.99 unlocks, codes) → Merch Shop (user skipped questions; defaults: editable placeholder products, UK-only delivery, flat delivery fee, stock tracking) → Phase 5 bookings → Phase 6 admin/launch (About editing, reporting, rate limiting, account deletion, PWA offline).
+Community (user answers: Explore = show adventures only, no booking until payments; admin sees only reported pack-chat messages): Find Your Pack + monthly matching, member profiles/privacy + pack chat, Explore listings, more Passport achievements → Phase 4 Stripe → Merch Shop → Phase 5 bookings.
 
 ## Not yet built (by design)
-Stage completion & practice logs, unlock purchases, Stripe, membership codes, reward claims, bookings, assessments, admin content editing, reporting, service worker/offline, rate limiting, account deletion.
+Unlock purchases, Stripe, membership codes, bookings, assessments, merch shop, community beyond Training Pods.
+
+## Phase 6 – Admin and launch (built)
+- About content: site_content {key:"about", sections[{id,title,body,file_id,file_name,file_type}]}; GET /api/content/about (public, defaults if unset), PUT /api/admin/content/about. "Install on Your Phone" section is fixed in the UI.
+- Admin file library: admin_files {id,name,content_type,size,storage_path,is_deleted}; POST/GET /api/admin/files, DELETE (soft), GET /api/files/{id} (any signed-in member). JPG/PNG/WebP/PDF ≤20 MB. /admin "Content & files" tab.
+- Reports: GET /api/admin/reports/summary (members, payments placeholder until Stripe, progress, claims), GET /api/admin/reports/{members|progress|claims}.csv (formula-injection guarded). /admin "Reports" tab; old pod-message reports tab renamed "Moderation".
+- Rate limiting (lib/ratelimit.py, middleware in server.py): per IP (CF-Connecting-IP) 600 req/min all, 120 writes/min, 40 uploads/10 min → 429 + Retry-After. In-memory per worker.
+- Account deletion: POST /api/me/delete-request {confirm:true} → deletion_scheduled_for = +30 days, leaves active pods; account hidden (lib/auth blocks everything except GET /me, POST /me/restore, GET /me/export → 403). POST /api/me/restore. lib/purge.py loop (every 6h) hard-deletes only that member's records + Clerk user after the date. Last remaining admin can't delete.
+- PWA/offline: public/sw.js network-first cache for app shell + /api GETs (not Clerk, media, CSV, certificates); manifest with 192/512/maskable icons; install button on About (Android/Chrome). OFFLINE_BOOT (lib/offline.ts): opened offline by a previously signed-in user → app renders from cache without Clerk, reloads when online. Practice logs saved offline queue in localStorage (whc.pendingLogs) and sync automatically (OfflineSync banner in AppShell, "Waiting to sync" on /logged). Offline: no edits, no media upload. API cache + queue cleared on sign-out/session change.
+- Security headers on /api (nosniff, X-Frame-Options DENY, Referrer-Policy, HSTS). CORS never sends credentials with a wildcard origin.

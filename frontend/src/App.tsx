@@ -4,6 +4,7 @@ import ClerkAuthProvider from "@/components/auth/ClerkAuthProvider";
 import AppShell from "@/components/AppShell";
 import { Toaster } from "@/components/ui/sonner";
 import { ActiveDogProvider } from "@/lib/hooks";
+import { OFFLINE_BOOT } from "@/lib/offline";
 import Home from "@/pages/Home";
 import Skills from "@/pages/Skills";
 import SkillDetail from "@/pages/SkillDetail";
@@ -20,6 +21,7 @@ import PodDetail from "@/pages/PodDetail";
 import Passport from "@/pages/Passport";
 
 function Protected({ children }: { children: React.ReactNode }) {
+  if (OFFLINE_BOOT) return <ActiveDogProvider>{children}</ActiveDogProvider>;
   return (
     <>
       <Show when="signed-in">
@@ -32,12 +34,20 @@ function Protected({ children }: { children: React.ReactNode }) {
   );
 }
 
+function OfflineNotice() {
+  return (
+    <p className="p-6 text-sage" data-testid="offline-sign-in-notice">
+      You're offline. Connect to the internet to sign in.
+    </p>
+  );
+}
+
 export default function App() {
   return (
     <ClerkAuthProvider>
       <Routes>
-        <Route path="/sign-in/*" element={<SignInPage />} />
-        <Route path="/sign-up/*" element={<SignUpPage />} />
+        <Route path="/sign-in/*" element={OFFLINE_BOOT ? <OfflineNotice /> : <SignInPage />} />
+        <Route path="/sign-up/*" element={OFFLINE_BOOT ? <OfflineNotice /> : <SignUpPage />} />
         <Route
           path="/admin"
           element={

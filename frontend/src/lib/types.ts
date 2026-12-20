@@ -13,6 +13,8 @@ export interface Profile {
   membership_status: MembershipStatus;
   membership_renews_at: string | null;
   created_at: string | null;
+  deletion_requested_at: string | null;
+  deletion_scheduled_for: string | null;
 }
 
 export interface ProfileUpdate {
@@ -123,6 +125,7 @@ export interface MemberRow {
   membership_status: MembershipStatus;
   dog_count: number;
   created_at: string | null;
+  deletion_scheduled_for: string | null;
 }
 
 export interface MembersResponse {
@@ -371,4 +374,49 @@ export interface LedgerRow {
   points: number;
   reason: string;
   created_at: string;
+}
+
+// ---------- Phase 6: content, files, reports (models/ops.py) ----------
+export interface AboutSection {
+  id: string;
+  title: string;
+  body: string;
+  file_id: string | null;
+  file_name: string;
+  file_type: string;
+}
+
+export interface AboutContent {
+  sections: AboutSection[];
+  updated_at: string | null;
+}
+
+export interface AdminFile {
+  id: string;
+  name: string;
+  content_type: string;
+  size: number;
+  url: string;
+  created_at: string;
+}
+
+export interface CountRow {
+  label: string;
+  count: number;
+}
+
+export interface ReportSummary {
+  generated_at: string;
+  members: { total: number; new_30d: number; pending_deletion: number; by_status: CountRow[] };
+  payments: { live: boolean; active_subscriptions: number; note: string };
+  progress: {
+    dogs: number;
+    levels_completed: number;
+    skills_passed: number;
+    pending_approvals: number;
+    logs_30d: number;
+    minutes_30d: number;
+    top_skills: CountRow[];
+  };
+  claims: { total: number; open: number; by_status: CountRow[] };
 }

@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 # One entry per collection: every field a route filters, sorts, or dedupes on. Applied by ensure_indexes() at startup.
 INDEXES: dict[str, list[IndexModel]] = {
     "users": [IndexModel([("user_id", ASCENDING)], name="user_id", unique=True),
+              IndexModel([("deletion_scheduled_for", ASCENDING)], name="deletion_due", sparse=True),
               IndexModel([("env", ASCENDING), ("created_at", DESCENDING)], name="env_created")],
     "dogs": [IndexModel([("id", ASCENDING)], name="id", unique=True),
              IndexModel([("owner_id", ASCENDING), ("created_at", ASCENDING)], name="owner_created")],
@@ -53,6 +54,9 @@ INDEXES: dict[str, list[IndexModel]] = {
                      IndexModel([("dog_id", ASCENDING)], name="dog_id")],
     "reward_claims": [IndexModel([("dog_id", ASCENDING), ("milestone_key", ASCENDING)], name="dog_milestone", unique=True),
                       IndexModel([("id", ASCENDING)], name="id"), IndexModel([("created_at", DESCENDING)], name="created")],
+    "site_content": [IndexModel([("key", ASCENDING)], name="key", unique=True)],
+    "admin_files": [IndexModel([("id", ASCENDING)], name="id", unique=True),
+                    IndexModel([("is_deleted", ASCENDING), ("created_at", DESCENDING)], name="deleted_created")],
     "notifications": [IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)], name="user_created")],
 }
 

@@ -3,13 +3,15 @@ import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { UserProfile } from "@clerk/react";
 import { format } from "date-fns";
-import { ArrowLeft, Download, KeyRound, LogOut } from "lucide-react";
+import { ArrowLeft, Download, KeyRound, LogOut, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeader, Panel, PhaseNote } from "@/components/ui-kit";
-import { apiGet, apiPatch, errorMessage } from "@/lib/api";
+import { apiGet, apiPatch, apiPost, errorMessage } from "@/lib/api";
+import { OFFLINE_BOOT } from "@/lib/offline";
 import { gbp, useConfig, useMe } from "@/lib/hooks";
 import { endSession } from "@/lib/session";
 import type { Profile, ProfileUpdate } from "@/lib/types";
@@ -136,13 +138,58 @@ export default function Account() {
               </Button>
             </div>
           </Panel>
+
+          <DeleteAccount />
         </div>
       </div>
     </div>
   );
 }
 
+function DeleteAccount() {
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const del = useMutation({
+    mutationFn: () => apiPost<Profile>("/me/delete-request", { confirm: true }),
+    onSuccess: (p) => {
+      setOpen(false);
+      qc.setQueryData(["me"], p);
+      toast.success("Your account is scheduled for deletion");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <Panel title="Delete account" testId="account-delete-panel">
+      <p className="text-sm text-sage">
+        Your account is hidden straight away and removed permanently after 30 days, with your dogs, progress, practice logs and rewards. You can restore it any time before then.
+      </p>
+      <Button variant="outline" className="mt-3 border-destructive/40 text-destructive hover:bg-destructive/5" onClick={() => { setTyped(""); setOpen(true); }} data-testid="account-delete-button">
+        <Trash2 className="size-4" /> Delete my account
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent data-testid="account-delete-dialog">
+          <DialogHeader>
+            <DialogTitle className="font-heading text-xl text-forest">Delete your account?</DialogTitle>
+            <DialogDescription>
+              Everything is removed for good 30 days from today. Download your data first if you'd like a copy. Type <b>DELETE</b> to confirm.
+            </DialogDescription>
+          </DialogHeader>
+          <Input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="DELETE" aria-label="Type DELETE to confirm" data-testid="account-delete-confirm-input" />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)} data-testid="account-delete-cancel-button">Keep my account</Button>
+            <Button variant="destructive" disabled={typed.trim() !== "DELETE" || del.isPending} onClick={() => del.mutate()} data-testid="account-delete-confirm-button">
+              {del.isPending ? "Deleting…" : "Delete account"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </Panel>
+  );
+}
+
 export function AccountSecurity() {
+  if (OFFLINE_BOOT) return <p className="p-6 text-sage" data-testid="security-offline">Connect to the internet to manage your password and sessions.</p>;
   return (
     <div>
       <Link to="/account" className="mb-4 inline-flex items-center gap-1.5 text-sm text-sage hover:text-forest" data-testid="security-back-link">

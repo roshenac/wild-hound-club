@@ -6,6 +6,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from fastapi import APIRouter, FastAPI
+from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
 
 ROOT_DIR = Path(__file__).parent
@@ -14,7 +15,9 @@ load_dotenv(ROOT_DIR / '.env')
 from lib.db import client, ensure_indexes  # noqa: E402
 from lib.seed import seed_defaults  # noqa: E402
 from clerk_auth import clerk_router  # noqa: E402
-from routers import admin, catalog, dogs, me, pods, rewards, training  # noqa: E402
+from lib import ratelimit  # noqa: E402
+from lib.purge import purge_loop  # noqa: E402
+from routers import admin, catalog, content, dogs, me, pods, reports, rewards, training  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -23,14 +26,16 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.index_task = asyncio.create_task(ensure_indexes())
+    app.state.purge_task = asyncio.create_task(purge_loop())
     try:
         await seed_defaults()
     except Exception as exc:  # never block boot on seeding
         logger.error("seed_defaults: %s", exc)
     yield
-    app.state.index_task.cancel()
-    with suppress(asyncio.CancelledError):
-        await app.state.index_task
+    for task in (app.state.index_task, app.state.purge_task):
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
     client.close()
 
 
@@ -41,7 +46,16 @@ api_router = APIRouter(prefix="/api")
 @app.middleware("http")
 async def no_store_api(request, call_next):
     """Per-user API data must never be cached by a browser, proxy or CDN."""
+    wait = ratelimit.check(request)
+    if wait:
+        return JSONResponse({"detail": "Too many requests. Please wait a moment and try again."},
+                            status_code=429, headers={"Retry-After": str(wait), "Cache-Control": "no-store"})
     response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     if request.url.path.startswith("/api/") and "cache-control" not in response.headers:
         response.headers["Cache-Control"] = "no-store"
         response.headers["Vary"] = "Authorization, Cookie"
@@ -60,11 +74,15 @@ api_router.include_router(admin.router)
 api_router.include_router(pods.router)
 api_router.include_router(training.router)
 api_router.include_router(rewards.router)
+api_router.include_router(content.router)
+api_router.include_router(reports.router)
 
+_origins = [o.strip() for o in os.environ.get('CORS_ORIGINS', '*').split(',') if o.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_credentials=True,
-    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
+    # Never pair credentials with a wildcard origin (the app itself calls /api same-origin with bearer tokens).
+    allow_credentials="*" not in _origins,
+    allow_origins=_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )

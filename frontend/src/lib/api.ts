@@ -55,3 +55,35 @@ export const apiPut = <T>(path: string, body?: JsonBody) => request<T>("PUT", pa
 export const apiPatch = <T>(path: string, body?: JsonBody) =>
   request<T>("PATCH", path, body ?? null);
 export const apiDelete = <T>(path: string) => request<T>("DELETE", path);
+
+async function authHeaders(): Promise<Record<string, string>> {
+  const token = await getAuthToken?.();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+// multipart upload (no Content-Type: the browser adds the boundary)
+export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, { method: "POST", headers: await authHeaders(), body: form });
+  if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null));
+  return (await res.json()) as T;
+}
+
+// binary download through the backend (e.g. private dog photos)
+export async function apiBlob(path: string): Promise<Blob> {
+  const res = await fetch(`${BASE}${path}`, { headers: await authHeaders() });
+  if (!res.ok) throw new ApiError(res.status, null);
+  return res.blob();
+}
+
+// Friendly message from an ApiError body ({detail: string | [{msg}]})
+export function errorMessage(err: unknown, fallback = "Something went wrong. Please try again."): string {
+  if (err instanceof ApiError) {
+    const body = err.body as { detail?: unknown } | null;
+    const d = body?.detail;
+    if (typeof d === "string") return d;
+    if (Array.isArray(d) && d[0] && typeof d[0] === "object" && "msg" in d[0]) {
+      return String((d[0] as { msg: string }).msg).replace(/^Value error, /, "");
+    }
+  }
+  return fallback;
+}

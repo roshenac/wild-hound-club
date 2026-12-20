@@ -1,33 +1,130 @@
-import { useQuery } from "@tanstack/react-query";
-import { apiGet } from "@/lib/api";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { Dog as DogIcon, Mountain } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { DogFormDialog } from "@/components/DogFormDialog";
+import { EmptyState, PageHeader, Panel, ProgressBar, StatTile } from "@/components/ui-kit";
+import { useActiveDog, useMe, useOverview } from "@/lib/hooks";
+import { cn } from "@/lib/utils";
 
-// Hand-written mirror of the StatusCheck Pydantic model in backend/server.py — nothing infers across the HTTP boundary.
-interface StatusCheck {
-  id: string;
-  client_name: string;
-  timestamp: string;
+function NoDogs() {
+  const [open, setOpen] = useState(false);
+  return (
+    <Panel className="flex flex-col items-start gap-4 bg-gradient-to-br from-white to-cream/60 md:flex-row md:items-center" testId="home-no-dogs">
+      <span className="flex size-14 items-center justify-center rounded-full bg-forest text-cream">
+        <DogIcon className="size-7" aria-hidden />
+      </span>
+      <div className="flex-1">
+        <h2 className="text-xl font-semibold text-forest">Add your first dog to start the trail</h2>
+        <p className="mt-1 text-sm text-sage">Every dog gets its own skills, practice history, points and rank.</p>
+      </div>
+      <Button onClick={() => setOpen(true)} data-testid="home-add-first-dog-button">
+        Add a dog
+      </Button>
+      {open && <DogFormDialog open={open} onOpenChange={setOpen} />}
+    </Panel>
+  );
 }
 
-// queryFn calls the typed fetch layer directly — Query + apiGet composed together.
-const fetchStatusChecks = () => apiGet<StatusCheck[]>("/status");
-
 export default function Home() {
-  // Result discarded on purpose: this splash must render identically with no backend.
-  useQuery({ queryKey: ["status"], queryFn: fetchStatusChecks, retry: false });
+  const { data: me } = useMe();
+  const { activeDog, dogs, isLoading } = useActiveDog();
+  const { data: ov, isError } = useOverview(activeDog?.id);
+  const o = isError ? undefined : ov;
+  const userName = [me?.first_name, me?.last_name].filter(Boolean).join(" ") || "User";
 
   return (
-    // The marker attribute below lets the platform probe detect the stock splash — remove it with this page
-    <div
-      data-emergent-splash
-      className="flex min-h-svh flex-col items-center justify-center bg-[#0f0f10] text-[calc(10px+2vmin)] text-white"
-    >
-      <a href="https://emergent.sh" target="_blank" rel="noopener noreferrer">
-        <img
-          src="https://avatars.githubusercontent.com/in/1201222?s=120&u=2686cf91179bbafbc7a71bfbc43004cf9ae1acea&v=4"
-          alt="Emergent"
-        />
-      </a>
-      <p className="mt-5">Building something incredible ~!</p>
+    <div>
+      <PageHeader title="Progress Overview" />
+      {!isLoading && dogs.length === 0 && (
+        <div className="mb-5">
+          <NoDogs />
+        </div>
+      )}
+
+      <Panel className="animate-rise" testId="home-summary-panel">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <StatTile
+            label="User"
+            value={userName}
+            testId="home-user-name"
+            action={
+              <Link to="/account" className={buttonVariants({ variant: "outline", size: "sm" })} data-testid="home-edit-user-link">
+                Edit
+              </Link>
+            }
+          />
+          <StatTile label="Trail Dog Rank" value={o?.rank.title ?? "No Rank Yet"} testId="home-rank-value" />
+          <StatTile label="Total Points" value={<span className="font-serif-num">{o?.points ?? 0}</span>} testId="home-points-value" />
+          <StatTile
+            label="Skills Unlocked"
+            value={<span className="font-serif-num">{o ? `${o.skills_unlocked} / ${o.skills_total}` : "— / 14"}</span>}
+            testId="home-skills-unlocked-value"
+          />
+        </div>
+        <div className="mt-4 flex items-center justify-between text-xs text-sage">
+          <span data-testid="home-next-rank-text">
+            {o?.next_rank ? `${o.next_rank.points_to_go} pts to ${o.next_rank.title}` : o ? "Top rank reached" : "75 pts to Trail Dog Starter"}
+          </span>
+          <span>{o?.progress_pct ?? 0}%</span>
+        </div>
+        <div className="mt-2">
+          <ProgressBar pct={o?.progress_pct ?? 0} testId="home-rank-progress" />
+        </div>
+      </Panel>
+
+      <div className="mt-5 grid gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <Panel className="border-brick/60 animate-rise" title="Current Monthly Skill" testId="home-monthly-skill">
+          {o?.monthly_skill ? (
+            <>
+              <div className="text-base font-medium text-forest">{o.monthly_skill.name}</div>
+              <p className="mt-1 text-sm text-sage">{o.monthly_skill.description}</p>
+            </>
+          ) : (
+            <p className="text-sm text-sage">The monthly focus skill will appear here.</p>
+          )}
+        </Panel>
+        <Panel className="animate-rise" title="Unlocked Skills" testId="home-unlocked-skills">
+          {o && o.unlocked_skills.length > 0 ? (
+            <div className="flex flex-wrap gap-2">
+              {o.unlocked_skills.map((s) => (
+                <Link
+                  key={s.slug}
+                  to={`/skills/${s.slug}`}
+                  data-testid={`home-unlocked-skill-${s.slug}`}
+                  className="rounded-full border border-tan px-3.5 py-2 text-xs font-semibold text-forest transition-colors hover:bg-cream"
+                >
+                  {s.name}
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <EmptyState>Add a dog to see its unlocked skills.</EmptyState>
+          )}
+        </Panel>
+      </div>
+
+      <Panel className="mt-5 animate-rise" title="Activity Snapshot" testId="home-activity">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <StatTile label="Assessments Booked" value={o?.activity.assessments_booked ?? 0} testId="home-assessments-booked" />
+          <StatTile label="Walks Booked" value={o?.activity.walks_booked ?? 0} testId="home-walks-booked" />
+          <StatTile label="Walks Attended" value={o?.activity.walks_attended ?? 0} testId="home-walks-attended" />
+          <StatTile label="Skills Passed" value={o?.activity.skills_passed ?? 0} testId="home-skills-passed" />
+        </div>
+      </Panel>
+
+      <Panel className="mt-5 flex items-center gap-4 bg-forest text-cream" testId="home-cloud-sync-note">
+        <Mountain className="size-8 shrink-0 text-cream/80" aria-hidden />
+        <div className="text-sm">
+          <div className="font-heading text-base">Your progress is saved to your account</div>
+          <p className="text-cream/75">
+            Progress now syncs securely across all your devices, replacing the old manual backup &amp; restore.
+          </p>
+        </div>
+        <Link to="/skills" className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "ml-auto hidden sm:inline-flex")} data-testid="home-view-skills-link">
+          View skills
+        </Link>
+      </Panel>
     </div>
   );
 }

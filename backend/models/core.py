@@ -1,0 +1,178 @@
+import uuid
+from datetime import date, datetime, timezone
+from typing import Literal, Optional
+
+from typing import Annotated
+
+from pydantic import AfterValidator, BaseModel, Field, field_validator
+
+# Mongo returns naive UTC datetimes; tag them so JSON carries the offset.
+UTCDateTime = Annotated[datetime, AfterValidator(lambda d: d if d.tzinfo else d.replace(tzinfo=timezone.utc))]
+
+MembershipStatus = Literal["none", "active", "past_due", "cancelled", "expired"]
+
+
+# ---------- Profile ----------
+class Profile(BaseModel):
+    user_id: str
+    email: str = ""
+    first_name: str = ""
+    last_name: str = ""
+    phone: str = ""
+    country: str = ""
+    role: str
+    membership_status: MembershipStatus = "none"
+    membership_renews_at: Optional[UTCDateTime] = None
+    created_at: Optional[UTCDateTime] = None
+
+
+class ProfileUpdate(BaseModel):
+    first_name: str = Field("", max_length=60)
+    last_name: str = Field("", max_length=60)
+    phone: str = Field("", max_length=30)
+    country: str = Field("", max_length=60)
+
+
+# ---------- Dogs ----------
+class DogIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    breed: str = Field("", max_length=80)
+    date_of_birth: Optional[date] = None
+
+    @field_validator("name", "breed")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        return v.strip()
+
+    @field_validator("date_of_birth")
+    @classmethod
+    def _not_future(cls, v: Optional[date]) -> Optional[date]:
+        if v and v > datetime.now(timezone.utc).date():
+            raise ValueError("Date of birth cannot be in the future")
+        return v
+
+
+class Dog(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    owner_id: str
+    name: str
+    breed: str = ""
+    date_of_birth: Optional[date] = None
+    has_photo: bool = False
+    created_at: UTCDateTime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+# ---------- Catalogue ----------
+class Stage(BaseModel):
+    number: int
+    title: str
+    points: int
+    objectives: str = ""
+    instructions: str = ""
+    exercises: list[str] = []
+    guidance: str = ""
+
+
+SkillStatus = Literal["locked", "not_started", "in_progress", "passed"]
+
+
+class SkillCard(BaseModel):
+    slug: str
+    order: int
+    name: str
+    description: str
+    requires_all_previous: bool
+    status: SkillStatus
+
+
+class SkillDetail(BaseModel):
+    slug: str
+    order: int
+    name: str
+    description: str
+    requires_all_previous: bool = False
+    stages: list[Stage]
+
+
+class Milestone(BaseModel):
+    key: str
+    order: int
+    title: str
+    threshold: Optional[int] = None
+    reward: str
+    kind: Literal["rank", "special"]
+
+
+class AppConfig(BaseModel):
+    membership_price_gbp: float
+    skill_unlock_price_gbp: float
+    walk_price_gbp: float
+    assessment_price_gbp: float
+    unlock_skill_points: int
+    membership_points: int
+    walk_booking_points: int
+    monthly_skill_slug: Optional[str] = None
+    reward_delivery_note: str = ""
+
+
+# ---------- Overview ----------
+class SkillRef(BaseModel):
+    slug: str
+    name: str
+    description: str = ""
+
+
+class RankInfo(BaseModel):
+    title: Optional[str] = None
+    threshold: int = 0
+
+
+class NextRank(BaseModel):
+    title: str
+    threshold: int
+    points_to_go: int
+
+
+class Activity(BaseModel):
+    assessments_booked: int = 0
+    walks_booked: int = 0
+    walks_attended: int = 0
+    skills_passed: int = 0
+
+
+class Overview(BaseModel):
+    dog_id: str
+    points: int
+    rank: RankInfo
+    next_rank: Optional[NextRank] = None
+    progress_pct: int
+    skills_unlocked: int
+    skills_total: int
+    unlocked_skills: list[SkillRef]
+    monthly_skill: Optional[SkillRef] = None
+    activity: Activity
+
+
+# ---------- Admin ----------
+class MemberRow(BaseModel):
+    user_id: str
+    email: str = ""
+    first_name: str = ""
+    last_name: str = ""
+    role: str
+    membership_status: MembershipStatus = "none"
+    dog_count: int = 0
+    created_at: Optional[UTCDateTime] = None
+
+
+class MembersResponse(BaseModel):
+    roles: list[str]
+    members: list[MemberRow]
+
+
+class RoleIn(BaseModel):
+    role: str
+
+
+class MonthlySkillIn(BaseModel):
+    slug: str

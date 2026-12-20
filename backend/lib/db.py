@@ -18,7 +18,23 @@ logger = logging.getLogger(__name__)
 
 # One entry per collection: every field a route filters, sorts, or dedupes on. Applied by ensure_indexes() at startup.
 INDEXES: dict[str, list[IndexModel]] = {
-    "status_checks": [IndexModel([("timestamp", DESCENDING)], name="timestamp_desc")],
+    "users": [IndexModel([("user_id", ASCENDING)], name="user_id", unique=True),
+              IndexModel([("env", ASCENDING), ("created_at", DESCENDING)], name="env_created")],
+    "dogs": [IndexModel([("id", ASCENDING)], name="id", unique=True),
+             IndexModel([("owner_id", ASCENDING), ("created_at", ASCENDING)], name="owner_created")],
+    "skills": [IndexModel([("slug", ASCENDING)], name="slug", unique=True),
+               IndexModel([("active", ASCENDING), ("order", ASCENDING)], name="active_order")],
+    "milestones": [IndexModel([("key", ASCENDING)], name="key", unique=True)],
+    "app_config": [IndexModel([("key", ASCENDING)], name="key", unique=True)],
+    "skill_unlocks": [IndexModel([("dog_id", ASCENDING), ("skill_slug", ASCENDING)], name="dog_skill", unique=True)],
+    # source_key is the idempotency key for every award (e.g. "unlock:<dog>:<skill>") — no double points.
+    "points_ledger": [IndexModel([("source_key", ASCENDING)], name="source_key", unique=True),
+                      IndexModel([("dog_id", ASCENDING), ("created_at", DESCENDING)], name="dog_created")],
+    "files": [IndexModel([("dog_id", ASCENDING)], name="dog_id"),
+              IndexModel([("storage_path", ASCENDING)], name="storage_path")],
+    "walk_bookings": [IndexModel([("dog_id", ASCENDING), ("status", ASCENDING)], name="dog_status")],
+    "assessment_bookings": [IndexModel([("dog_id", ASCENDING), ("status", ASCENDING)], name="dog_status")],
+    "skill_passes": [IndexModel([("dog_id", ASCENDING)], name="dog_id")],
 }
 
 

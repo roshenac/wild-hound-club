@@ -1,13 +1,25 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
+@import "@fontsource-variable/instrument-sans";
+@import "@fontsource-variable/lora";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-    --font-heading: var(--font-sans);
-    --font-sans: 'Geist Variable', sans-serif;
+    --font-heading: 'Lora Variable', Georgia, serif;
+    --font-sans: 'Instrument Sans Variable', system-ui, sans-serif;
+    --color-forest: #1D3525;
+    --color-forest-soft: #2D5A3D;
+    --color-cream: #EFE8D3;
+    --color-canvas: #FBF8EE;
+    --color-tan: #D9CEB4;
+    --color-sage: #5A675C;
+    --color-brick: #9C2A2A;
+    --color-brick-soft: #FDE8E8;
+    --color-moss-soft: #E3EFE6;
+    --color-honey-soft: #FAF0D7;
+    --color-honey: #6E4E09;
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -46,75 +58,87 @@
     --radius-2xl: calc(var(--radius) * 1.8);
     --radius-3xl: calc(var(--radius) * 2.2);
     --radius-4xl: calc(var(--radius) * 2.6);
+    --animate-rise: rise 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    --animate-grow: grow 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes rise {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes grow {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
 }
 
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+    --background: #FBF8EE;
+    --foreground: #1D3525;
+    --card: #ffffff;
+    --card-foreground: #1D3525;
+    --popover: #ffffff;
+    --popover-foreground: #1D3525;
+    --primary: #1D3525;
+    --primary-foreground: #ffffff;
+    --secondary: #EFE8D3;
+    --secondary-foreground: #1D3525;
+    --muted: #F3EEDF;
+    --muted-foreground: #5A675C;
+    --accent: #EFE8D3;
+    --accent-foreground: #1D3525;
+    --destructive: #9C2A2A;
+    --border: #D9CEB4;
+    --input: #D9CEB4;
+    --ring: #1D3525;
+    --chart-1: #1D3525;
+    --chart-2: #8C6A38;
+    --chart-3: #2D5A3D;
+    --chart-4: #A84E32;
+    --chart-5: #5A675C;
+    --radius: 0.875rem;
+    --sidebar: #FBF8EE;
+    --sidebar-foreground: #1D3525;
+    --sidebar-primary: #1D3525;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #EFE8D3;
+    --sidebar-accent-foreground: #1D3525;
+    --sidebar-border: #D9CEB4;
+    --sidebar-ring: #1D3525;
 }
 
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    --background: #121F16;
+    --foreground: #EFE8D3;
+    --card: #1D3525;
+    --card-foreground: #EFE8D3;
+    --popover: #1D3525;
+    --popover-foreground: #EFE8D3;
+    --primary: #EFE8D3;
+    --primary-foreground: #1D3525;
+    --secondary: #2D5A3D;
+    --secondary-foreground: #EFE8D3;
+    --muted: #2D5A3D;
+    --muted-foreground: #B9C2B5;
+    --accent: #2D5A3D;
+    --accent-foreground: #EFE8D3;
+    --destructive: #E07A6A;
+    --border: #35503D;
+    --input: #35503D;
+    --ring: #EFE8D3;
+    --chart-1: #EFE8D3;
+    --chart-2: #C9A46A;
+    --chart-3: #8DB79A;
+    --chart-4: #E07A6A;
+    --chart-5: #B9C2B5;
+    --sidebar: #1D3525;
+    --sidebar-foreground: #EFE8D3;
+    --sidebar-primary: #EFE8D3;
+    --sidebar-primary-foreground: #1D3525;
+    --sidebar-accent: #2D5A3D;
+    --sidebar-accent-foreground: #EFE8D3;
+    --sidebar-border: #35503D;
+    --sidebar-ring: #EFE8D3;
 }
 
 @layer base {
@@ -123,8 +147,21 @@
     }
   body {
     @apply bg-background text-foreground;
+    -webkit-tap-highlight-color: transparent;
     }
   html {
     @apply font-sans;
     }
+  h1, h2, h3 {
+    font-family: var(--font-heading);
+  }
+}
+
+.font-serif-num {
+  font-family: var(--font-heading);
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
 }

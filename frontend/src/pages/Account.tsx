@@ -1,0 +1,146 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { UserProfile } from "@clerk/react";
+import { format } from "date-fns";
+import { ArrowLeft, Download, KeyRound, LogOut } from "lucide-react";
+import { toast } from "sonner";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { PageHeader, Panel, PhaseNote } from "@/components/ui-kit";
+import { apiGet, apiPatch, errorMessage } from "@/lib/api";
+import { gbp, useConfig, useMe } from "@/lib/hooks";
+import { endSession } from "@/lib/session";
+import type { Profile, ProfileUpdate } from "@/lib/types";
+
+const STATUS: Record<Profile["membership_status"], string> = {
+  none: "Not active",
+  active: "Active",
+  past_due: "Payment overdue",
+  cancelled: "Cancelled",
+  expired: "Expired",
+};
+
+export default function Account() {
+  const { data: me } = useMe();
+  const { data: cfg } = useConfig();
+  const qc = useQueryClient();
+  const [form, setForm] = useState<ProfileUpdate>({ first_name: "", last_name: "", phone: "", country: "" });
+
+  useEffect(() => {
+    if (me) setForm({ first_name: me.first_name, last_name: me.last_name, phone: me.phone, country: me.country });
+  }, [me]);
+
+  const save = useMutation({
+    mutationFn: () => apiPatch<Profile>("/me", form),
+    onSuccess: (p) => {
+      qc.setQueryData(["me"], p);
+      toast.success("Your details have been saved");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
+  const exportData = useMutation({
+    mutationFn: () => apiGet<unknown>("/me/export"),
+    onSuccess: (data) => {
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "wild-hound-club-my-data.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
+  const field = (key: keyof ProfileUpdate, label: string, type = "text") => (
+    <div className="grid gap-1.5">
+      <Label htmlFor={`acc-${key}`}>{label}</Label>
+      <Input
+        id={`acc-${key}`}
+        type={type}
+        value={form[key]}
+        maxLength={60}
+        onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+        data-testid={`account-${key.replace("_", "-")}-input`}
+      />
+    </div>
+  );
+
+  return (
+    <div>
+      <PageHeader title="My Account" />
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Panel title="Personal details" testId="account-details-panel">
+          <form
+            className="grid gap-4 sm:grid-cols-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              save.mutate();
+            }}
+          >
+            {field("first_name", "First name")}
+            {field("last_name", "Last name")}
+            <div className="grid gap-1.5 sm:col-span-2">
+              <Label>Email</Label>
+              <Input value={me?.email ?? ""} disabled data-testid="account-email-value" />
+            </div>
+            {field("phone", "Phone", "tel")}
+            {field("country", "Country")}
+            <div className="sm:col-span-2">
+              <Button type="submit" disabled={save.isPending || !me} data-testid="account-save-button">
+                {save.isPending ? "Saving…" : "Save details"}
+              </Button>
+            </div>
+          </form>
+        </Panel>
+
+        <div className="grid content-start gap-5">
+          <Panel title="Membership" testId="account-membership-panel">
+            <div className="flex items-center justify-between">
+              <span className="text-sm text-sage">Status</span>
+              <span className="rounded-full bg-cream px-3 py-1 text-xs font-semibold text-forest" data-testid="account-membership-status">
+                {me ? STATUS[me.membership_status] : "—"}
+              </span>
+            </div>
+            {me?.membership_renews_at && (
+              <p className="mt-2 text-sm text-sage">Renews {format(new Date(me.membership_renews_at), "dd/MM/yyyy")}</p>
+            )}
+            <p className="mt-3 text-sm text-sage">
+              Membership is {gbp(cfg?.membership_price_gbp)}/month: full roadmap unlock code, free structured hill-walk booking and automatic logging.
+            </p>
+            <PhaseNote>Subscribing and managing your subscription open in Phase 4.</PhaseNote>
+          </Panel>
+
+          <Panel title="Security & privacy" testId="account-security-panel">
+            <div className="grid gap-2">
+              <Link to="/account/security" className={buttonVariants({ variant: "outline" })} data-testid="account-security-link">
+                <KeyRound className="size-4" /> Password, email &amp; sessions
+              </Link>
+              <Button variant="outline" onClick={() => exportData.mutate()} disabled={exportData.isPending} data-testid="account-export-button">
+                <Download className="size-4" /> Download my data
+              </Button>
+              <Button variant="ghost" onClick={() => void endSession("/sign-in")} data-testid="account-sign-out-button">
+                <LogOut className="size-4" /> Sign out
+              </Button>
+            </div>
+          </Panel>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function AccountSecurity() {
+  return (
+    <div>
+      <Link to="/account" className="mb-4 inline-flex items-center gap-1.5 text-sm text-sage hover:text-forest" data-testid="security-back-link">
+        <ArrowLeft className="size-4" /> My account
+      </Link>
+      <div className="flex justify-center" data-testid="security-user-profile">
+        <UserProfile routing="path" path="/account/security" />
+      </div>
+    </div>
+  );
+}

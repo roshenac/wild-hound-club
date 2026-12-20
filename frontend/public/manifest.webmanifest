@@ -1,0 +1,13 @@
+{
+  "name": "Wild Hound Club",
+  "short_name": "Wild Hound",
+  "description": "Dog-training progression, rewards and hill walks.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FBF8EE",
+  "theme_color": "#1D3525",
+  "icons": [
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

@@ -38,6 +38,16 @@ app = FastAPI(lifespan=lifespan, title="Wild Hound Club API")
 api_router = APIRouter(prefix="/api")
 
 
+@app.middleware("http")
+async def no_store_api(request, call_next):
+    """Per-user API data must never be cached by a browser, proxy or CDN."""
+    response = await call_next(request)
+    if request.url.path.startswith("/api/") and "cache-control" not in response.headers:
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Vary"] = "Authorization, Cookie"
+    return response
+
+
 @api_router.get("/")
 async def root():
     return {"message": "Wild Hound Club API"}

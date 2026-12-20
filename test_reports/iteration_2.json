@@ -1,0 +1,3 @@
+{"passed":2,"failed":0,"bugs":[],"action_items":[],"retest_needed":false,"checks":[
+{"criterion":"Header dog switcher/account menu open without MenuGroupContext crash; My account navigates; certificate download works","name":"header-menus-work","lane":"browser","status":"passed","evidence":"Run on preview URL mobile 390px as member2; no page errors; PDF wild-hound-certificate-Pip.pdf downloaded"},
+{"criterion":"Existing backend pods suite","name":"test_tscheck_pods","lane":"backend","status":"passed","evidence":"pytest rerun"}]}

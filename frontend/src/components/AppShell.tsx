@@ -6,6 +6,7 @@ import { DogAvatar } from "@/components/DogAvatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -79,13 +80,15 @@ function DogSwitcher() {
         <ChevronDown className="size-3.5 text-sage" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuLabel>Your dogs</DropdownMenuLabel>
-        {dogs.map((d) => (
-          <DropdownMenuItem key={d.id} data-testid={`dog-switcher-option-${d.id}`} onClick={() => setActiveDogId(d.id)}>
-            <DogAvatar dog={d} className="size-6" />
-            <span className={cn("truncate", d.id === activeDog?.id && "font-semibold")}>{d.name}</span>
-          </DropdownMenuItem>
-        ))}
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Your dogs</DropdownMenuLabel>
+          {dogs.map((d) => (
+            <DropdownMenuItem key={d.id} data-testid={`dog-switcher-option-${d.id}`} onClick={() => setActiveDogId(d.id)}>
+              <DogAvatar dog={d} className="size-6" />
+              <span className={cn("truncate", d.id === activeDog?.id && "font-semibold")}>{d.name}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem data-testid="dog-switcher-manage" onClick={() => navigate("/dogs")}>
           <Plus className="size-4" /> Add or manage dogs
@@ -109,7 +112,9 @@ function AccountMenu() {
         {initials}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuLabel className="truncate">{me?.email ?? "Account"}</DropdownMenuLabel>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="truncate">{me?.email ?? "Account"}</DropdownMenuLabel>
+        </DropdownMenuGroup>
         <DropdownMenuItem data-testid="menu-account" onClick={() => navigate("/account")}>
           <Settings className="size-4" /> My account
         </DropdownMenuItem>

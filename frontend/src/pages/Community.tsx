@@ -79,7 +79,7 @@ export function Explore() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="explore-list">
         {shown.map((a, i) => (
           <article key={a.id} style={{ animationDelay: `${i * 40}ms` }} className="relative flex animate-rise flex-col overflow-hidden rounded-[14px] border border-tan bg-white" data-testid={`adventure-${a.id}`}>
-            <ProductImage fileId={a.image_file_id} alt={a.title} className="aspect-[16/9] w-full" />
+            <ProductImage fileId={a.image_file_id} alt={a.title} kind="adventure" hint={`${a.terrain} ${a.area} ${a.description}`} className="aspect-[16/9] w-full" />
             <FavouriteButton a={a} />
             <div className="flex flex-1 flex-col p-4">
               <div className="flex items-start justify-between gap-2">

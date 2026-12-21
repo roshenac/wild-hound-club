@@ -170,7 +170,7 @@ export function AdminShop() {
         <ul className="grid gap-2">
           {products?.map((p) => (
             <li key={p.id} className="flex items-center gap-3 rounded-xl border border-tan p-2" data-testid={`admin-product-${p.id}`}>
-              <ProductImage fileId={p.image_file_id} alt={p.name} className="size-12 rounded-lg" />
+              <ProductImage fileId={p.image_file_id} alt={p.name} compact className="size-12 rounded-lg" />
               <button className="min-w-0 flex-1 text-left" onClick={() => setEditing(p)} data-testid={`admin-product-edit-${p.id}`}>
                 <div className="truncate font-medium text-forest">{p.name}{!p.active && <span className="ml-2 text-xs text-sage">(hidden)</span>}</div>
                 <div className="text-xs text-sage">{gbp(p.price_gbp)} · {p.stock} in stock</div>

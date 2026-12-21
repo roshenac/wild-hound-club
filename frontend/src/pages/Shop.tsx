@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Minus, Package, Plus, ShoppingBag } from "lucide-react";
+import { Minus, Plus, ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
@@ -12,8 +12,17 @@ import { addToCart, setCartQuantity, startCheckout, useCart, usePricing } from "
 import type { Order, Product } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-export function ProductImage({ fileId, alt, className }: { fileId: string | null; alt: string; className?: string }) {
-  const { data } = useQuery({ queryKey: ["admin-file", fileId], queryFn: () => apiBlob(`/files/${fileId}`), enabled: !!fileId, staleTime: Infinity, retry: false });
+const TEMP_RULES: Record<"shop" | "adventure", [RegExp, string][]> = {
+  shop: [[/bandana|scarf/i, "shop-bandana"], [/tee|t-shirt|shirt|hoodie|jumper|hat|cap|apparel/i, "shop-apparel"], [/treat|pouch|snack|chew/i, "shop-treats"]],
+  adventure: [[/beach|coast|sea|sand|dune|bay/i, "adv-coast"], [/wood|forest|trees|glen/i, "adv-woodland"], [/cove|limestone|crag|rock|scar|gorge|cliff/i, "adv-rocky"]],
+};
+function tempImage(kind: "shop" | "adventure", hint: string) {
+  const hit = TEMP_RULES[kind].find(([re]) => re.test(hint));
+  return `/temp/${hit ? hit[1] : kind === "shop" ? "shop-generic" : "adv-hills"}.jpg`;
+}
+
+export function ProductImage({ fileId, alt, className, kind = "shop", hint = "", compact = false }: { fileId: string | null; alt: string; className?: string; kind?: "shop" | "adventure"; hint?: string; compact?: boolean }) {
+  const { data, isError } = useQuery({ queryKey: ["admin-file", fileId], queryFn: () => apiBlob(`/files/${fileId}`), enabled: !!fileId, staleTime: Infinity, retry: false });
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     if (!data) return;
@@ -21,10 +30,14 @@ export function ProductImage({ fileId, alt, className }: { fileId: string | null
     setUrl(u);
     return () => URL.revokeObjectURL(u);
   }, [data]);
+  if (fileId && !url && !isError) return <div className={cn("animate-pulse bg-cream", className)} />;
   if (!fileId || !url)
     return (
-      <div className={cn("grid place-items-center bg-cream text-sage", className)}>
-        <Package className="size-8" aria-hidden />
+      <div className={cn("relative overflow-hidden bg-cream", className)} data-testid="temp-image">
+        <img src={tempImage(kind, `${alt} ${hint}`)} alt={`Temporary image for ${alt}`} loading="lazy" className="size-full object-cover opacity-90 saturate-[.8]" />
+        {compact ? <span className="absolute inset-x-0 bottom-0 bg-forest/80 text-center text-[8px] font-bold text-white uppercase">Temp</span> : <span className="absolute bottom-2 left-2 rounded-md border border-dashed border-white/80 bg-forest/80 px-1.5 py-0.5 text-[10px] font-bold tracking-[0.12em] text-white uppercase backdrop-blur-sm">
+          Temp image
+        </span>}
       </div>
     );
   return <img src={url} alt={alt} className={cn("object-cover", className)} />;

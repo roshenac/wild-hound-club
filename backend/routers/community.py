@@ -124,9 +124,54 @@ async def _members(pack: dict, viewer: dict) -> list[PackMember]:
     return out
 
 
+MEET_ADVENTURE_KM = 12  # prefer a listed adventure this close to the middle of the pack
+
+
+async def _place_name(lat: float, lng: float) -> str:
+    try:
+        async with httpx.AsyncClient(timeout=8) as client:
+            r = await client.get("https://api.postcodes.io/postcodes", params={"lon": lng, "lat": lat, "limit": 1, "radius": 2000})
+        res = (r.json().get("result") or [None])[0] if r.status_code == 200 else None
+    except (httpx.HTTPError, ValueError):
+        res = None
+    if not res:
+        return "the middle of your pack's area"
+    local = res.get("parish") or res.get("admin_ward") or ""
+    local = "" if local.endswith("unparished area") else local
+    return ", ".join(x for x in (local, res.get("admin_district")) if x) or res.get("postcode", "")
+
+
+async def meeting_point(pack: dict) -> Optional[dict]:
+    """Halfway spot for a pack's first walk: the nearest listed adventure to the middle of everyone's postcodes,
+    otherwise the named area at the middle. Cached on the pack until its members change."""
+    sig = ",".join(sorted(pack["member_ids"]))
+    if pack.get("meeting_point_sig") == sig:
+        return pack.get("meeting_point")
+    pts = []
+    for uid in pack["member_ids"]:
+        prof = await db.pack_profiles.find_one({"user_id": uid}, {"_id": 0, "postcode": 1}) or {}
+        if (pt := await postcode_point(prof.get("postcode", ""))):
+            pts.append(pt)
+    mp = None
+    if len(pts) >= 2:
+        mid = (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
+        advs = await db.adventures.find({"active": True, "is_deleted": {"$ne": True}, "lat": {"$ne": None}},
+                                        {"_id": 0, "id": 1, "title": 1, "lat": 1, "lng": 1}).to_list(2000)
+        best = min(advs, key=lambda a: _km(mid, (a["lat"], a["lng"])), default=None)
+        if best and _km(mid, (best["lat"], best["lng"])) <= MEET_ADVENTURE_KM:
+            spot = (best["lat"], best["lng"])
+            mp = {"kind": "adventure", "name": best["title"], "adventure_id": best["id"]}
+        else:
+            spot = (round(mid[0], 4), round(mid[1], 4))
+            mp = {"kind": "area", "name": await _place_name(*spot), "adventure_id": None}
+        mp |= {"lat": spot[0], "lng": spot[1], "max_km": round(max(_km(spot, p) for p in pts), 1)}
+    await db.packs.update_one({"id": pack["id"]}, {"$set": {"meeting_point": mp, "meeting_point_sig": sig}})
+    return mp
+
+
 async def _pack_out(pack: dict, viewer: dict) -> Pack:
     return Pack(**{k: pack[k] for k in ("id", "name", "month", "status", "created_at")}, reasons=pack.get("reasons", []),
-                members=await _members(pack, viewer))
+                members=await _members(pack, viewer), meeting_point=await meeting_point(pack))
 
 
 @router.get("/pack/mine", response_model=list[Pack])

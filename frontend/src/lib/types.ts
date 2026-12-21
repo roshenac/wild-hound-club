@@ -656,6 +656,16 @@ export interface Pack {
   reasons: string[];
   members: PackMember[];
   created_at: string;
+  meeting_point: MeetingPoint | null;
+}
+
+export interface MeetingPoint {
+  kind: "adventure" | "area";
+  name: string;
+  lat: number;
+  lng: number;
+  adventure_id: string | null;
+  max_km: number;
 }
 
 export interface RunOut {

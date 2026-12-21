@@ -80,6 +80,15 @@ class PackMember(BaseModel):
     is_me: bool = False
 
 
+class MeetingPoint(BaseModel):
+    kind: Literal["adventure", "area"]
+    name: str
+    lat: float
+    lng: float
+    adventure_id: Optional[str] = None
+    max_km: float  # furthest any member lives from it
+
+
 class Pack(BaseModel):
     id: str
     name: str
@@ -88,6 +97,7 @@ class Pack(BaseModel):
     reasons: list[str] = []
     members: list[PackMember]
     created_at: UTCDateTime
+    meeting_point: Optional[MeetingPoint] = None
 
 
 class RunOut(BaseModel):

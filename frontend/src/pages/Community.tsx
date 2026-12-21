@@ -264,14 +264,43 @@ function PackPhoto({ packId, id }: { packId: string; id: string }) {
 }
 const NO_ADV = "__none__";
 
+function MeetingPointCard({ pack, onPlan, first }: { pack: Pack; onPlan: () => void; first: boolean }) {
+  const mp = pack.meeting_point;
+  if (!mp) return null;
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-forest/20 bg-moss-soft/70 p-3" data-testid={`pack-meeting-point-${pack.id}`}>
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-forest text-cream"><MapPin className="size-5" /></span>
+      <div className="min-w-0 flex-1">
+        <div className="text-xs font-semibold tracking-wide text-sage uppercase">{first ? "Suggested first meet-up" : "Halfway meet-up spot"}</div>
+        <div className="font-medium text-forest" data-testid={`pack-meeting-point-name-${pack.id}`}>{mp.kind === "area" ? `Near ${mp.name}` : mp.name}</div>
+        <div className="text-xs text-sage">Roughly halfway for everyone — no one lives more than {Math.max(1, Math.round(mp.max_km))} km away.</div>
+      </div>
+      <div className="flex gap-2">
+        <a href={directionsUrl(mp.lat, mp.lng)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-forest/30 px-3 py-1.5 text-sm font-medium text-forest transition-transform active:scale-95" data-testid={`pack-meeting-point-directions-${pack.id}`}>
+          <Navigation className="size-4" /> Directions
+        </a>
+        <Button size="sm" onClick={onPlan} data-testid={`pack-meeting-point-plan-${pack.id}`}><CalendarPlus className="size-4" /> Plan a walk here</Button>
+      </div>
+    </div>
+  );
+}
+
 function WalkPlanner({ pack }: { pack: Pack }) {
   const qc = useQueryClient();
   const key = ["pack-walks", pack.id];
   const { data: walks } = useQuery({ queryKey: key, queryFn: () => apiGet<PackWalk[]>(`/packs/${pack.id}/walks`) });
   const { data: advs } = useAdventures();
-  const favs = (advs ?? []).filter((a) => a.is_favourite);
+  const favs = (advs ?? []).filter((a) => a.is_favourite || a.id === pack.meeting_point?.adventure_id);
   const [open, setOpen] = useState(false);
   const [f, setF] = useState<PackWalkIn>({ title: "", start_at: "", meeting_point: "", adventure_id: null, note: "" });
+  const mp = pack.meeting_point;
+  const planHere = () => {
+    if (!mp) return;
+    setF((cur) => ({ ...cur, title: cur.title || "First pack walk", meeting_point: mp.kind === "area" ? `Near ${mp.name}` : mp.name,
+      adventure_id: mp.adventure_id ?? cur.adventure_id }));
+    setOpen(true);
+    setTimeout(() => document.querySelector(`[data-testid="pack-walk-form-${pack.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
+  };
   const refresh = () => qc.invalidateQueries({ queryKey: key });
   const propose = useMutation({
     mutationFn: () => apiPost<PackWalk>(`/packs/${pack.id}/walks`, { ...f, start_at: new Date(f.start_at).toISOString() }),
@@ -293,6 +322,8 @@ function WalkPlanner({ pack }: { pack: Pack }) {
     setF({ ...f, adventure_id: a ? a.id : null, title: a && !f.title ? a.title : f.title, meeting_point: a && !f.meeting_point ? a.area : f.meeting_point });
   };
   return (
+    <>
+    <MeetingPointCard pack={pack} onPlan={planHere} first={!walks?.length} />
     <div className="mt-4" data-testid={`pack-walks-${pack.id}`}>
       <div className="mb-2 flex items-center gap-2">
         <h3 className="text-sm font-semibold tracking-wide text-sage uppercase">Walk plans</h3>
@@ -365,6 +396,7 @@ function WalkPlanner({ pack }: { pack: Pack }) {
         })}
       </ul>
     </div>
+    </>
   );
 }
 

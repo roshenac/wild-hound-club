@@ -49,6 +49,7 @@ export default function Logged() {
     mutationFn: () => apiPost("/training-logs/bulk-delete", { ids: [...selected] }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["training-logs"] });
+      void qc.invalidateQueries({ queryKey: ["overview"] }); // deleting can take back a day's points
       toast.success(`${selected.size} log${selected.size === 1 ? "" : "s"} deleted`);
       setSelected(new Set());
       setSelecting(false);
@@ -61,6 +62,7 @@ export default function Logged() {
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["training-logs"] });
       await qc.invalidateQueries({ queryKey: ["pod-sessions"] });
+      void qc.invalidateQueries({ queryKey: ["overview"] });
       toast.success("Session deleted");
     },
     onError: (e) => toast.error(errorMessage(e)),

@@ -199,6 +199,46 @@ def training_cases(ctx):
             ("unlock unknown dog", "POST", "/api/admin/dogs/x/unlocks", "admin", J, {"skill_slug": "muzzle-training"}),
             ("unlock bad body", "POST", f"/api/admin/dogs/{d}/unlocks", "admin", J, {}),
             ("unlock as member", "POST", f"/api/admin/dogs/{d}/unlocks", "member", J, {"skill_slug": "muzzle-training"})]
+    LOG, MEDIA, DEL = "65299b97-6de2-48fc-b7c1-c25557b8777d", "969eeab4-15ce-4c63-8bfa-bbd95edb773f", "a1ae840b-cfd8-43fd-abfd-b157134b527a"
+    unknown, today = "7f0c6a2e-1c1e-4c39-9b1a-1a2b3c4d5e6f", __import__("datetime").date.today()
+    lb = {"dog_id": d, "date": today.isoformat(), "duration_min": 10, "outcome": "good"}
+    out += [("logs member", "GET", "/api/training-logs", "member", {}, None),
+            ("logs by dog", "GET", f"/api/training-logs?dog_id={d}", "member", {}, None),
+            ("logs bad dog id", "GET", "/api/training-logs?dog_id=x", "member", {}, None),
+            ("logs empty filters", "GET", "/api/training-logs?dog_id=&skill_slug=", "member", {}, None),
+            ("logs by skill", "GET", "/api/training-logs?skill_slug=loose-lead-legends", "member", {}, None),
+            ("logs date range", "GET", "/api/training-logs?from=2024-01-01&to=2099-12-31", "member", {}, None),
+            ("logs bad date", "GET", "/api/training-logs?from=soon&to=", "member", {}, None),
+            ("logs member2", "GET", "/api/training-logs", "member2", {}, None),
+            ("logs no token", "GET", "/api/training-logs?from=soon", None, {}, None),
+            ("log create future", "POST", "/api/training-logs", "member", J, {**lb, "date": "2999-01-01"}),
+            ("log create missing", "POST", "/api/training-logs", "member", J, {"dog_id": d}),
+            ("log create level no skill", "POST", "/api/training-logs", "member", J, {**lb, "stage": 2}),
+            ("log create unknown skill", "POST", "/api/training-logs", "member", J, {**lb, "skill_slug": "nope"}),
+            ("log create bad level", "POST", "/api/training-logs", "member", J, {**lb, "skill_slug": "loose-lead-legends", "stage": 6}),
+            ("log create other dog", "POST", "/api/training-logs", "member2", J, lb),
+            ("log create admin for member dog", "POST", "/api/training-logs", "admin", J, lb),
+            ("log update unknown", "PUT", f"/api/training-logs/{unknown}", "member", J, lb),
+            ("log update other member", "PUT", f"/api/training-logs/{LOG}", "member2", J, lb),
+            ("log update deleted", "PUT", f"/api/training-logs/{DEL}", "member", J, {**lb, "stage": 2}),
+            ("log update invalid", "PUT", f"/api/training-logs/{LOG}", "member", J, {"outcome": "meh"}),
+            ("log delete unknown", "DELETE", f"/api/training-logs/{unknown}", "member", {}, None),
+            ("log delete other member", "DELETE", f"/api/training-logs/{LOG}", "member2", {}, None),
+            ("log delete bad id", "DELETE", "/api/training-logs/x", "member", {}, None),
+            ("bulk delete others", "POST", "/api/training-logs/bulk-delete", "member2", J, {"ids": [LOG, "x"]}),
+            ("bulk delete too many", "POST", "/api/training-logs/bulk-delete", "member", J, {"ids": ["x"] * 201}),
+            ("bulk delete bad body", "POST", "/api/training-logs/bulk-delete", "member", J, {}),
+            ("put on bulk-delete", "PUT", "/api/training-logs/bulk-delete", "member", J, lb),
+            ("delete on bulk-delete", "DELETE", "/api/training-logs/bulk-delete", "member", {}, None),
+            ("post on a log", "POST", f"/api/training-logs/{LOG}", "member", J, {}),
+            ("media member", "GET", f"/api/training-logs/{LOG}/media/{MEDIA}", "member", {}, None),
+            ("media admin", "GET", f"/api/training-logs/{LOG}/media/{MEDIA}", "admin", {}, None),
+            ("media member2", "GET", f"/api/training-logs/{LOG}/media/{MEDIA}", "member2", {}, None),
+            ("media unknown file", "GET", f"/api/training-logs/{LOG}/media/{unknown}", "member", {}, None),
+            ("media bad file id", "GET", f"/api/training-logs/{LOG}/media/x", "member", {}, None),
+            ("media upload other member", "POST", f"/api/training-logs/{LOG}/media", "member2", {}, ("multipart", {"file": ("a.png", b"x")})),
+            ("media upload no file", "POST", f"/api/training-logs/{LOG}/media", "member", {}, ("multipart", None)),
+            ("media upload no token", "POST", f"/api/training-logs/{LOG}/media", None, {}, ("multipart", None))]
     return out
 
 
@@ -333,6 +373,38 @@ def training_flows(base) -> list:
         "name": current["name"], "description": current["description"],
         "stages": [{k: st[k] for k in keep} for st in current["stages"]]}))
     out.append(("notifications sent", 200, _notices("parity+clerk_test@example.com") - notices, None))
+    # practice logs: daily points once per day, edits move them, media, soft and bulk delete
+    today = __import__("datetime").date.today()
+    yday = (today - __import__("datetime").timedelta(days=1)).isoformat()
+    lb = {"dog_id": d["id"], "date": today.isoformat(), "duration_min": 20, "outcome": "great", "notes": " calm "}
+    first = rec("log create", req("POST", "/api/training-logs", headers={**P, **J},
+                                  json={**lb, "skill_slug": LL, "stage": 2})).json()
+    ids.append(first["id"])
+    second = rec("log create same day", req("POST", "/api/training-logs", headers={**P, **J}, json=lb)).json()
+    ids.append(second["id"])
+    rec("points after two logs", req("GET", f"/api/dogs/{d['id']}/points-history", headers=P))
+    rec("log edit date", req("PUT", f"/api/training-logs/{first['id']}", headers={**P, **J}, json={**lb, "date": yday}))
+    rec("points after edit", req("GET", f"/api/dogs/{d['id']}/points-history", headers=P))
+    media = f"/api/training-logs/{first['id']}/media"
+    png = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 4
+    rec("media wrong type", req("POST", media, headers=P, files={"file": ("a.gif", b"GIF89a", "image/gif")}))
+    up = rec("media upload", req("POST", media, headers=P, files={"file": ("walk.PNG", png, "image/png")})).json()
+    ids += [x["id"] for x in up.get("media", [])]
+    for who, h in (("owner", P), ("admin", A)):
+        r = req("GET", f"{media}/{up['media'][0]['id']}", headers=h)
+        out.append((f"media download {who}", r.status_code, (hashlib.sha256(r.content).hexdigest(),
+                    r.headers.get("content-type"), r.headers.get("cache-control")), None))
+    for i in range(5):
+        r = req("POST", media, headers=P, files={"file": (f"p{i}.jpg", png, "image/jpeg")})
+        ids += [x["id"] for x in r.json().get("media", [])]
+    rec("media seventh", req("POST", media, headers=P, files={"file": ("v.mp4", png, "video/mp4")}))
+    rec("logs list", req("GET", f"/api/training-logs?dog_id={d['id']}", headers=P))
+    rec("log delete", req("DELETE", f"/api/training-logs/{first['id']}", headers=P))
+    rec("log delete again", req("DELETE", f"/api/training-logs/{first['id']}", headers=P))
+    rec("media of deleted log", req("GET", f"{media}/{up['media'][0]['id']}", headers=P))
+    rec("bulk delete", req("POST", "/api/training-logs/bulk-delete", headers={**P, **J}, json={"ids": [second["id"], first["id"], "x"]}))
+    rec("points after deletes", req("GET", f"/api/dogs/{d['id']}/points-history", headers=P))
+    rec("logs after deletes", req("GET", f"/api/training-logs?dog_id={d['id']}", headers=P))
     rec("delete dog", req("DELETE", f"/api/dogs/{d['id']}", headers=P))
     return out
 

@@ -87,6 +87,7 @@ export function LogDialog({
         return;
       }
       await qc.invalidateQueries({ queryKey: ["training-logs"] });
+      void qc.invalidateQueries({ queryKey: ["overview"] }); // logging earns daily points
       toast.success(log ? "Practice log updated" : "Practice session saved");
       if (failed) toast.error(`${failed} file(s) didn't upload. You can add them again by editing the log.`);
       onClose();

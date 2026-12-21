@@ -319,3 +319,18 @@ served the browser calls. Earlier stages were confirmed this way.
 - Evidence: parity training 139/139 (incl. the journey); pytest apps/training 6 passed; React: member ticks/completes/
   undoes/re-completes Level 1 (confirm prompt accepted), admin approves Mastery with feedback and saves the skill editor,
   all served by Django per access log; DB shows 1 pass, 1 Skill Master badge, 1 Mastery points row.
+
+### Stage 3, part 4: practice logs and media (7 endpoints, 55/158 total)
+- `apps/training/logs.py`: `GET/POST /api/training-logs`, `PUT/DELETE /api/training-logs/{id}`, `POST .../bulk-delete`,
+  `POST .../{id}/media`, `GET .../{id}/media/{file_id}` (Cache-Control `private, max-age=3600`).
+- Rules kept: own logs only (admins may view media), soft delete, +2 points once per dog per day following that day's
+  remaining sessions, pod sessions keep the pod's dog on edit, 6 files per log, 50 MB, MP4/MOV/WEBM/JPG/PNG/WEBP by extension.
+- FastAPI route quirk reproduced: `PUT`/`DELETE /training-logs/bulk-delete` fall through to the `{log_id}` route
+  (404 "Log not found" / "Session not found"); Django serves those methods on the bulk-delete path the same way.
+- Self-hosting fix: Docker nginx `client_max_body_size` 20m → 55m (50 MB videos were being refused before the API).
+- Inherited UI bug fixed (front end only, no API change): the points badge did not refresh after saving or deleting a
+  practice session; `LogDialog.tsx` and `Logged.tsx` now refresh `["overview"]`. Recorded in API_CHANGES.md.
+- Parity note: two full runs inside a minute trip Django's shared-cache rate limit (FastAPI's in-memory counters reset on
+  every dev reload); wait ~60 s between runs.
+- Evidence: parity training 193/193; pytest 44 passed, 4 skipped; React Training Logs: add session with photo, photo
+  loads, delete, points badge 0 → 2 → 0, all on Django; typecheck exit 0.

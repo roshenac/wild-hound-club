@@ -12,3 +12,8 @@ checks stay identical and rollback keeps the same behaviour.
 | Removed or replaced photos | hidden, kept in storage | erased from storage | Django only | Stage 2 photo tests, live R2 test |
 | Account purge | files hidden and kept; waiting-list and contact entries kept | files erased; matching waiting-list and contact entries deleted; audit line | Django only | Stage 2 purge tests, `test_purge_removes_waitlist_and_contact_entries_by_email` |
 | Six-year anonymisation | none | personal fields of old payments and orders anonymised, with legal holds | Django only | `test_six_year_anonymisation_with_holds` |
+
+## Stage 3
+- No API contract changes. Front-end only: the dog's points badge now refreshes after a practice session is saved,
+  edited or deleted (it previously showed the old total until the page was reloaded).
+- Docker only: uploads up to 55 MB pass the bundled nginx (was 20 MB, which refused 50 MB training videos).

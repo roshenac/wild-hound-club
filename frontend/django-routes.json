@@ -21,5 +21,6 @@
   "/api/dogs/[^/?]+/skills/[^/?]+/(progress|stages/[^/?]+/(checks|complete|undo))(\\?|$)",
   "/api/admin/approvals(/[^/?]+)?(\\?|$)",
   "/api/admin/skills/[^/?]+(\\?|$)",
-  "/api/admin/dogs/[^/?]+/unlocks(\\?|$)"
+  "/api/admin/dogs/[^/?]+/unlocks(\\?|$)",
+  "/api/training-logs(/[^/?]+(/media(/[^/?]+)?)?)?(\\?|$)"
 ]

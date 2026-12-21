@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { CalendarPlus, Clock, ExternalLink, Flag, Heart, MapPin, Mountain, Route, Send } from "lucide-react";
+import { CalendarCheck, CalendarPlus, Camera, Clock, ExternalLink, Flag, Heart, MapPin, Mountain, Route, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
-import { apiDelete, apiGet, apiPost, apiPut, errorMessage } from "@/lib/api";
+import { apiBlob, apiDelete, apiGet, apiPost, apiPut, apiUpload, errorMessage } from "@/lib/api";
 import { ProductImage } from "@/pages/Shop";
 import type { Adventure, Availability, Difficulty, Interest, Pack, PackMessage, PackProfile, PackWalk, PackWalkIn, Temperament, WalkResponse } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -174,6 +174,45 @@ function ProfileForm() {
 }
 
 const REPLY: Record<WalkResponse, string> = { in: "I'm in", maybe: "Maybe", out: "Can't make it" };
+
+async function addToCalendar(w: PackWalk) {
+  try {
+    const blob = await apiBlob(`/packs/${w.pack_id}/walks/${w.id}/calendar.ics`);
+    const url = URL.createObjectURL(new Blob([blob], { type: "text/calendar" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${w.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase() || "pack-walk"}.ics`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  } catch {
+    toast.error("Couldn't create the calendar event. Please try again.");
+  }
+}
+
+function googleLink(w: PackWalk) {
+  const f = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const start = new Date(w.start_at);
+  const end = new Date(start.getTime() + 2 * 3600_000);
+  const q = new URLSearchParams({ action: "TEMPLATE", text: w.title, dates: `${f(start)}/${f(end)}`, location: w.meeting_point, details: `Pack walk via Wild Hound Club. ${w.note}`.trim() });
+  return `https://calendar.google.com/calendar/render?${q}`;
+}
+
+function PackPhoto({ packId, id }: { packId: string; id: string }) {
+  const { data } = useQuery({ queryKey: ["pack-photo", id], queryFn: () => apiBlob(`/packs/${packId}/photos/${id}`), staleTime: Infinity, retry: false });
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!data) return;
+    const u = URL.createObjectURL(data);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [data]);
+  if (!url) return <div className="aspect-square w-full animate-pulse rounded-lg bg-cream" />;
+  return (
+    <a href={url} target="_blank" rel="noreferrer" data-testid={`pack-photo-${id}`}>
+      <img src={url} alt="Pack walk photo" className="aspect-square w-full rounded-lg object-cover" />
+    </a>
+  );
+}
 const NO_ADV = "__none__";
 
 function WalkPlanner({ pack }: { pack: Pack }) {
@@ -256,6 +295,16 @@ function WalkPlanner({ pack }: { pack: Pack }) {
                   </Button>
                 ))}
               </div>
+              {w.my_response === "in" && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button size="sm" variant="ghost" onClick={() => void addToCalendar(w)} data-testid={`pack-walk-calendar-${w.id}`}>
+                    <CalendarCheck className="size-4" /> Add to calendar
+                  </Button>
+                  <a href={googleLink(w)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 px-2 text-sm text-sage hover:text-forest" data-testid={`pack-walk-google-${w.id}`}>
+                    Google Calendar <ExternalLink className="size-3.5" />
+                  </a>
+                </div>
+              )}
               {w.replies.length > 0 && (
                 <p className="mt-2 text-xs text-sage" data-testid={`pack-walk-replies-${w.id}`}>
                   {(Object.keys(REPLY) as WalkResponse[]).filter((r) => count(r).length).map((r) => `${REPLY[r]}: ${count(r).map((x) => x.first_name).join(", ")}`).join(" · ")}
@@ -272,12 +321,30 @@ function WalkPlanner({ pack }: { pack: Pack }) {
 function PackChat({ pack }: { pack: Pack }) {
   const qc = useQueryClient();
   const [text, setText] = useState("");
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [walkId, setWalkId] = useState<string>(NO_ADV);
+  const fileInput = useRef<HTMLInputElement>(null);
   const end = useRef<HTMLDivElement>(null);
+  const { data: walks } = useQuery({ queryKey: ["pack-walks", pack.id], queryFn: () => apiGet<PackWalk[]>(`/packs/${pack.id}/walks`) });
+  const finished = (walks ?? []).filter((w) => new Date(w.start_at) <= new Date());
   const { data: msgs } = useQuery({ queryKey: ["pack-messages", pack.id], queryFn: () => apiGet<PackMessage[]>(`/packs/${pack.id}/messages`), refetchInterval: 15000 });
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [msgs?.length]);
   const send = useMutation({
-    mutationFn: () => apiPost<PackMessage>(`/packs/${pack.id}/messages`, { text }),
-    onSuccess: async () => { setText(""); await qc.invalidateQueries({ queryKey: ["pack-messages", pack.id] }); },
+    mutationFn: () => {
+      if (!photos.length) return apiPost<PackMessage>(`/packs/${pack.id}/messages`, { text });
+      const fd = new FormData();
+      photos.forEach((p) => fd.append("files", p));
+      fd.append("text", text);
+      if (walkId !== NO_ADV) fd.append("walk_id", walkId);
+      return apiUpload<PackMessage>(`/packs/${pack.id}/photos`, fd);
+    },
+    onSuccess: async () => {
+      setText("");
+      setPhotos([]);
+      setWalkId(NO_ADV);
+      if (fileInput.current) fileInput.current.value = "";
+      await qc.invalidateQueries({ queryKey: ["pack-messages", pack.id] });
+    },
     onError: (e) => toast.error(errorMessage(e)),
   });
   const report = useMutation({
@@ -293,7 +360,13 @@ function PackChat({ pack }: { pack: Pack }) {
         {msgs?.map((m) => (
           <div key={m.id} className={cn("group max-w-[85%] rounded-xl px-3 py-2 text-sm", m.is_me ? "justify-self-end bg-forest text-cream" : "bg-white text-forest")} data-testid={`pack-message-${m.id}`}>
             <div className="text-[11px] opacity-70">{m.author_name} · {format(new Date(m.created_at), "d MMM HH:mm")}</div>
-            <p className="whitespace-pre-line">{m.text}</p>
+            {m.walk_title && <div className="flex items-center gap-1 text-[11px] font-semibold opacity-80"><MapPin className="size-3" /> {m.walk_title}</div>}
+            {m.photo_ids.length > 0 && (
+              <div className={cn("my-1 grid gap-1", m.photo_ids.length > 1 ? "grid-cols-2" : "grid-cols-1")}>
+                {m.photo_ids.map((id) => <PackPhoto key={id} packId={pack.id} id={id} />)}
+              </div>
+            )}
+            {m.text && <p className="whitespace-pre-line">{m.text}</p>}
             {!m.is_me && (
               <button className="mt-1 inline-flex items-center gap-1 text-[11px] text-sage hover:text-brick" onClick={() => window.confirm("Report this message to the Wild Hound team?") && report.mutate(m.id)} data-testid={`pack-report-${m.id}`}>
                 <Flag className="size-3" /> Report
@@ -303,9 +376,40 @@ function PackChat({ pack }: { pack: Pack }) {
         ))}
         <div ref={end} />
       </div>
-      <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) send.mutate(); }}>
+      {photos.length > 0 && (
+        <div className="mt-2 grid gap-2 rounded-xl border border-tan p-2" data-testid={`pack-photo-preview-${pack.id}`}>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-forest">
+            {photos.map((p, i) => (
+              <span key={i} className="inline-flex items-center gap-1 rounded-full bg-cream px-2 py-0.5">
+                {p.name.slice(0, 18)}
+                <button type="button" aria-label="Remove photo" onClick={() => setPhotos(photos.filter((_, j) => j !== i))}><X className="size-3" /></button>
+              </span>
+            ))}
+          </div>
+          {finished.length > 0 && (
+            <Select value={walkId} onValueChange={(v: string) => setWalkId(v)}>
+              <SelectTrigger size="sm" className="w-full" data-testid={`pack-photo-walk-select-${pack.id}`}>
+                <SelectValue>{(v) => (v === NO_ADV ? "Which walk? (optional)" : finished.find((w) => w.id === v)?.title)}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NO_ADV}>Not from a planned walk</SelectItem>
+                {finished.map((w) => <SelectItem key={w.id} value={w.id}>{w.title} · {format(new Date(w.start_at), "d MMM")}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          )}
+        </div>
+      )}
+      <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim() || photos.length) send.mutate(); }}>
+        <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/heic" multiple hidden
+          onChange={(e) => {
+            const list = Array.from(e.target.files ?? []);
+            if (list.length > 4) toast.error("Up to 4 photos at a time");
+            setPhotos(list.slice(0, 4));
+          }}
+          data-testid={`pack-photo-input-${pack.id}`} />
+        <Button type="button" size="icon" variant="outline" aria-label="Add photos" onClick={() => fileInput.current?.click()} data-testid={`pack-photo-button-${pack.id}`}><Camera className="size-4" /></Button>
         <Input value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} placeholder="Message your pack" data-testid={`pack-chat-input-${pack.id}`} />
-        <Button type="submit" size="icon" aria-label="Send" disabled={!text.trim() || send.isPending} data-testid={`pack-chat-send-${pack.id}`}><Send className="size-4" /></Button>
+        <Button type="submit" size="icon" aria-label="Send" disabled={(!text.trim() && !photos.length) || send.isPending} data-testid={`pack-chat-send-${pack.id}`}><Send className="size-4" /></Button>
       </form>
     </div>
   );

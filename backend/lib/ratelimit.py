@@ -6,7 +6,7 @@ from collections import deque
 GLOBAL = ("all", 600, 60)
 WRITES = ("write", 120, 60)
 UPLOADS = ("upload", 40, 600)
-UPLOAD_SUFFIXES = ("/media", "/photo", "/admin/files")
+UPLOAD_SUFFIXES = ("/media", "/photo", "/photos", "/admin/files")
 
 _hits: dict[str, deque] = {}
 

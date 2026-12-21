@@ -102,6 +102,8 @@ class PackMessage(BaseModel):
     text: str
     is_me: bool
     created_at: UTCDateTime
+    photo_ids: list[str] = []
+    walk_title: str = ""
 
 
 class PackMessageIn(BaseModel):

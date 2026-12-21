@@ -6,10 +6,12 @@ import re
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
+from starlette.concurrency import run_in_threadpool
 
 from lib.auth import IN_ENV, current_member, require_role
 from lib.db import db
+from storage import APP_NAME, get_object, put_object
 from models.community import (Adventure, AdventureIn, Pack, PackDog, PackMember, PackMessage, PackMessageIn,
                               PackProfile, PackProfileIn, PackWalk, PackWalkIn, ReportIn, RespondIn, RunOut, WalkReply)
 
@@ -146,7 +148,8 @@ async def pack_messages(pack_id: str, me: dict = Depends(current_member)):
         if d["user_id"] not in names:
             u = await db.users.find_one({"user_id": d["user_id"]}, {"_id": 0, "first_name": 1}) or {}
             names[d["user_id"]] = u.get("first_name") or "Member"
-    return [PackMessage(**d, author_name=names[d["user_id"]], is_me=d["user_id"] == me["user_id"]) for d in reversed(docs)]
+    return [PackMessage(**{k: v for k, v in d.items() if k != "photos"}, photo_ids=[p["id"] for p in d.get("photos", [])],
+                        author_name=names[d["user_id"]], is_me=d["user_id"] == me["user_id"]) for d in reversed(docs)]
 
 
 @router.post("/packs/{pack_id}/messages", response_model=PackMessage, status_code=201)
@@ -357,3 +360,81 @@ async def cancel_walk(pack_id: str, walk_id: str, me: dict = Depends(current_mem
     res = await db.pack_walks.update_one({"id": walk_id, "pack_id": pack_id, "created_by": me["user_id"]}, {"$set": {"cancelled": True}})
     if not res.matched_count:
         raise HTTPException(404, "Walk not found")
+
+
+# ---------- pack walk photos + calendar ----------
+PHOTO_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic"}
+MAX_PHOTO = 10 * 1024 * 1024
+
+
+@router.post("/packs/{pack_id}/photos", response_model=PackMessage, status_code=201)
+async def post_photos(pack_id: str, files: list[UploadFile] = File(...), text: str = Form("", max_length=1000),
+                      walk_id: str = Form(""), me: dict = Depends(current_member)):
+    await _member_pack(pack_id, me)
+    if not 1 <= len(files) <= 4:
+        raise HTTPException(422, "Share between 1 and 4 photos at a time")
+    walk_title = ""
+    if walk_id:
+        w = await db.pack_walks.find_one({"id": walk_id, "pack_id": pack_id, "cancelled": False}, {"_id": 0})
+        if not w:
+            raise HTTPException(422, "That walk isn't in this pack")
+        walk_title = w["title"]
+    photos = []
+    for f in files:
+        ext = PHOTO_TYPES.get(f.content_type or "")
+        if not ext:
+            raise HTTPException(422, "Photos must be JPG, PNG, WebP or HEIC")
+        data = await f.read(MAX_PHOTO + 1)
+        if len(data) > MAX_PHOTO:
+            raise HTTPException(413, "Each photo must be 10 MB or smaller")
+        pid = str(uuid.uuid4())
+        path = f"{APP_NAME}/packs/{pack_id}/{pid}.{ext}"
+        try:
+            await run_in_threadpool(put_object, path, data, f.content_type)
+        except Exception:
+            raise HTTPException(502, "Upload failed. Please try again.")
+        photos.append({"id": pid, "path": path, "content_type": f.content_type})
+    doc = {"id": str(uuid.uuid4()), "pack_id": pack_id, "user_id": me["user_id"], "text": text.strip(), "photos": photos,
+           "walk_title": walk_title, "is_deleted": False, "created_at": now()}
+    await db.pack_messages.insert_one(doc.copy())
+    return PackMessage(**{k: v for k, v in doc.items() if k != "photos"}, photo_ids=[p["id"] for p in photos],
+                       author_name=me.get("first_name") or "Member", is_me=True)
+
+
+@router.get("/packs/{pack_id}/photos/{photo_id}")
+async def get_photo(pack_id: str, photo_id: str, me: dict = Depends(current_member)):
+    await _member_pack(pack_id, me)
+    msg = await db.pack_messages.find_one({"pack_id": pack_id, "is_deleted": False, "photos.id": photo_id}, {"_id": 0, "photos": 1})
+    photo = next((p for p in (msg or {}).get("photos", []) if p["id"] == photo_id), None)
+    if not photo:
+        raise HTTPException(404, "Photo not found")
+    try:
+        data, _ = await run_in_threadpool(get_object, photo["path"])
+    except Exception:
+        raise HTTPException(502, "Photo unavailable right now")
+    return Response(content=data, media_type=photo["content_type"])
+
+
+def _ics_text(v: str) -> str:
+    return v.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+
+
+@router.get("/packs/{pack_id}/walks/{walk_id}/calendar.ics")
+async def walk_calendar(pack_id: str, walk_id: str, me: dict = Depends(current_member)):
+    pack = await _member_pack(pack_id, me)
+    w = await db.pack_walks.find_one({"id": walk_id, "pack_id": pack_id, "cancelled": False}, {"_id": 0})
+    if not w:
+        raise HTTPException(404, "Walk not found")
+    start = w["start_at"].replace(tzinfo=timezone.utc)
+    fmt = "%Y%m%dT%H%M%SZ"
+    desc = f"{pack['name']} pack walk via Wild Hound Club." + (f" {w['note']}" if w.get("note") else "")
+    ics = "\r\n".join([
+        "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Wild Hound Club//Pack walks//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+        "BEGIN:VEVENT", f"UID:{w['id']}@wildhoundclub", f"DTSTAMP:{now().strftime(fmt)}",
+        f"DTSTART:{start.strftime(fmt)}", f"DTEND:{(start + timedelta(hours=2)).strftime(fmt)}",
+        f"SUMMARY:{_ics_text(w['title'])}", f"LOCATION:{_ics_text(w.get('meeting_point', ''))}",
+        f"DESCRIPTION:{_ics_text(desc)}",
+        "BEGIN:VALARM", "TRIGGER:-PT2H", "ACTION:DISPLAY", "DESCRIPTION:Pack walk in 2 hours", "END:VALARM",
+        "END:VEVENT", "END:VCALENDAR", ""])
+    return Response(content=ics, media_type="text/calendar; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="pack-walk.ics"'})

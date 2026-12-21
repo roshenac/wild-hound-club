@@ -667,4 +667,6 @@ export interface PackMessage {
   text: string;
   is_me: boolean;
   created_at: string;
+  photo_ids: string[];
+  walk_title: string;
 }

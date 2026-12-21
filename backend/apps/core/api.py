@@ -175,6 +175,23 @@ def _view(endpoints):
 
 
 def not_found(request, *args, **kwargs):
+    """FastAPI/Starlette redirect_slashes: when a path does not match but the same path with its trailing slash
+    added or removed does, answer 307 to that path (query string kept, no body); otherwise 404."""
+    from django.urls import Resolver404, resolve
+
+    path = request.path_info
+    alt = path[:-1] if path.endswith("/") else path + "/"
+    if path != "/":
+        try:
+            match = resolve(alt)
+        except Resolver404:
+            match = None
+        if match is not None and match.func is not not_found:
+            query = request.META.get("QUERY_STRING", "")
+            resp = HttpResponse(status=307)
+            del resp["Content-Type"]
+            resp["Location"] = request.build_absolute_uri(alt) + (f"?{query}" if query else "")
+            return resp
     return HttpResponse(json.dumps({"detail": "Not Found"}), status=404, content_type="application/json")
 
 

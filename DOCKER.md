@@ -83,7 +83,8 @@ docker compose down -v      # RESET: deletes the database, uploaded files and Re
    This runs Django with production settings (HTTPS-only cookies, HSTS, strict hosts), and nginx serves the built React
    app and forwards `/api` to Django. Only nginx is published (port 80, or `WEB_PORT`). No source code is mounted.
 3. Put HTTPS in front of nginx: Caddy, a host nginx with Let's Encrypt, or your cloud's load balancer. Forward
-   `X-Forwarded-Proto` and keep `RATE_LIMIT_PROXY_HOPS=2`.
+   `X-Forwarded-Proto` and keep `RATE_LIMIT_PROXY_HOPS=2`. Keep `RATE_LIMIT_TRUST_CLOUDFLARE=false` unless Cloudflare
+   is in front of the server: otherwise visitors could send a fake `CF-Connecting-IP` and dodge the rate limits.
 4. The production `.env` stays on the server only. It is git-ignored, as are all `.env*` files except `.env.example`.
 
 ## Checked here (the workspace can't run Docker)

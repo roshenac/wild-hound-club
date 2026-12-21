@@ -180,3 +180,19 @@ def test_email_guard_and_resend(monkeypatch):
     with pytest.raises(ApiError) as e:
         mailer.send_email(to=["a@example.com"], subject="Hi", html="<p>Hi</p>")
     assert e.value.status == 429
+
+
+def test_trailing_slash_redirects_like_fastapi(client):
+    r = client.get("/api/config/?a=1", HTTP_HOST="example.org")
+    assert (r.status_code, r["Location"], r.has_header("Content-Type"), r.content) == (
+        307, "http://example.org/api/config?a=1", False, b"")
+    assert client.get("/api").status_code == 307 and client.get("/api")["Location"].endswith("/api/")
+    assert (client.get("/api/nope/").status_code, client.get("/api/nope/").json()) == (404, {"detail": "Not Found"})
+
+
+def test_cloudflare_header_trust_is_configurable(rf, monkeypatch):
+    from apps.core.middleware import client_ip
+    req = rf.get("/api/config", HTTP_CF_CONNECTING_IP="203.0.113.9", REMOTE_ADDR="10.0.0.2")
+    assert client_ip(req) == "203.0.113.9"  # default: behind Cloudflare (hosted)
+    monkeypatch.setenv("RATE_LIMIT_TRUST_CLOUDFLARE", "false")
+    assert client_ip(req) == "10.0.0.2"  # self-hosted without Cloudflare: a sent header is ignored

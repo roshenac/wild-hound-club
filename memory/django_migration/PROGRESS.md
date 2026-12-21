@@ -334,3 +334,19 @@ served the browser calls. Earlier stages were confirmed this way.
   every dev reload); wait ~60 s between runs.
 - Evidence: parity training 193/193; pytest 44 passed, 4 skipped; React Training Logs: add session with photo, photo
   loads, delete, points badge 0 → 2 → 0, all on Django; typecheck exit 0.
+
+### Stage 3, part 5: claims, certificates, reports (4 endpoints). STAGE 3 PASSED: 28/28 (59/158 total)
+- `apps/training/claims.py`: `POST /api/dogs/{id}/rewards/{key}/claim` (digital rewards fulfilled at once, physical
+  ones need a UK address and start "requested", one claim per dog and reward, reward badge), and
+  `GET /api/dogs/{id}/skills/{slug}/certificate` (PDF; renderer copied to `apps/core/certificate.py`, Django brand logo).
+- `apps/training/reports.py`: `GET /api/admin/reports/summary`, `GET /api/admin/reports/{kind}.csv` (formula-injection
+  guard kept). `GET /api/admin/reports` (no suffix) is the pods moderation list: Stage 4.
+- Cross-cutting FastAPI parity: trailing-slash 307 redirect (Starlette redirect_slashes) in `apps.core.api.not_found`,
+  and `/api` itself now caught (was Django's HTML 404).
+- Security hardening: `RATE_LIMIT_TRUST_CLOUDFLARE` (default true for hosted; Docker defaults false). Without
+  Cloudflare in front, a visitor could send CF-Connecting-IP to dodge rate limits. FastAPI has the same weakness;
+  it goes away at cut-over.
+- Parity harness: unique `CF-Connecting-IP` per run, `Location` compared (server address masked), PDF compared by
+  text/pages/title/images with certificate ids masked, `generated_at` masked.
+- Stage 3 acceptance evidence: parity core 56/56, members 82/82, training 226/226; pytest 46 passed, 4 skipped;
+  typecheck 0; React journeys listed in MIGRATION_ROADMAP.md, all served by Django (access log). Test dogs removed.

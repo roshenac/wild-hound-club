@@ -22,5 +22,8 @@
   "/api/admin/approvals(/[^/?]+)?(\\?|$)",
   "/api/admin/skills/[^/?]+(\\?|$)",
   "/api/admin/dogs/[^/?]+/unlocks(\\?|$)",
-  "/api/training-logs(/[^/?]+(/media(/[^/?]+)?)?)?(\\?|$)"
+  "/api/training-logs(/[^/?]+(/media(/[^/?]+)?)?)?(\\?|$)",
+  "/api/dogs/[^/?]+/rewards/[^/?]+/claim(\\?|$)",
+  "/api/dogs/[^/?]+/skills/[^/?]+/certificate(\\?|$)",
+  "/api/admin/reports/(summary|[^/?]+\\.csv)(\\?|$)"
 ]

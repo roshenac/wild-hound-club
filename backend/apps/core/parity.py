@@ -13,7 +13,8 @@ import httpx
 
 HEADERS = ("content-type", "cache-control", "vary", "x-content-type-options", "x-frame-options", "referrer-policy",
            "strict-transport-security", "permissions-policy", "content-disposition", "retry-after",
-           "access-control-allow-origin", "access-control-allow-credentials", "access-control-allow-methods")
+           "access-control-allow-origin", "access-control-allow-credentials", "access-control-allow-methods",
+           "location")
 
 
 def tok(who):
@@ -24,7 +25,11 @@ def core_cases(ctx):
     slug = ctx["slug"]
     cur = ctx["monthly"]
     J = {"Content-Type": "application/json"}
-    return [
+    out_slash = [(f"trailing slash {p}", "GET", p, who, {}, None) for p, who in (
+        ("/api/config/", None), ("/api/dogs/?a=1&b=2", "member"), ("/api/dogs/x/photo/", "member"),
+        ("/api/admin/reports/summary/", "admin"), ("/api/skills/loose-lead-legends/", None), ("/api", None),
+        ("/api/nope/", None), ("/api/training-logs/?from=2024-01-01", "member"), ("/api/me/", None))]
+    return out_slash + [
         ("root", "GET", "/api/", None, {}, None),
         ("clerk config", "GET", "/api/clerk/config", None, {}, None),
         ("config", "GET", "/api/config", None, {}, None),
@@ -239,10 +244,36 @@ def training_cases(ctx):
             ("media upload other member", "POST", f"/api/training-logs/{LOG}/media", "member2", {}, ("multipart", {"file": ("a.png", b"x")})),
             ("media upload no file", "POST", f"/api/training-logs/{LOG}/media", "member", {}, ("multipart", None)),
             ("media upload no token", "POST", f"/api/training-logs/{LOG}/media", None, {}, ("multipart", None))]
+    out += [("report summary", "GET", "/api/admin/reports/summary", "admin", {}, None),
+            ("report summary as member", "GET", "/api/admin/reports/summary", "member", {}, None),
+            ("report summary no token", "GET", "/api/admin/reports/summary", None, {}, None),
+            *[(f"csv {k}", "GET", f"/api/admin/reports/{k}.csv", "admin", {}, None) for k in ("members", "progress", "claims")],
+            ("csv unknown", "GET", "/api/admin/reports/nope.csv", "admin", {}, None),
+            ("csv dotted", "GET", "/api/admin/reports/members.x.csv", "admin", {}, None),
+            ("csv summary", "GET", "/api/admin/reports/summary.csv", "admin", {}, None),
+            ("csv as member", "GET", "/api/admin/reports/members.csv", "member", {}, None)]
+    # ("reports root" /api/admin/reports/ -> 307 needs the pods moderation list: Stage 4 case)
+    passes = ctx["passes"]
+    for dog_id, slug in passes[:3]:
+        out += [(f"certificate {slug} owner", "GET", f"/api/dogs/{dog_id}/skills/{slug}/certificate", "member", {}, None),
+                (f"certificate {slug} admin", "GET", f"/api/dogs/{dog_id}/skills/{slug}/certificate", "admin", {}, None),
+                (f"certificate {slug} member2", "GET", f"/api/dogs/{dog_id}/skills/{slug}/certificate", "member2", {}, None)]
+    out += [("certificate not passed", "GET", f"/api/dogs/{d}/skills/trail-etiquette-pro/certificate", "member", {}, None),
+            ("certificate unknown skill", "GET", f"/api/dogs/{d}/skills/nope/certificate", "member", {}, None),
+            ("certificate bad dog", "GET", "/api/dogs/x/skills/loose-lead-legends/certificate", "member", {}, None),
+            ("claim unknown reward", "POST", f"/api/dogs/{d}/rewards/nope/claim", "member", J, {}),
+            ("claim not unlocked", "POST", f"/api/dogs/{d}/rewards/trail-dog-master/claim", "member", J, {}),
+            ("claim other member dog", "POST", f"/api/dogs/{d}/rewards/trail-dog-starter/claim", "member2", J, {}),
+            ("claim admin on member dog", "POST", f"/api/dogs/{d}/rewards/trail-dog-starter/claim", "admin", J, {}),
+            ("claim bad address", "POST", f"/api/dogs/{d}/rewards/trail-dog-master/claim", "member", J, {"address": {"name": "A"}}),
+            ("claim no token", "POST", f"/api/dogs/{d}/rewards/trail-dog-starter/claim", None, J, {})]
     return out
 
 
-VOLATILE = {"id", "created_at", "updated_at", "completed_at", "submitted_at", "deletion_requested_at", "deletion_scheduled_for", "joined_at", "left_at"}
+# Each run gets its own client address (both servers key rate limits on CF-Connecting-IP), so back-to-back runs
+# never share a rate-limit allowance with each other or with real use.
+RUN_IP = {"CF-Connecting-IP": f"198.18.{__import__('random').randint(0, 255)}.{__import__('random').randint(1, 254)}"}
+VOLATILE = {"id", "generated_at", "created_at", "updated_at", "completed_at", "submitted_at", "deletion_requested_at", "deletion_scheduled_for", "joined_at", "left_at"}
 
 
 def norm(v, ids=()):
@@ -270,7 +301,7 @@ def members_flows(base) -> list:
         out.append((name, r.status_code, body))
         return r
 
-    req = lambda m, path, **kw: httpx.request(m, base + path, timeout=60, **kw)  # noqa: E731
+    req = lambda m, path, headers=None, **kw: httpx.request(m, base + path, timeout=60, headers={**RUN_IP, **(headers or {})}, **kw)  # noqa: E731
     rec("update profile", req("PATCH", "/api/me", headers={**P, **J},
                               json={"first_name": " Parity ", "last_name": "Test", "country": "United Kingdom"}))
     rec("me", req("GET", "/api/me", headers=P))
@@ -330,7 +361,7 @@ def training_flows(base) -> list:
         out.append((name, r.status_code, norm(r.json(), ids) if r.content else "", r.headers.get("content-type")))
         return r
 
-    req = lambda m, path, **kw: httpx.request(m, base + path, timeout=60, **kw)  # noqa: E731
+    req = lambda m, path, headers=None, **kw: httpx.request(m, base + path, timeout=60, headers={**RUN_IP, **(headers or {})}, **kw)  # noqa: E731
     notices = _notices("parity+clerk_test@example.com")
     d = req("POST", "/api/dogs", headers={**P, **J}, json={"name": "TEST_training", "breed": "Collie"}).json()
     ids.append(d["id"])
@@ -405,12 +436,47 @@ def training_flows(base) -> list:
     rec("bulk delete", req("POST", "/api/training-logs/bulk-delete", headers={**P, **J}, json={"ids": [second["id"], first["id"], "x"]}))
     rec("points after deletes", req("GET", f"/api/dogs/{d['id']}/points-history", headers=P))
     rec("logs after deletes", req("GET", f"/api/training-logs?dog_id={d['id']}", headers=P))
+    # rewards and certificates: unlocks earn enough points for the first ranks
+    for sk in req("GET", "/api/skills", headers=P).json():
+        if sk["slug"] not in (LL, "muzzle-training"):
+            req("POST", unlock, headers={**A, **J}, json={"skill_slug": sk["slug"]})
+    rewards = rec("rewards after unlocks", req("GET", f"/api/dogs/{d['id']}/rewards", headers=P)).json()
+    digital = [x["key"] for x in rewards if x["eligible"] and not x["physical"] and not x["claim_status"]]
+    physical = [x["key"] for x in rewards if x["eligible"] and x["physical"] and not x["claim_status"]]
+    out.append(("eligible rewards", 200, (digital, physical), None))
+    claim = lambda key, body: req("POST", f"/api/dogs/{d['id']}/rewards/{key}/claim", headers={**P, **J}, json=body)  # noqa: E731
+    addr = {"name": "Parity Test", "line1": "1 Test Lane", "city": "Testville", "postcode": "TE5 7AA"}
+    if digital:
+        rec("claim digital", claim(digital[0], {}))
+        rec("claim digital again", claim(digital[0], {}))
+    if physical:
+        rec("claim physical no address", claim(physical[0], {}))
+        rec("claim physical", claim(physical[0], {"address": addr}))
+    mine = [c for c in req("GET", "/api/admin/reward-claims", headers=A).json() if c["dog_id"] == d["id"]]
+    ids += [c["id"] for c in mine]
+    out.append(("claims recorded", 200, norm(mine, ids), None))
+    rec("achievements after claims", req("GET", f"/api/dogs/{d['id']}/achievements", headers=P))
+    for who, h in (("owner", P), ("admin", A)):
+        r = req("GET", f"/api/dogs/{d['id']}/skills/{LL}/certificate", headers=h)
+        out.append((f"certificate {who}", r.status_code, (pdf_summary(r.content), r.headers.get("content-disposition")), None))
+    rec("certificate not passed", req("GET", f"/api/dogs/{d['id']}/skills/muzzle-training/certificate", headers=P))
     rec("delete dog", req("DELETE", f"/api/dogs/{d['id']}", headers=P))
     return out
 
 
+def pdf_summary(content: bytes):
+    """A PDF embeds its creation time and id: compare its text (certificate ids masked), pages, title and images."""
+    import io
+    import re
+    from pypdf import PdfReader
+    r = PdfReader(io.BytesIO(content))
+    text = re.sub(r"Certificate ID [0-9A-F-]{8}", "Certificate ID <id>", "\n".join(pg.extract_text() for pg in r.pages))
+    return {"pages": len(r.pages), "title": (r.metadata or {}).get("/Title"), "text": text,
+            "images": [len(pg.images) for pg in r.pages]}
+
+
 def call(base, method, path, who, headers, body):
-    h = {**(tok(who) if who not in (None, "bad") else {}), **headers}
+    h = {**(tok(who) if who not in (None, "bad") else {}), **RUN_IP, **headers}
     if who == "bad":
         h["Authorization"] = "Bearer not.a.token"
     kw = {}
@@ -423,8 +489,11 @@ def call(base, method, path, who, headers, body):
     r = httpx.request(method, base + path, headers=h, timeout=30, **kw)
     ctype = r.headers.get("content-type", "")
     payload = r.json() if ctype.startswith("application/json") and r.content else (
+        pdf_summary(r.content) if ctype == "application/pdf" else
         "sha256:" + hashlib.sha256(r.content).hexdigest() if r.content else "")
-    return r.status_code, payload, {k: r.headers.get(k) for k in HEADERS if r.headers.get(k) is not None}
+    if isinstance(payload, dict) and "generated_at" in payload:
+        payload["generated_at"] = "<set>" if payload["generated_at"] else payload["generated_at"]
+    return r.status_code, payload, {k: r.headers.get(k).replace(base, "<base>") for k in HEADERS if r.headers.get(k) is not None}
 
 
 def core_flows(base) -> list:
@@ -466,6 +535,10 @@ def main():
     if a.group == "training":
         ctx["mdogs"] = [d["id"] for d in httpx.get(a.fastapi + "/api/dogs", headers=tok("member"), timeout=30).json()]
         ctx["m2dogs"] = [d["id"] for d in httpx.get(a.fastapi + "/api/dogs", headers=tok("member2"), timeout=30).json()]
+        ctx["passes"] = [tuple(x.split("|")) for x in __import__("subprocess").run(
+            ["sudo", "-u", "postgres", "psql", "-d", "wildhound", "-Atc",
+             "select dog_id, skill_slug from skill_passes where dog_id in ('" + "','".join(ctx["mdogs"]) + "') order by created_at"],
+            capture_output=True, text=True).stdout.split()]
     if a.group == "members":
         mdogs = httpx.get(a.fastapi + "/api/dogs", headers=tok("member"), timeout=30).json()
         m2dogs = httpx.get(a.fastapi + "/api/dogs", headers=tok("member2"), timeout=30).json()

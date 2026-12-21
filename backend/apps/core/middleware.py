@@ -21,8 +21,11 @@ _lock = threading.Lock()
 def client_ip(request) -> str:
     """CF-Connecting-IP (Cloudflare), else X-Forwarded-For counted from the right. RATE_LIMIT_PROXY_HOPS = proxies
     in front of Django that append to X-Forwarded-For (1 = the nginx container). The left-most entry is
-    client-supplied and never trusted on its own."""
-    cf = request.headers.get("cf-connecting-ip", "").strip()
+    client-supplied and never trusted on its own.
+    RATE_LIMIT_TRUST_CLOUDFLARE (default true, as the hosted app sits behind Cloudflare): set false when the server
+    is not behind Cloudflare, or any visitor could send CF-Connecting-IP themselves and dodge the limits."""
+    trust_cf = os.environ.get("RATE_LIMIT_TRUST_CLOUDFLARE", "true").strip().lower() not in ("0", "false", "no")
+    cf = request.headers.get("cf-connecting-ip", "").strip() if trust_cf else ""
     if cf:
         return cf
     fwd = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",") if p.strip()]

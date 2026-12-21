@@ -304,3 +304,18 @@ served the browser calls. Earlier stages were confirmed this way.
   This also fixed a silent Stage 1 header difference on `DELETE /api/admin/files/{id}`.
 - Evidence: parity training 75/75, core 47/47, members 82/82; pytest 38 passed, 4 skipped; React admin rewards screen
   (claims list 200, milestone save 204) served by Django per access log, no console errors.
+
+### Stage 3, part 3: skill progression engine (8 endpoints, 48/158 total)
+- `apps/training/stages.py`: `GET .../skills/{slug}/progress`, `PUT .../stages/{n}/checks`, `POST .../stages/{n}/complete`,
+  `POST .../stages/{n}/undo`, `GET /api/admin/approvals`, `POST /api/admin/approvals/{id}` (bare 204),
+  `PUT /api/admin/skills/{slug}`, `POST /api/admin/dogs/{dog_id}/unlocks` (201).
+- Rules kept: levels open in order, Stretch needs Mastery, Mastery goes to a trainer, undo only the latest step,
+  approved Mastery cannot be undone by the member, points/badges keyed once (`stage:`, `stretch:`, `skill-master:`, `unlock:`),
+  admins can view but not tick another member's dog.
+- Shared: `endpoint(..., path={"n": int})` typed path parameters; errors are merged with body errors after the sign-in
+  check, exactly as FastAPI (`[["path","n"],["body","checked"]]`).
+- Parity: `VOLATILE` now also masks `completed_at` / `submitted_at`; `training_flows` runs a full journey per server
+  (parity account) and compares notification counts.
+- Evidence: parity training 139/139 (incl. the journey); pytest apps/training 6 passed; React: member ticks/completes/
+  undoes/re-completes Level 1 (confirm prompt accepted), admin approves Mastery with feedback and saves the skill editor,
+  all served by Django per access log; DB shows 1 pass, 1 Skill Master badge, 1 Mastery points row.

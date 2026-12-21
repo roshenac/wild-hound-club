@@ -171,10 +171,38 @@ def training_cases(ctx):
                 (f"other member {part} 404", "GET", f"/api/dogs/{d}/{part}", "member2", {}, None),
                 (f"bad id {part}", "GET", f"/api/dogs/x/{part}", "member", {}, None),
                 (f"no token {part}", "GET", f"/api/dogs/{d}/{part}", None, {}, None)]
+    d, LL = ctx["mdogs"][0], "loose-lead-legends"
+    prog = f"/api/dogs/{d}/skills/{LL}"
+    out += [("progress own dog", "GET", prog + "/progress", "member", {}, None),
+            ("progress admin views", "GET", prog + "/progress", "admin", {}, None),
+            ("progress other member", "GET", prog + "/progress", "member2", {}, None),
+            ("progress unknown skill", "GET", f"/api/dogs/{d}/skills/nope/progress", "member", {}, None),
+            ("progress no token", "GET", prog + "/progress", None, {}, None),
+            ("checks level not a number", "PUT", prog + "/stages/abc/checks", "member", J, {}),
+            ("checks bad body", "PUT", prog + "/stages/1/checks", "member", J, {"checked": "all"}),
+            ("checks no token", "PUT", prog + "/stages/abc/checks", None, J, {}),
+            ("checks admin on member dog", "PUT", prog + "/stages/1/checks", "admin", J, {"checked": []}),
+            ("complete unknown level", "POST", prog + "/stages/9/complete", "member", {}, None),
+            ("complete level float", "POST", prog + "/stages/1.5/complete", "member", {}, None),
+            ("undo other member", "POST", prog + "/stages/1/undo", "member2", {}, None),
+            ("approvals queue", "GET", "/api/admin/approvals", "admin", {}, None),
+            ("approvals as member", "GET", "/api/admin/approvals", "member", {}, None),
+            ("decide unknown", "POST", "/api/admin/approvals/7f0c6a2e-1c1e-4c39-9b1a-1a2b3c4d5e6f", "admin", J, {"approve": True}),
+            ("decide bad id", "POST", "/api/admin/approvals/x", "admin", J, {"approve": True}),
+            ("decide bad body", "POST", "/api/admin/approvals/x", "admin", J, {"feedback": 3}),
+            ("decide as member", "POST", "/api/admin/approvals/x", "member", J, {"approve": True}),
+            ("edit skill unknown", "PUT", "/api/admin/skills/nope", "admin", J, {"name": "Ab", "description": "Ab", "stages": []}),
+            ("edit skill invalid", "PUT", f"/api/admin/skills/{LL}", "admin", J, {"name": "A", "stages": [{"number": 1, "points": -1}]}),
+            ("edit skill as member", "PUT", f"/api/admin/skills/{LL}", "member", J, {"name": "Ab", "description": "Ab", "stages": []}),
+            ("unlock open skill", "POST", f"/api/admin/dogs/{d}/unlocks", "admin", J, {"skill_slug": LL}),
+            ("unlock unknown skill", "POST", f"/api/admin/dogs/{d}/unlocks", "admin", J, {"skill_slug": "nope"}),
+            ("unlock unknown dog", "POST", "/api/admin/dogs/x/unlocks", "admin", J, {"skill_slug": "muzzle-training"}),
+            ("unlock bad body", "POST", f"/api/admin/dogs/{d}/unlocks", "admin", J, {}),
+            ("unlock as member", "POST", f"/api/admin/dogs/{d}/unlocks", "member", J, {"skill_slug": "muzzle-training"})]
     return out
 
 
-VOLATILE = {"id", "created_at", "updated_at", "deletion_requested_at", "deletion_scheduled_for", "joined_at", "left_at"}
+VOLATILE = {"id", "created_at", "updated_at", "completed_at", "submitted_at", "deletion_requested_at", "deletion_scheduled_for", "joined_at", "left_at"}
 
 
 def norm(v, ids=()):
@@ -240,6 +268,72 @@ def members_flows(base) -> list:
     rec("restore", req("POST", "/api/me/restore", headers=P))
     rec("restore again", req("POST", "/api/me/restore", headers=P))
     rec("dogs after restore", req("GET", "/api/dogs", headers=P))
+    return out
+
+
+def _notices(email: str) -> int:
+    import subprocess
+    q = ("select count(*) from notifications n join users u on u.user_id = n.user_id "
+         f"where u.email = '{email}'")
+    return int(subprocess.run(["sudo", "-u", "postgres", "psql", "-d", "wildhound", "-Atc", q],
+                              capture_output=True, text=True).stdout.strip() or 0)
+
+
+def training_flows(base) -> list:
+    """A full skill journey on one server with the parity account: ticks, levels, undo, Mastery reject/approve,
+    Stretch Goal, a manual unlock and the skill editor (saved back unchanged). The dog is deleted at the end."""
+    P, A, J = tok("parity"), tok("admin"), {"Content-Type": "application/json"}
+    out, ids = [], []
+    LL = "loose-lead-legends"
+
+    def rec(name, r):
+        out.append((name, r.status_code, norm(r.json(), ids) if r.content else "", r.headers.get("content-type")))
+        return r
+
+    req = lambda m, path, **kw: httpx.request(m, base + path, timeout=60, **kw)  # noqa: E731
+    notices = _notices("parity+clerk_test@example.com")
+    d = req("POST", "/api/dogs", headers={**P, **J}, json={"name": "TEST_training", "breed": "Collie"}).json()
+    ids.append(d["id"])
+    skill = f"/api/dogs/{d['id']}/skills/{LL}"
+    p = rec("progress", req("GET", skill + "/progress", headers=P)).json()
+    sizes = [len(s["checklist"]) for s in p["stages"]]
+    rec("tick some", req("PUT", skill + "/stages/1/checks", headers={**P, **J}, json={"checked": [0, 0, 99, -1]}))
+    rec("complete too early", req("POST", skill + "/stages/1/complete", headers=P))
+    rec("level 2 before 1", req("POST", skill + "/stages/2/complete", headers=P))
+    for n in (1, 2, 3, 4):
+        rec(f"tick all {n}", req("PUT", skill + f"/stages/{n}/checks", headers={**P, **J}, json={"checked": list(range(sizes[n - 1]))}))
+        rec(f"complete {n}", req("POST", skill + f"/stages/{n}/complete", headers=P))
+    rec("complete again", req("POST", skill + "/stages/3/complete", headers=P))
+    rec("undo earlier level", req("POST", skill + "/stages/2/undo", headers=P))
+    rec("withdraw mastery", req("POST", skill + "/stages/4/undo", headers=P))
+    rec("resubmit mastery", req("POST", skill + "/stages/4/complete", headers=P))
+    mine = [q for q in req("GET", "/api/admin/approvals", headers=A).json() if q["dog_id"] == d["id"]]
+    out.append(("approval queued", 200, norm(mine, ids), None))
+    ids.append(mine[0]["id"])
+    decide = f"/api/admin/approvals/{mine[0]['id']}"
+    rec("reject", req("POST", decide, headers={**A, **J}, json={"approve": False, "feedback": " more loose lead "}))
+    rec("feedback shown", req("GET", skill + "/progress", headers=P))
+    rec("decide after reject", req("POST", decide, headers={**A, **J}, json={"approve": True}))
+    rec("resubmit after feedback", req("POST", skill + "/stages/4/complete", headers=P))
+    rec("approve", req("POST", decide, headers={**A, **J}, json={"approve": True, "feedback": "Lovely"}))
+    rec("undo approved mastery", req("POST", skill + "/stages/4/undo", headers=P))
+    rec("tick stretch", req("PUT", skill + "/stages/5/checks", headers={**P, **J}, json={"checked": list(range(sizes[4]))}))
+    rec("complete stretch", req("POST", skill + "/stages/5/complete", headers=P))
+    rec("undo stretch", req("POST", skill + "/stages/5/undo", headers=P))
+    rec("complete stretch again", req("POST", skill + "/stages/5/complete", headers=P))
+    unlock = f"/api/admin/dogs/{d['id']}/unlocks"
+    rec("admin unlock", req("POST", unlock, headers={**A, **J}, json={"skill_slug": "muzzle-training"}))
+    rec("admin unlock again", req("POST", unlock, headers={**A, **J}, json={"skill_slug": "muzzle-training"}))
+    rec("unlocked skill progress", req("GET", f"/api/dogs/{d['id']}/skills/muzzle-training/progress", headers=P))
+    for part in ("overview", "achievements", "points-history", "skills", "rewards"):
+        rec(f"after journey {part}", req("GET", f"/api/dogs/{d['id']}/{part}", headers=P))
+    current = req("GET", f"/api/skills/{LL}", headers=P).json()
+    keep = ("number", "points", "objectives", "instructions", "exercises", "guidance")
+    rec("edit skill unchanged", req("PUT", f"/api/admin/skills/{LL}", headers={**A, **J}, json={
+        "name": current["name"], "description": current["description"],
+        "stages": [{k: st[k] for k in keep} for st in current["stages"]]}))
+    out.append(("notifications sent", 200, _notices("parity+clerk_test@example.com") - notices, None))
+    rec("delete dog", req("DELETE", f"/api/dogs/{d['id']}", headers=P))
     return out
 
 
@@ -320,7 +414,7 @@ def main():
             diffs.append(f"body {str(f[1])[:300]} vs {str(d[1])[:300]}")
         diffs += [f"header {k}: {f[2].get(k)!r} vs {d[2].get(k)!r}" for k in sorted(set(f[2]) | set(d[2])) if f[2].get(k) != d[2].get(k)]
         print(f"DIFF  {name}: " + " | ".join(diffs))
-    flows = {"core": core_flows, "members": members_flows, "training": lambda base: []}[a.group]
+    flows = {"core": core_flows, "members": members_flows, "training": training_flows}[a.group]
     if True:
         for (name, *fv), (_, *dv) in zip(flows(a.fastapi), flows(a.django)):
             cases.append(name)

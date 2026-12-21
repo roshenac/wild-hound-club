@@ -17,5 +17,9 @@
   "/api/dogs/[^/?]+/(skills|overview|achievements|rewards|points-history)(\\?|$)",
   "/api/skills/[^/?]+/favourite(\\?|$)",
   "/api/admin/reward-claims(/[^/?]+)?(\\?|$)",
-  "/api/admin/milestones/[^/?]+(\\?|$)"
+  "/api/admin/milestones/[^/?]+(\\?|$)",
+  "/api/dogs/[^/?]+/skills/[^/?]+/(progress|stages/[^/?]+/(checks|complete|undo))(\\?|$)",
+  "/api/admin/approvals(/[^/?]+)?(\\?|$)",
+  "/api/admin/skills/[^/?]+(\\?|$)",
+  "/api/admin/dogs/[^/?]+/unlocks(\\?|$)"
 ]

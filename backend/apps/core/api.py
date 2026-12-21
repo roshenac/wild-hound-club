@@ -68,8 +68,9 @@ def exception_handler(exc, context):
 
 class Endpoint:
     def __init__(self, fn: Callable, method: str, access: str, body: Any, response: Any, status: int,
-                 query: Any, file_field: Optional[str], bare_204: bool = False):
+                 query: Any, file_field: Optional[str], bare_204: bool = False, path: Optional[dict] = None):
         self.bare_204 = bare_204
+        self.path = {k: TypeAdapter(t) for k, t in (path or {}).items()}
         self.fn, self.method, self.access, self.status = fn, method.upper(), access, status
         self.body = TypeAdapter(body) if body is not None else None
         self.response = TypeAdapter(response) if response is not None else None
@@ -79,12 +80,13 @@ class Endpoint:
 
 
 def endpoint(method: str, *, access: str = "public", body: Any = None, response: Any = None, status: int = 200,
-             query: Any = None, file: Optional[str] = None, bare_204: bool = False):
+             query: Any = None, file: Optional[str] = None, bare_204: bool = False, path: Optional[dict] = None):
     """access: public | clerk (valid session only) | member (signed-in member) | admin.
     body/response/query: Pydantic models (or list[...] types). file: name of a required multipart file field.
     bare_204: the FastAPI handler returns an explicit Response(status_code=204), which carries no Content-Type;
-    a FastAPI handler that just returns None on a 204 route sends Content-Type: application/json (the default)."""
-    return lambda fn: Endpoint(fn, method, access, body, response, status, query, file, bare_204)
+    a FastAPI handler that just returns None on a 204 route sends Content-Type: application/json (the default).
+    path: typed path parameters, e.g. {"n": int}; like FastAPI, their errors come back together with the body's."""
+    return lambda fn: Endpoint(fn, method, access, body, response, status, query, file, bare_204, path)
 
 
 def _parse_body(request, ep: Endpoint):
@@ -129,7 +131,18 @@ class _ApiView(APIView):
 
         ep = self.endpoints[request.method]
         request.member = resolve_access(request, ep.access)
-        request.payload = _parse_body(request, ep) if ep.body is not None else None
+        errors = []
+        for name, adapter in ep.path.items():
+            try:
+                kwargs[name] = adapter.validate_python(kwargs[name])
+            except ValidationError as e:
+                errors += _errors(e, ("path", name))
+        try:
+            request.payload = _parse_body(request, ep) if ep.body is not None else None
+        except RequestInvalid as e:
+            errors += e.errors
+        if errors:
+            raise RequestInvalid(errors)
         if ep.query is not None:
             try:
                 request.params = ep.query.validate_python(dict(request.query_params.items()))

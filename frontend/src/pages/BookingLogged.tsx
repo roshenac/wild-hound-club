@@ -10,6 +10,7 @@ import { apiGet, apiPost, errorMessage } from "@/lib/api";
 import { gbp, useActiveDog, useConfig, useMe } from "@/lib/hooks";
 import type { BookOut, Booking as BookingRow, CancelOut, EventKind, WhcEvent } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { WeatherChip } from "@/components/WeatherChip";
 
 const KIND: Record<EventKind, string> = { walk: "Hill walk", assessment: "Assessment day" };
 const ALL = "__all__";
@@ -52,6 +53,7 @@ function EventCard({ ev, memberActive }: { ev: WhcEvent; memberActive: boolean }
           <Users className="size-3.5" /> {ev.spots_left === 0 ? "Full" : `${ev.spots_left} place${ev.spots_left === 1 ? "" : "s"} left`}
         </li>
       </ul>
+      <WeatherChip at={ev.start_at} place={ev.location} testId={`event-weather-${ev.id}`} />
       {ev.skill_name && <p className="mt-2 text-sm text-forest">Unlocks <b>{ev.skill_name}</b> for your dog.</p>}
       {ev.description && <p className="mt-2 text-sm text-sage">{ev.description}</p>}
       {ev.kind === "walk" && !memberActive && <p className="mt-2 text-xs text-sage">Free for members. {gbp(ev.price_gbp)} per dog otherwise.</p>}

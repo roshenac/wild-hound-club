@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Award, BadgeCheck, Download, Footprints, Mountain, Repeat, Route, Star, Trophy } from "lucide-react";
+import { Award, BadgeCheck, Download, Share2, Footprints, Mountain, Repeat, Route, Star, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { downloadCertificate, downloadSkillCertificate } from "@/lib/certificate";
+import { shareSkillCard } from "@/lib/shareCard";
+import { useMe } from "@/lib/hooks";
 import { EmptyState, PageHeader, Panel, ProgressBar } from "@/components/ui-kit";
 import { apiGet } from "@/lib/api";
 import { useActiveDog } from "@/lib/hooks";
@@ -21,6 +23,7 @@ const BADGES = [
 ];
 
 export default function Passport() {
+  const { data: me } = useMe();
   const { activeDog } = useActiveDog();
   const { data: earned } = useQuery({
     queryKey: ["achievements", activeDog?.id],
@@ -77,6 +80,11 @@ export default function Passport() {
                         {skillSlug && (
                           <Button size="sm" variant="outline" onClick={() => void downloadSkillCertificate(activeDog.id, skillSlug, activeDog.name)} data-testid={`passport-skill-certificate-${a.id}`}>
                             <Download className="size-3.5" /> Certificate
+                          </Button>
+                        )}
+                        {skillSlug && (
+                          <Button size="sm" variant="ghost" onClick={() => void shareSkillCard({ dogName: activeDog.name, skillName: a.detail, ownerName: me?.first_name || "their owner", date: format(new Date(a.created_at), "d MMM yyyy") })} data-testid={`passport-share-${a.id}`}>
+                            <Share2 className="size-3.5" /> Share
                           </Button>
                         )}
                         {podId && (

@@ -344,10 +344,10 @@ async def _walk_out(w: dict, me: dict) -> PackWalk:
     ids = list({w["created_by"], *w.get("responses", {}).keys()})
     names = {u["user_id"]: u.get("first_name") or "Member"
              for u in await db.users.find({"user_id": {"$in": ids}}, {"_id": 0, "user_id": 1, "first_name": 1}).to_list(20)}
-    adv = await db.adventures.find_one({"id": w.get("adventure_id")}, {"_id": 0, "title": 1}) if w.get("adventure_id") else None
+    adv = await db.adventures.find_one({"id": w.get("adventure_id")}, {"_id": 0, "title": 1, "lat": 1, "lng": 1}) if w.get("adventure_id") else None
     resp = w.get("responses", {})
     return PackWalk(**{k: w[k] for k in ("id", "pack_id", "title", "start_at", "meeting_point", "adventure_id", "note", "created_by", "cancelled")},
-                    adventure_title=(adv or {}).get("title", ""), created_by_name=names.get(w["created_by"], "Member"),
+                    adventure_title=(adv or {}).get("title", ""), adventure_lat=(adv or {}).get("lat"), adventure_lng=(adv or {}).get("lng"), created_by_name=names.get(w["created_by"], "Member"),
                     is_mine=w["created_by"] == me["user_id"], my_response=resp.get(me["user_id"]),
                     replies=[WalkReply(user_id=u, first_name=names.get(u, "Member"), response=r) for u, r in resp.items()])
 

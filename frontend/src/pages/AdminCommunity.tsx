@@ -12,10 +12,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { EmptyState, Panel } from "@/components/ui-kit";
 import { apiDelete, apiGet, apiPost, apiPut, errorMessage } from "@/lib/api";
 import { DIFF, PackMembers } from "@/pages/Community";
-import type { Adventure, AdventureIn, AdminFile, Difficulty, Pack, PackMember, RunOut } from "@/lib/types";
+import type { Adventure, AdventureIn, AdminFile, Difficulty, Pack, PackMember, Place, RunOut } from "@/lib/types";
 
 const NONE = "__none__";
-const EMPTY: AdventureIn = { title: "", area: "", terrain: "", difficulty: "moderate", distance_km: 0, duration_hours: 0, dog_suitability: "", description: "", map_url: "", image_file_id: null, active: true };
+const EMPTY: AdventureIn = { title: "", area: "", terrain: "", difficulty: "moderate", distance_km: 0, duration_hours: 0, dog_suitability: "", description: "", map_url: "", image_file_id: null, active: true, lat: null, lng: null };
 
 function AdventureDialog({ adv, onClose }: { adv: Adventure | "new"; onClose: () => void }) {
   const qc = useQueryClient();
@@ -31,6 +31,15 @@ function AdventureDialog({ adv, onClose }: { adv: Adventure | "new"; onClose: ()
       await qc.invalidateQueries({ queryKey: ["adventures"] });
       toast.success("Adventure saved");
       onClose();
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const find = useMutation({
+    mutationFn: () => apiGet<Place | null>(`/admin/geocode?q=${encodeURIComponent(f.area || f.title)}`),
+    onSuccess: (p) => {
+      if (!p) return toast.error("Couldn't find that place — enter the pin manually");
+      setF((cur) => ({ ...cur, lat: Math.round(p.lat * 1e5) / 1e5, lng: Math.round(p.lng * 1e5) / 1e5 }));
+      toast.success(`Pinned to ${p.name}`);
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -57,6 +66,11 @@ function AdventureDialog({ adv, onClose }: { adv: Adventure | "new"; onClose: ()
             </div>
             <div className="grid gap-1.5"><Label htmlFor="adv-km">km</Label><Input id="adv-km" type="number" step="0.1" min={0} value={f.distance_km} onChange={(e) => setF({ ...f, distance_km: Number(e.target.value) })} data-testid="admin-adventure-km-input" /></div>
             <div className="grid gap-1.5"><Label htmlFor="adv-h">Hours</Label><Input id="adv-h" type="number" step="0.5" min={0} value={f.duration_hours} onChange={(e) => setF({ ...f, duration_hours: Number(e.target.value) })} data-testid="admin-adventure-hours-input" /></div>
+          </div>
+          <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
+            <div className="grid gap-1.5"><Label htmlFor="adv-lat">Map pin latitude</Label><Input id="adv-lat" type="number" step="any" value={f.lat ?? ""} onChange={(e) => setF({ ...f, lat: e.target.value === "" ? null : Number(e.target.value) })} data-testid="admin-adventure-lat-input" /></div>
+            <div className="grid gap-1.5"><Label htmlFor="adv-lng">Longitude</Label><Input id="adv-lng" type="number" step="any" value={f.lng ?? ""} onChange={(e) => setF({ ...f, lng: e.target.value === "" ? null : Number(e.target.value) })} data-testid="admin-adventure-lng-input" /></div>
+            <Button type="button" variant="outline" disabled={!(f.area || f.title).trim() || find.isPending} onClick={() => find.mutate()} data-testid="admin-adventure-find-pin">{find.isPending ? "Finding…" : "Find from area"}</Button>
           </div>
           {text("dog_suitability", "Dog suitability (e.g. livestock on route, lead needed)", 300)}
           {text("map_url", "Map link (https://…)", 500)}

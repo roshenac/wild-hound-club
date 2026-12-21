@@ -24,6 +24,8 @@ class AdventureIn(BaseModel):
     map_url: str = Field("", max_length=500)
     image_file_id: Optional[str] = None
     active: bool = True
+    lat: Optional[float] = Field(None, ge=49, le=61.5)   # UK map pin
+    lng: Optional[float] = Field(None, ge=-9, le=2.5)
 
     @field_validator("map_url")
     @classmethod
@@ -139,6 +141,8 @@ class PackWalk(BaseModel):
     meeting_point: str = ""
     adventure_id: Optional[str] = None
     adventure_title: str = ""
+    adventure_lat: Optional[float] = None
+    adventure_lng: Optional[float] = None
     note: str = ""
     created_by: str
     created_by_name: str

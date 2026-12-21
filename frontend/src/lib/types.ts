@@ -588,6 +588,8 @@ export interface AdventureIn {
   map_url: string;
   image_file_id: string | null;
   active: boolean;
+  lat: number | null;
+  lng: number | null;
 }
 
 export interface Adventure extends AdventureIn {
@@ -610,6 +612,8 @@ export interface PackWalk extends PackWalkIn {
   id: string;
   pack_id: string;
   adventure_title: string;
+  adventure_lat: number | null;
+  adventure_lng: number | null;
   created_by: string;
   created_by_name: string;
   is_mine: boolean;
@@ -669,4 +673,23 @@ export interface PackMessage {
   created_at: string;
   photo_ids: string[];
   walk_title: string;
+}
+
+// ---------- Weather + places (routers/weather.py) ----------
+export interface Weather {
+  available: boolean;
+  reason: string;
+  place: string;
+  summary: string;
+  temp_c: number | null;
+  feels_c: number | null;
+  rain_chance: number | null;
+  wind_kmh: number | null;
+  tips: string[];
+}
+
+export interface Place {
+  name: string;
+  lat: number;
+  lng: number;
 }

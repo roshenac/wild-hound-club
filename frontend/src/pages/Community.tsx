@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { CalendarCheck, CalendarPlus, Camera, Clock, ExternalLink, Flag, Heart, MapPin, Mountain, Route, Send, X } from "lucide-react";
@@ -14,6 +14,9 @@ import { apiBlob, apiDelete, apiGet, apiPost, apiPut, apiUpload, errorMessage } 
 import { ProductImage } from "@/pages/Shop";
 import type { Adventure, Availability, Difficulty, Interest, Pack, PackMessage, PackProfile, PackWalk, PackWalkIn, Temperament, WalkResponse } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { WeatherChip } from "@/components/WeatherChip";
+
+const AdventureMap = lazy(() => import("@/components/AdventureMap"));
 
 export const AVAIL: Record<Availability, string> = { weekday_mornings: "Weekday mornings", weekday_evenings: "Weekday evenings", weekends: "Weekends" };
 export const INTERESTS: Record<Interest, string> = { hill_walks: "Hill walks", woodland: "Woodland", beaches: "Beaches", mantrailing: "Mantrailing", training: "Training", social: "Social walks" };
@@ -67,6 +70,11 @@ export function Explore() {
       </div>
       {isLoading && <div className="h-48 animate-pulse rounded-[14px] bg-cream" />}
       {isError && <EmptyState>Adventures couldn't load.</EmptyState>}
+      {data && (
+        <Suspense fallback={<div className="mb-5 h-72 animate-pulse rounded-[14px] bg-cream" />}>
+          <AdventureMap adventures={shown} onSelect={(id) => document.querySelector(`[data-testid="adventure-${id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" })} />
+        </Suspense>
+      )}
       {data && shown.length === 0 && <EmptyState testId="explore-empty">{saved ? "No saved adventures yet — tap the heart on any adventure to save it for a pack walk." : "No adventures listed yet — check back soon."}</EmptyState>}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="explore-list">
         {shown.map((a, i) => (
@@ -285,6 +293,7 @@ function WalkPlanner({ pack }: { pack: Pack }) {
                   <div className="text-xs text-sage">{format(new Date(w.start_at), "EEE d MMM, HH:mm")}{w.meeting_point ? ` · ${w.meeting_point}` : ""} · suggested by {w.is_mine ? "you" : w.created_by_name}</div>
                   {w.adventure_title && <div className="text-xs text-forest">Adventure: {w.adventure_title}</div>}
                   {w.note && <p className="mt-1 text-sm text-sage">{w.note}</p>}
+                  <WeatherChip at={w.start_at} place={w.meeting_point || w.adventure_title} lat={w.adventure_lat} lng={w.adventure_lng} testId={`pack-walk-weather-${w.id}`} />
                 </div>
                 {w.is_mine && <Button size="sm" variant="ghost" onClick={() => cancel.mutate(w.id)} data-testid={`pack-walk-cancel-${w.id}`}>Cancel walk</Button>}
               </div>

@@ -43,6 +43,8 @@ INDEXES: dict[str, list[IndexModel]] = {
     "adventure_favourites": [IndexModel([("user_id", ASCENDING), ("adventure_id", ASCENDING)], name="user_adv", unique=True)],
     "pack_walks": [IndexModel([("id", ASCENDING)], name="id", unique=True),
                    IndexModel([("pack_id", ASCENDING), ("start_at", ASCENDING)], name="pack_start")],
+    "geo_cache": [IndexModel([("q", ASCENDING)], name="q", unique=True)],
+    "weather_cache": [IndexModel([("key", ASCENDING)], name="key", unique=True)],
     "adventures": [IndexModel([("id", ASCENDING)], name="id", unique=True)],
     "pack_profiles": [IndexModel([("user_id", ASCENDING)], name="user_id", unique=True)],
     "packs": [IndexModel([("id", ASCENDING)], name="id", unique=True),

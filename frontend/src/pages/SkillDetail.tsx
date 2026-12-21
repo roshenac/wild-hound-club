@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, Clock, Download, Lock, NotebookPen } from "lucide-react";
+import { ArrowLeft, Check, Clock, Download, Lock, NotebookPen, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { LogDialog } from "@/components/LogDialog";
 import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
 import { apiGet, apiPost, apiPut, errorMessage } from "@/lib/api";
-import { useActiveDog } from "@/lib/hooks";
+import { useActiveDog, useMe } from "@/lib/hooks";
+import { shareSkillCard } from "@/lib/shareCard";
 import { downloadSkillCertificate } from "@/lib/certificate";
 import type { SkillProgress, StageState } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -24,6 +25,7 @@ const STATUS: Record<StageState["status"], { label: string; cls: string }> = {
 export default function SkillDetail() {
   const { slug } = useParams();
   const qc = useQueryClient();
+  const { data: me } = useMe();
   const { activeDog } = useActiveDog();
   const [logFor, setLogFor] = useState<number | null>(null);
   const key = ["skill-progress", activeDog?.id, slug];
@@ -77,6 +79,11 @@ export default function SkillDetail() {
             {activeDog && (
               <Button variant="secondary" size="sm" onClick={() => void downloadSkillCertificate(activeDog.id, p.skill.slug, activeDog.name)} data-testid="skill-certificate-button">
                 <Download className="size-4" /> Download certificate
+              </Button>
+            )}
+            {activeDog && (
+              <Button variant="secondary" size="sm" onClick={() => void shareSkillCard({ dogName: activeDog.name, skillName: p.skill.name, ownerName: me?.first_name || "their owner" })} data-testid="skill-share-button">
+                <Share2 className="size-4" /> Share
               </Button>
             )}
           </div>

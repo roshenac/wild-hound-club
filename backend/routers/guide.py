@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 
 from lib.auth import current_member
 from lib.db import db
-from models.guide import ChecklistGroup, ChecklistIn, ChecklistItem, ChecklistSection, EmergencyPlan, EmergencyPlanOut, PackingChecklist
+from models.guide import ChecklistGroup, ChecklistIn, ChecklistItem, ChecklistSection, EmergencyPlan, EmergencyPlanOut, MedicalCard, MedicalCardOut, PackingChecklist
 
 router = APIRouter(prefix="/guide", tags=["guide"])
 
@@ -117,3 +117,36 @@ async def save_plan(body: EmergencyPlan, me: dict = Depends(require_guide_member
     await db.emergency_plans.update_one({"user_id": me["user_id"]},
                                         {"$set": {**data, "updated_at": ts}, "$setOnInsert": {"user_id": me["user_id"]}}, upsert=True)
     return EmergencyPlanOut(**data, updated_at=ts.isoformat())
+
+
+CARD_FIELDS = list(MedicalCard.model_fields)
+
+
+async def _own_dog(dog_id: str, me: dict) -> dict:
+    dog = await db.dogs.find_one({"id": dog_id, "owner_id": me["user_id"], "is_deleted": {"$ne": True}}, {"_id": 0})
+    if not dog:
+        raise HTTPException(404, "Dog not found")
+    return dog
+
+
+async def _card_out(dog: dict, me: dict) -> MedicalCardOut:
+    doc = await db.medical_cards.find_one({"dog_id": dog["id"], "user_id": me["user_id"]}, {"_id": 0}) or {}
+    plan = await db.emergency_plans.find_one({"user_id": me["user_id"]}, {"_id": 0, "vet_name": 1, "vet_phone": 1}) or {}
+    dob = dog.get("date_of_birth")
+    return MedicalCardOut(**{k: doc.get(k, "") for k in CARD_FIELDS}, dog_id=dog["id"], dog_name=dog["name"], breed=dog.get("breed", ""),
+                          date_of_birth=str(dob)[:10] if dob else None, vet_name=plan.get("vet_name", ""), vet_phone=plan.get("vet_phone", ""))
+
+
+@router.get("/medical-card/{dog_id}", response_model=MedicalCardOut)
+async def get_card(dog_id: str, me: dict = Depends(require_guide_member)):
+    return await _card_out(await _own_dog(dog_id, me), me)
+
+
+@router.put("/medical-card/{dog_id}", response_model=MedicalCardOut)
+async def save_card(dog_id: str, body: MedicalCard, me: dict = Depends(require_guide_member)):
+    dog = await _own_dog(dog_id, me)
+    data = {k: v.strip() for k, v in body.model_dump().items()}
+    await db.medical_cards.update_one({"dog_id": dog["id"], "user_id": me["user_id"]},
+                                      {"$set": {**data, "updated_at": datetime.now(timezone.utc)},
+                                       "$setOnInsert": {"dog_id": dog["id"], "user_id": me["user_id"]}}, upsert=True)
+    return await _card_out(dog, me)

@@ -39,6 +39,29 @@ class EmergencyPlan(BaseModel):
     parking: str = Field("", max_length=200)
     grid_ref: str = Field("", max_length=60)
     dog_notes: str = Field("", max_length=500)
+    finish_time: str = Field("", max_length=40)
+
+
+PHONE = r"^[0-9+()\- ]*$"
+
+
+class MedicalCard(BaseModel):
+    microchip: str = Field("", max_length=30, pattern=r"^[0-9A-Za-z ]*$")
+    owner_phone: str = Field("", max_length=30, pattern=PHONE)
+    insurer: str = Field("", max_length=80)
+    policy_no: str = Field("", max_length=40)
+    allergies: str = Field("", max_length=200)
+    medication: str = Field("", max_length=200)
+    conditions: str = Field("", max_length=300)
+
+
+class MedicalCardOut(MedicalCard):
+    dog_id: str
+    dog_name: str
+    breed: str = ""
+    date_of_birth: Optional[str] = None
+    vet_name: str = ""
+    vet_phone: str = ""
 
 
 class EmergencyPlanOut(EmergencyPlan):

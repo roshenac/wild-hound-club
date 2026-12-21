@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ambulance, Car, LocateFixed, MapPinned, Pencil, Phone, Stethoscope } from "lucide-react";
+import { Ambulance, Car, Clock, LocateFixed, MapPinned, MessageCircle, MessageSquareText, Pencil, Phone, Share2, Stethoscope } from "lucide-react";
+import { useActiveDog } from "@/lib/hooks";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,7 +14,7 @@ import type { EmergencyPlan, EmergencyPlanOut } from "@/lib/types";
 export const PLAN_KEY = ["emergency-plan"];
 export const useEmergencyPlan = () => useQuery({ queryKey: PLAN_KEY, queryFn: () => apiGet<EmergencyPlanOut>("/guide/emergency-plan") });
 
-const EMPTY: EmergencyPlan = { vet_name: "", vet_phone: "", ice_name: "", ice_phone: "", route: "", parking: "", grid_ref: "", dog_notes: "" };
+const EMPTY: EmergencyPlan = { vet_name: "", vet_phone: "", ice_name: "", ice_phone: "", route: "", parking: "", grid_ref: "", dog_notes: "", finish_time: "" };
 const STEPS = ["Pause, breathe, assess: people, dog, environment.", "Warmth & shelter: coat / blanket; move off exposure.",
   "Call for help: local vet, mountain rescue (999 / 112) if needed.", "Location: share app / GPX coordinates; describe features.",
   "Record: brief notes & photos for the vet."];
@@ -36,6 +37,62 @@ function CallButton({ who, name, phone, testId, icon: Icon }: { who: string; nam
         <span className="block text-sm text-sage">{phone} · tap to call</span>
       </span>
     </a>
+  );
+}
+
+export function walkPlanMessage(p: EmergencyPlan, dogName?: string) {
+  const lines = [
+    `Hi${p.ice_name ? ` ${p.ice_name.split(" ")[0]}` : ""}, I'm heading out on a walk${dogName ? ` with ${dogName}` : ""}.`,
+    p.route && `Route: ${p.route}`,
+    p.parking && `Parked at: ${p.parking}`,
+    p.grid_ref && `Grid ref / location: ${p.grid_ref}`,
+    p.finish_time && `I expect to be back by ${p.finish_time}.`,
+    "If you haven't heard from me by then, try my phone, then call 999 and ask for Police, then Mountain Rescue.",
+    "— sent from Wild Hound Club",
+  ];
+  return lines.filter(Boolean).join("\n");
+}
+
+function ShareWalkPlan({ plan }: { plan: EmergencyPlan }) {
+  const { activeDog } = useActiveDog();
+  const msg = walkPlanMessage(plan, activeDog?.name);
+  const digits = plan.ice_phone.replace(/[^0-9+]/g, "");
+  const intl = digits.startsWith("+") ? digits.slice(1) : digits.startsWith("0") ? `44${digits.slice(1)}` : digits;
+  const ready = !!(plan.route || plan.parking || plan.grid_ref);
+  const share = async () => {
+    if (navigator.share) {
+      try { await navigator.share({ title: "My walk plan", text: msg }); } catch { /* cancelled */ }
+    } else {
+      await navigator.clipboard.writeText(msg);
+      toast.success("Walk plan copied — paste it into a message");
+    }
+  };
+  return (
+    <div className="grid gap-2 rounded-xl bg-forest p-3 text-cream" data-testid="share-walk-plan">
+      <div className="flex items-center gap-2 text-sm font-semibold"><Share2 className="size-4" /> Send my walk plan{plan.ice_name ? ` to ${plan.ice_name}` : ""}</div>
+      {!ready ? (
+        <p className="text-xs text-cream/75">Add your route, parking or grid reference first.</p>
+      ) : (
+        <>
+          <p className="line-clamp-2 text-xs whitespace-pre-line text-cream/75" data-testid="share-walk-plan-preview">{msg}</p>
+          <div className="flex flex-wrap gap-2">
+            {digits && (
+              <a href={`sms:${digits}?&body=${encodeURIComponent(msg)}`} className="inline-flex items-center gap-1.5 rounded-full bg-cream px-3 py-1.5 text-sm font-semibold text-forest transition-transform active:scale-95" data-testid="share-walk-plan-sms">
+                <MessageSquareText className="size-4" /> Text
+              </a>
+            )}
+            {digits && (
+              <a href={`https://wa.me/${intl}?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full bg-cream px-3 py-1.5 text-sm font-semibold text-forest transition-transform active:scale-95" data-testid="share-walk-plan-whatsapp">
+                <MessageCircle className="size-4" /> WhatsApp
+              </a>
+            )}
+            <button type="button" onClick={share} className="inline-flex items-center gap-1.5 rounded-full border border-cream/40 px-3 py-1.5 text-sm font-semibold transition-transform active:scale-95" data-testid="share-walk-plan-other">
+              <Share2 className="size-4" /> Other
+            </button>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -88,6 +145,7 @@ export function EmergencyPlanCard() {
           </div>
           <div className="grid gap-1.5"><Label htmlFor="ep-r">Planned route</Label><Input id="ep-r" maxLength={300} placeholder="e.g. Mam Tor ridge to Lose Hill, back via Hope" value={f.route} onChange={set("route")} data-testid="emergency-route" /></div>
           <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5"><Label htmlFor="ep-ft">Expected back by</Label><Input id="ep-ft" type="time" value={f.finish_time} onChange={set("finish_time")} data-testid="emergency-finish-time" /></div>
             <div className="grid gap-1.5"><Label htmlFor="ep-p">Parking</Label><Input id="ep-p" maxLength={200} placeholder="e.g. Mam Nick car park" value={f.parking} onChange={set("parking")} data-testid="emergency-parking" /></div>
             <div className="grid gap-1.5">
               <Label htmlFor="ep-g">OS grid ref / lat-long</Label>
@@ -109,10 +167,12 @@ export function EmergencyPlanCard() {
             <CallButton who="Local vet" name={data.vet_name} phone={data.vet_phone} icon={Stethoscope} testId="emergency-call-vet" />
             <CallButton who="Emergency contact" name={data.ice_name} phone={data.ice_phone} icon={Phone} testId="emergency-call-ice" />
           </div>
-          {(data.route || data.parking || data.grid_ref) && (
-            <dl className="grid gap-2 text-sm sm:grid-cols-3" data-testid="emergency-route-details">
+          <ShareWalkPlan plan={data} />
+          {(data.route || data.parking || data.grid_ref || data.finish_time) && (
+            <dl className="grid gap-2 text-sm sm:grid-cols-4" data-testid="emergency-route-details">
               {data.route && <div><dt className="flex items-center gap-1 text-xs font-semibold text-sage uppercase"><MapPinned className="size-3.5" /> Route</dt><dd className="text-forest">{data.route}</dd></div>}
               {data.parking && <div><dt className="flex items-center gap-1 text-xs font-semibold text-sage uppercase"><Car className="size-3.5" /> Parking</dt><dd className="text-forest">{data.parking}</dd></div>}
+              {data.finish_time && <div><dt className="flex items-center gap-1 text-xs font-semibold text-sage uppercase"><Clock className="size-3.5" /> Back by</dt><dd className="text-forest">{data.finish_time}</dd></div>}
               {data.grid_ref && <div><dt className="text-xs font-semibold text-sage uppercase">Grid ref / lat-long</dt><dd className="font-mono text-forest">{data.grid_ref}</dd></div>}
             </dl>
           )}
@@ -120,9 +180,9 @@ export function EmergencyPlanCard() {
           <ol className="grid gap-1 border-t border-tan/70 pt-3 text-sm text-sage" data-testid="emergency-steps">
             {STEPS.map((s, i) => <li key={s}><b className="text-forest">{i + 1}.</b> {s}</li>)}
           </ol>
-          <a href="tel:999" className="inline-flex items-center gap-2 justify-self-start rounded-full bg-brick px-4 py-2 text-sm font-semibold text-white transition-transform active:scale-95" data-testid="emergency-call-999">
-            <Phone className="size-4" /> Call 999 — ask for Police, then Mountain Rescue
-          </a>
+          <p className="flex items-center gap-2 justify-self-start rounded-full border border-brick/30 bg-brick-soft px-4 py-2 text-sm font-semibold text-brick" data-testid="emergency-999-info">
+            <Phone className="size-4" /> In an emergency dial 999 — ask for Police, then Mountain Rescue
+          </p>
         </div>
       )}
     </Panel>

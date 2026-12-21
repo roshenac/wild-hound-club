@@ -69,6 +69,7 @@ async def delete_dog(dog_id: str, member: dict = Depends(current_member)):
     await db.dogs.delete_one({"id": dog_id})
     await db.skill_unlocks.delete_many({"dog_id": dog_id})
     await db.points_ledger.delete_many({"dog_id": dog_id})
+    await db.medical_cards.delete_many({"dog_id": dog_id})
     await db.files.update_many({"dog_id": dog_id}, {"$set": {"is_deleted": True}})
     return Response(status_code=204)
 

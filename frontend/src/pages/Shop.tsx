@@ -11,14 +11,17 @@ import { gbp } from "@/lib/hooks";
 import { addToCart, setCartQuantity, startCheckout, useCart, usePricing } from "@/lib/payments";
 import type { Order, Product } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { CLUB_DOG } from "@/lib/photos";
 
 const TEMP_RULES: Record<"shop" | "adventure", [RegExp, string][]> = {
   shop: [[/bandana|scarf/i, "mock-bandana"], [/tee|t-shirt|shirt|hoodie|jumper|hat|cap|apparel/i, "mock-tee"], [/treat|pouch|snack|chew/i, "mock-pouch"]],
-  adventure: [[/beach|coast|sea|sand|dune|bay/i, "adv-coast"], [/wood|forest|trees|glen/i, "adv-woodland"], [/cove|limestone|crag|rock|scar|gorge|cliff/i, "adv-rocky"]],
+  adventure: [[/beach|coast|sea|sand|dune|bay|lake|loch|tarn|reservoir|water/i, CLUB_DOG.lake], [/river|stream|beck|falls|waterfall/i, CLUB_DOG.river],
+    [/wood|forest|trees|glen/i, CLUB_DOG.forest], [/cove|limestone|crag|rock|scar|gorge|cliff/i, CLUB_DOG.roots]],
 };
 function tempImage(kind: "shop" | "adventure", hint: string) {
   const hit = TEMP_RULES[kind].find(([re]) => re.test(hint));
-  const name = hit ? hit[1] : kind === "shop" ? "shop-generic" : "adv-hills";
+  if (kind === "adventure") return { src: hit ? hit[1] : CLUB_DOG.lake, label: "Temp image" };
+  const name = hit ? hit[1] : "shop-generic";
   return { src: `/temp/${name}.jpg`, label: name.startsWith("mock-") ? "Mock-up" : "Temp image" };
 }
 

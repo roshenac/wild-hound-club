@@ -106,7 +106,7 @@ function BookingItem({ b }: { b: BookingRow }) {
       </div>
       <span className="rounded-full bg-cream px-2.5 py-0.5 text-xs font-semibold text-forest" data-testid={`booking-status-${b.id}`}>{status}</span>
       {upcoming && (
-        <Link to="/explore/packing" className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium transition-[background-color,transform] active:scale-95",
+        <Link to={`/explore/packing?booking=${b.id}`} className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium transition-[background-color,transform] active:scale-95",
           soon ? "border-honey/40 bg-honey-soft text-honey" : "border-tan text-forest hover:bg-cream/60")} data-testid={`booking-packing-${b.id}`}>
           <Backpack className="size-4" /> {soon ? "Tick off your kit tonight" : "Packing list"}
         </Link>

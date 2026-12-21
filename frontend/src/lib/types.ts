@@ -709,5 +709,23 @@ export interface EmergencyPlan {
   parking: string;
   grid_ref: string;
   dog_notes: string;
+  finish_time: string;
 }
 export interface EmergencyPlanOut extends EmergencyPlan { updated_at: string | null }
+export interface MedicalCard {
+  microchip: string;
+  owner_phone: string;
+  insurer: string;
+  policy_no: string;
+  allergies: string;
+  medication: string;
+  conditions: string;
+}
+export interface MedicalCardOut extends MedicalCard {
+  dog_id: string;
+  dog_name: string;
+  breed: string;
+  date_of_birth: string | null;
+  vet_name: string;
+  vet_phone: string;
+}

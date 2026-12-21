@@ -169,8 +169,8 @@
 /* Printable packing sheet: only #print-sheet is printed */
 @media print {
   @page { size: A4; margin: 10mm; }
-  body > *:not(#print-sheet) { display: none !important; }
+  body > *:not(.print-active) { display: none !important; }
   body { background: #fff !important; }
-  #print-sheet { display: block !important; }
+  .print-active { display: block !important; }
   #splash { display: none !important; }
 }

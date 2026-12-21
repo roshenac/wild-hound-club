@@ -1,16 +1,29 @@
-import { useEffect } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { Adventure } from "@/lib/types";
 
-const pin = L.divIcon({
+const makePin = (size: number, color: string) => L.divIcon({
   className: "",
-  html: '<div style="width:26px;height:26px;border-radius:50% 50% 50% 0;background:#1D3525;transform:rotate(-45deg);border:3px solid #EFE8D3;box-shadow:0 4px 10px rgba(29,53,37,.35)"></div>',
-  iconSize: [26, 26],
-  iconAnchor: [13, 26],
-  popupAnchor: [0, -24],
+  html: `<div style="width:${size}px;height:${size}px;border-radius:50% 50% 50% 0;background:${color};transform:rotate(-45deg);border:3px solid #EFE8D3;box-shadow:0 4px 10px rgba(29,53,37,.35);transition:transform .2s"></div>`,
+  iconSize: [size, size],
+  iconAnchor: [size / 2, size],
+  popupAnchor: [0, -size + 2],
 });
+const pin = makePin(26, "#1D3525");
+const activePin = makePin(34, "#9C2A2A");
+
+function FlyTo({ target, markers }: { target: Adventure | undefined; markers: React.RefObject<Record<string, L.Marker | null>> }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!target || target.lat == null || target.lng == null) return;
+    map.flyTo([target.lat, target.lng], Math.max(map.getZoom(), 13), { duration: 0.8 });
+    const t = setTimeout(() => markers.current?.[target.id]?.openPopup(), 850);
+    return () => clearTimeout(t);
+  }, [map, target, markers]);
+  return null;
+}
 
 function FitBounds({ points }: { points: [number, number][] }) {
   const map = useMap();
@@ -22,16 +35,22 @@ function FitBounds({ points }: { points: [number, number][] }) {
 }
 
 /** OpenStreetMap with a pin for each adventure that has a location. */
-export default function AdventureMap({ adventures, onSelect }: { adventures: Adventure[]; onSelect: (id: string) => void }) {
+export default function AdventureMap({ adventures, selectedId, onSelect }: { adventures: Adventure[]; selectedId: string | null; onSelect: (id: string) => void }) {
   const pinned = adventures.filter((a) => a.lat != null && a.lng != null);
-  const points = pinned.map((a) => [a.lat!, a.lng!] as [number, number]);
+  const sig = pinned.map((a) => `${a.id}:${a.lat}:${a.lng}`).join("|");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const points = useMemo(() => pinned.map((a) => [a.lat!, a.lng!] as [number, number]), [sig]);
+  const markers = useRef<Record<string, L.Marker | null>>({});
+  const target = pinned.find((a) => a.id === selectedId);
   return (
     <div className="relative z-0 mb-5 h-72 overflow-hidden rounded-[14px] border border-tan sm:h-96" data-testid="explore-map">
       <MapContainer center={[54.3, -2.5]} zoom={5} scrollWheelZoom={false} className="h-full w-full">
         <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
         <FitBounds points={points} />
+        <FlyTo target={target} markers={markers} />
         {pinned.map((a) => (
-          <Marker key={a.id} position={[a.lat!, a.lng!]} icon={pin} eventHandlers={{ click: () => onSelect(a.id) }}>
+          <Marker key={a.id} ref={(m) => { markers.current[a.id] = m; }} position={[a.lat!, a.lng!]} icon={a.id === selectedId ? activePin : pin}
+            zIndexOffset={a.id === selectedId ? 1000 : 0} eventHandlers={{ click: () => onSelect(a.id) }}>
             <Popup>
               <b>{a.title}</b>
               {a.area && <div>{a.area}</div>}

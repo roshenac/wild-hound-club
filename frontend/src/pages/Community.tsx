@@ -48,6 +48,7 @@ export function Explore() {
   const [diff, setDiff] = useState<string>(ALL);
   const [q, setQ] = useState("");
   const [saved, setSaved] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
   const { data, isError, isLoading } = useAdventures();
   const shown = (data ?? []).filter((a) => (!saved || a.is_favourite) && (diff === ALL || a.difficulty === diff) && `${a.title} ${a.area} ${a.terrain}`.toLowerCase().includes(q.toLowerCase()));
   return (
@@ -72,13 +73,25 @@ export function Explore() {
       {isError && <EmptyState>Adventures couldn't load.</EmptyState>}
       {data && (
         <Suspense fallback={<div className="mb-5 h-72 animate-pulse rounded-[14px] bg-cream" />}>
-          <AdventureMap adventures={shown} onSelect={(id) => document.querySelector(`[data-testid="adventure-${id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" })} />
+          <AdventureMap adventures={shown} selectedId={selected} onSelect={(id) => {
+            setSelected(id);
+            document.querySelector(`[data-testid="adventure-${id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+          }} />
         </Suspense>
       )}
       {data && shown.length === 0 && <EmptyState testId="explore-empty">{saved ? "No saved adventures yet — tap the heart on any adventure to save it for a pack walk." : "No adventures listed yet — check back soon."}</EmptyState>}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="explore-list">
         {shown.map((a, i) => (
-          <article key={a.id} style={{ animationDelay: `${i * 40}ms` }} className="relative flex animate-rise flex-col overflow-hidden rounded-[14px] border border-tan bg-white" data-testid={`adventure-${a.id}`}>
+          <article key={a.id} style={{ animationDelay: `${i * 40}ms` }}
+            onClick={(e) => {
+              if ((e.target as HTMLElement).closest("a,button")) return;
+              setSelected(a.id);
+              if (a.lat != null && a.lng != null) document.querySelector('[data-testid="explore-map"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
+            }}
+            aria-selected={selected === a.id}
+            className={cn("relative flex animate-rise cursor-pointer flex-col overflow-hidden rounded-[14px] border bg-white transition-[box-shadow,border-color] duration-200",
+              selected === a.id ? "border-forest shadow-[0_0_0_3px_rgba(29,53,37,0.18)]" : "border-tan hover:border-forest/40")}
+            data-testid={`adventure-${a.id}`}>
             <ProductImage fileId={a.image_file_id} alt={a.title} kind="adventure" hint={`${a.terrain} ${a.area} ${a.description}`} className="aspect-[16/9] w-full" />
             <FavouriteButton a={a} />
             <div className="flex flex-1 flex-col p-4">

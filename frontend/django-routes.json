@@ -39,5 +39,12 @@
   "/api/weather(\\?|$)",
   "/api/admin/geocode(\\?|$)",
   "/api/shop/(products|orders)(\\?|$)",
-  "/api/admin/shop/(products(/[^/?]+)?|orders(/[^/?]+)?|delivery)(\\?|$)"
+  "/api/admin/shop/(products(/[^/?]+)?|orders(/[^/?]+)?|delivery)(\\?|$)",
+  "/api/payments/(pricing|checkout|portal|status/[^/?]+)(\\?|$)",
+  "/api/admin/payments/(stuck|[^/?]+/retry)(\\?|$)",
+  "/api/admin/shortcuts/end-membership(\\?|$)",
+  "/api/events(/[^/?]+/book)?(\\?|$)",
+  "/api/bookings(/[^/?]+/[^/?]+/cancel)?(\\?|$)",
+  "/api/admin/events(/[^/?]+(/(cancel|bookings))?)?(\\?|$)",
+  "/api/admin/bookings/[^/?]+/[^/?]+(\\?|$)"
 ]

@@ -909,6 +909,158 @@ def shop_flows(base) -> list:
     return out
 
 
+def commerce_cases(ctx):
+    J, x, o = {"Content-Type": "application/json"}, "7f0c6a2e-0000-4c39-9b1a-1a2b3c4d5e6f", "http://127.0.0.1:3000"
+    out = []
+    for who in ("member", "parity", "admin", None):
+        out += [(f"pricing {who}", "GET", "/api/payments/pricing", who, {}, None),
+                (f"events {who}", "GET", "/api/events", who, {}, None),
+                (f"bookings {who}", "GET", "/api/bookings", who, {}, None),
+                (f"admin events {who}", "GET", "/api/admin/events", who, {}, None),
+                (f"stuck {who}", "GET", "/api/admin/payments/stuck", who, {}, None)]
+    ck = "/api/payments/checkout"
+    out += [("checkout bad origin", "POST", ck, "member", J, {"kind": "membership", "origin_url": "https://evil.example"}),
+            ("checkout no terms", "POST", ck, "parity", J, {"kind": "membership", "origin_url": o}),
+            ("checkout admin_free not admin", "POST", ck, "member", J, {"kind": "membership", "origin_url": o, "admin_free": True}),
+            ("checkout already member", "POST", ck, "member", J, {"kind": "membership", "origin_url": o, "terms_version": TERMS}),
+            ("checkout bad kind", "POST", ck, "member", J, {"kind": "gift", "origin_url": o}),
+            ("checkout unlock no dog", "POST", ck, "member", J, {"kind": "skill_unlock", "origin_url": o, "terms_version": TERMS, "dog_id": x}),
+            ("checkout unlock no skill", "POST", ck, "member", J, {"kind": "skill_unlock", "origin_url": o, "terms_version": TERMS,
+                                                                   "dog_id": ctx["mdogs"][0], "skill_slug": "nope"}),
+            ("checkout empty basket", "POST", ck, "member", J, {"kind": "shop", "origin_url": o, "terms_version": TERMS}),
+            ("checkout gone product", "POST", ck, "member", J, {"kind": "shop", "origin_url": o, "terms_version": TERMS,
+                                                                "items": [{"product_id": "nope", "quantity": 1}]}),
+            ("checkout no size", "POST", ck, "member", J, {"kind": "shop", "origin_url": o, "terms_version": TERMS,
+                                                           "items": [{"product_id": "whc-hoodie", "quantity": 1}]}),
+            ("checkout size on unsized", "POST", ck, "member", J, {"kind": "shop", "origin_url": o, "terms_version": TERMS,
+                                                                   "items": [{"product_id": "whc-mug", "quantity": 1, "size": "M"}]}),
+            ("checkout too many", "POST", ck, "member", J, {"kind": "shop", "origin_url": o, "terms_version": TERMS,
+                                                            "items": [{"product_id": "whc-mug", "quantity": 99}, {"product_id": "whc-mug", "quantity": 99}]}),
+            ("checkout members only", "POST", ck, "parity", J, {"kind": "shop", "origin_url": o, "terms_version": TERMS,
+                                                                "items": [{"product_id": "whc-skills-book", "quantity": 1}]}),
+            ("checkout signed out", "POST", ck, None, J, {"kind": "membership", "origin_url": o}),
+            ("status unknown", "GET", "/api/payments/status/cs_test_nope", None, {}, None),
+            ("retry unknown", "POST", "/api/admin/payments/cs_test_nope/retry", "admin", {}, None),
+            ("retry as member", "POST", "/api/admin/payments/cs_test_nope/retry", "member", {}, None),
+            ("portal no billing", "POST", "/api/payments/portal", "parity", J, {"origin_url": o}),
+            ("portal bad origin", "POST", "/api/payments/portal", "member", J, {"origin_url": "https://evil.example"}),
+            ("end membership not admin", "POST", "/api/admin/shortcuts/end-membership", "member", {}, None),
+            ("webhook unsigned", "POST", "/api/stripe/webhook", None, J, {"id": "evt_x", "type": "checkout.session.completed"}),
+            ("webhook bad signature", "POST", "/api/stripe/webhook", None, {**J, "Stripe-Signature": "t=1,v1=abc"}, {"id": "evt_x"}),
+            ("book unknown event", "POST", f"/api/events/{x}/book", "member", J, {"dog_id": x, "origin_url": o, "terms_version": TERMS}),
+            ("book no terms", "POST", f"/api/events/{x}/book", "member", J, {"dog_id": x, "origin_url": o}),
+            ("cancel bad kind", "POST", f"/api/bookings/party/{x}/cancel", "member", {}, None),
+            ("cancel unknown", "POST", f"/api/bookings/walk/{x}/cancel", "member", {}, None),
+            ("event update unknown", "PUT", f"/api/admin/events/{x}", "admin", J, {"kind": "walk", "title": "t", "start_at": "2031-01-01T10:00:00Z", "duration_min": 60, "capacity": 5}),
+            ("event create bad", "POST", "/api/admin/events", "admin", J, {"kind": "party"}),
+            ("event create bad skill", "POST", "/api/admin/events", "admin", J, {"kind": "walk", "title": "TEST_", "start_at": "2031-01-01T10:00:00Z", "duration_min": 60, "capacity": 5, "skill_slug": "nope"}),
+            ("event cancel unknown", "POST", f"/api/admin/events/{x}/cancel", "admin", {}, None),
+            ("event bookings unknown", "GET", f"/api/admin/events/{x}/bookings", "admin", {}, None),
+            ("attendance bad kind", "PATCH", f"/api/admin/bookings/party/{x}", "admin", J, {"attended": True}),
+            ("attendance unknown", "PATCH", f"/api/admin/bookings/walk/{x}", "admin", J, {"attended": True}),
+            ("events as member POST", "POST", "/api/events", "member", {}, None)]
+    return out
+
+
+TERMS = "2026-12-21"
+
+
+def signed(event: dict) -> tuple[str, dict]:
+    import hmac
+    import time
+    from dotenv import dotenv_values
+    secret = __import__("os").environ.get("STRIPE_WEBHOOK_SECRET") or dotenv_values("/app/backend/.env").get("STRIPE_WEBHOOK_SECRET", "")
+    payload, t = json.dumps(event), int(time.time())
+    sig = hmac.new(secret.encode(), f"{t}.{payload}".encode(), hashlib.sha256).hexdigest()
+    return payload, {"Stripe-Signature": f"t={t},v1={sig}", "Content-Type": "application/json"}
+
+
+def commerce_flows(base) -> list:
+    """Bookings and payments on throwaway TEST_ records only: a TEST_ dog of the test member, TEST_ events, TEST_ payment
+    records and real Stripe test-mode checkout sessions (no money moves). Everything is deleted at the end."""
+    A, M, P, J = tok("admin"), tok("member"), tok("parity"), {"Content-Type": "application/json"}
+    req = lambda m, path, who, **kw: httpx.request(m, base + path, timeout=60, headers={**RUN_IP, **J, **who}, **kw)  # noqa: E731
+    o, out, sids = "http://127.0.0.1:3000", [], []
+    uid = req("GET", "/api/me", M).json()["user_id"]
+    puid = req("GET", "/api/me", P).json()["user_id"]
+    terms = sql(f"select coalesce(quote_literal(terms_version), 'null') || ',' || coalesce(quote_literal(terms_accepted_at), 'null') "
+                f"from users where user_id = '{puid}'").split(",")
+    dog = sql(f"insert into dogs (owner_id, name, breed) values ('{uid}', 'TEST_ Parity Pup', 'Collie') returning id")
+    skill = sql("select slug from skills where active and not default_unlocked and not requires_all_previous order by \"order\" limit 1")
+    ids = (dog, uid)
+    try:
+        start = (__import__("datetime").datetime.now(__import__("datetime").timezone.utc) + __import__("datetime").timedelta(days=5)).strftime("%Y-%m-%dT10:00:00Z")
+        r = req("POST", "/api/admin/events", A, json={"kind": "walk", "title": "TEST_ parity walk", "start_at": start, "duration_min": 90, "capacity": 2, "location": "TEST_"})
+        walk = r.json().get("id", "")
+        out.append(("create walk", r.status_code, norm(r.json(), (walk,))))
+        r = req("POST", "/api/admin/events", A, json={"kind": "assessment", "title": "TEST_ parity assessment", "start_at": start, "duration_min": 60, "capacity": 1})
+        ass = r.json().get("id", "")
+        ids += (walk, ass)
+        out.append(("update walk kind", req("PUT", f"/api/admin/events/{walk}", A, json={"kind": "assessment", "title": "x", "start_at": start, "duration_min": 60, "capacity": 2}).json(),))
+        out.append(("listed for member", 200, norm([e for e in req("GET", "/api/events", M).json() if e["id"] in (walk, ass)], ids)))
+        bk = {"dog_id": dog, "origin_url": o, "terms_version": TERMS}
+        r = req("POST", f"/api/events/{walk}/book", M, json=bk)
+        bid = r.json().get("booking_id", "")
+        ids += (bid,)
+        out.append(("book free walk", r.status_code, norm(r.json(), ids)))
+        out.append(("book again", req("POST", f"/api/events/{walk}/book", M, json=bk).json(),))
+        r = req("POST", f"/api/events/{ass}/book", M, json=bk)
+        pay = r.json()
+        abid = pay.get("booking_id", "")
+        ids += (abid,)
+        out.append(("book paid assessment", r.status_code, pay.get("status"), (pay.get("checkout_url") or "")[:31]))
+        asid = sql(f"select session_id from event_bookings where id = '{abid}'") if abid else ""
+        sids.append(asid)
+        out.append(("assessment full while held", req("POST", f"/api/events/{ass}/book", P, json=bk).status_code))
+        r = req("GET", f"/api/payments/status/{asid}", {})
+        out.append(("status pending", r.status_code, norm(r.json(), (asid,))))
+        payload, h = signed({"id": "evt_TEST", "object": "event", "type": "checkout.session.expired",
+                             "data": {"object": {"id": asid, "object": "checkout.session", "payment_status": "unpaid"}}})
+        r = httpx.post(base + "/api/stripe/webhook", content=payload, headers=h, timeout=60)
+        out.append(("webhook expired", r.status_code, r.json(), sql(f"select status || ':' || cancel_reason from event_bookings where id = '{abid}'")))
+        r = req("PATCH", f"/api/admin/bookings/walk/{bid}", A, json={"attended": True})
+        out.append(("attended", r.status_code, norm(r.json(), ids)))
+        out.append(("my bookings", 200, norm([b for b in req("GET", "/api/bookings", M).json() if b["event_id"] in (walk, ass)], ids)))
+        r = req("POST", f"/api/bookings/walk/{bid}/cancel", M)
+        out.append(("member cancel", r.status_code, r.json()))
+        r = req("POST", f"/api/admin/events/{walk}/cancel", A)
+        out.append(("cancel event", r.status_code, r.json(), req("POST", f"/api/admin/events/{walk}/cancel", A).json()))
+        out.append(("event bookings", 200, norm(req("GET", f"/api/admin/events/{walk}/bookings", A).json(), ids)))
+        # checkouts: real Stripe test-mode sessions (nothing is paid)
+        for name, who, body in (("membership checkout", P, {"kind": "membership"}),
+                                ("unlock checkout", M, {"kind": "skill_unlock", "dog_id": dog, "skill_slug": skill}),
+                                ("shop checkout", M, {"kind": "shop", "items": [{"product_id": "whc-sticker", "quantity": 2}]})):
+            r = req("POST", "/api/payments/checkout", who, json={**body, "origin_url": o, "terms_version": TERMS})
+            sid = r.json().get("session_id", "")
+            sids.append(sid)
+            out.append((name, r.status_code, (r.json().get("checkout_url") or "")[:31], sid[:8],
+                        sql(f"select kind || ':' || amount_cents || ':' || status || ':' || coalesce(description, '') from payment_transactions where session_id = '{sid}'")))
+        # a paid unlock arrives by webhook: handed over once, even when Stripe redelivers it
+        tsid = f"cs_test_TEST_{uuid4().hex}"
+        sids.append(tsid)
+        sql(f"insert into payment_transactions (session_id, user_id, kind, dog_id, skill_slug, description, amount_cents, currency, status, payment_status) "
+            f"values ('{tsid}', '{uid}', 'skill_unlock', '{dog}', '{skill}', 'TEST_ unlock', 499, 'gbp', 'initiated', 'pending')")
+        payload, h = signed({"id": "evt_TEST2", "object": "event", "type": "checkout.session.completed",
+                             "data": {"object": {"id": tsid, "object": "checkout.session", "payment_status": "paid", "amount_total": 499,
+                                                 "payment_intent": f"pi_TEST_{uuid4().hex[:8]}"}}})
+        for n in (1, 2):
+            r = httpx.post(base + "/api/stripe/webhook", content=payload, headers=h, timeout=60)
+            out.append((f"webhook paid #{n}", r.status_code, r.json()))
+        out.append(("handed over once", 200, sql(f"select (select count(*) from skill_unlocks where dog_id = '{dog}') || ':' || "
+                                                  f"(select coalesce(sum(points), 0) from points_ledger where dog_id = '{dog}') || ':' || "
+                                                  f"(select fulfilled || ':' || fulfil_attempts || ':' || status from payment_transactions where session_id = '{tsid}')")))
+        out.append(("status fulfilled", 200, norm(req("GET", f"/api/payments/status/{tsid}", {}).json(), (tsid,))))
+        out.append(("retry fulfilled", norm(req("POST", f"/api/admin/payments/{tsid}/retry", A).json(), (tsid,))))
+        out.append(("member notices", 200, sql(f"select string_agg(text, ';' order by created_at) from notifications where user_id = '{uid}' "
+                                                f"and (text like '%TEST\\_ Parity Pup%' or text like '%TEST\\_ parity%') and created_at > now() - interval '2 minutes'")))
+    finally:
+        sql(f"update users set terms_version = {terms[0]}, terms_accepted_at = {terms[1]} where user_id = '{puid}'")  # as before the run
+        sql(f"delete from notifications where user_id = '{uid}' and (text like '%TEST\\_ Parity Pup%' or text like '%TEST\\_ parity%');"
+            f"delete from payment_transactions where session_id in ('{"','".join(x for x in sids if x)}') or description like '%TEST\\_ Parity Pup%';"
+            f"delete from events where title like 'TEST\\_ parity %'; delete from dogs where id = '{dog}'")
+    return out
+
+
 def pdf_summary(content: bytes):
     """A PDF embeds its creation time and id: compare its text (certificate ids masked), pages, title and images."""
     import io
@@ -982,7 +1134,7 @@ def main():
             "select id from packs where status='approved' order by created_at desc limit 1"], capture_output=True, text=True).stdout.strip()
         ctx["uid"] = httpx.get(a.fastapi + "/api/me", headers=tok("member"), timeout=30).json()["user_id"]
         ctx["at"] = WALK_AT
-    if a.group == "pods":
+    if a.group in ("pods", "commerce"):
         ctx["mdogs"] = [d["id"] for d in httpx.get(a.fastapi + "/api/dogs", headers=tok("member"), timeout=30).json()]
     if a.group == "training":
         ctx["mdogs"] = [d["id"] for d in httpx.get(a.fastapi + "/api/dogs", headers=tok("member"), timeout=30).json()]
@@ -998,7 +1150,7 @@ def main():
         ctx.update(dog=mdogs[0]["id"], m2dog=m2dogs[0]["id"] if m2dogs else "7f0c6a2e-0000-4c39-9b1a-1a2b3c4d5e6f",
                    uid=httpx.get(a.fastapi + "/api/me", headers=tok("member"), timeout=30).json()["user_id"],
                    m2=httpx.get(a.fastapi + "/api/me", headers=tok("member2"), timeout=30).json()["user_id"])
-    cases = {"core": core_cases, "members": members_cases, "training": training_cases, "pods": pods_cases, "packs": packs_cases, "packs2": pack_review_cases, "shop": shop_cases}[a.group](ctx)
+    cases = {"core": core_cases, "members": members_cases, "training": training_cases, "pods": pods_cases, "packs": packs_cases, "packs2": pack_review_cases, "shop": shop_cases, "commerce": commerce_cases}[a.group](ctx)
     failures = 0
     for name, method, path, who, headers, body in cases:
         f, d = call(a.fastapi, method, path, who, headers, body), call(a.django, method, path, who, headers, body)
@@ -1011,7 +1163,7 @@ def main():
             diffs.append(f"body {str(f[1])[:300]} vs {str(d[1])[:300]}")
         diffs += [f"header {k}: {f[2].get(k)!r} vs {d[2].get(k)!r}" for k in sorted(set(f[2]) | set(d[2])) if f[2].get(k) != d[2].get(k)]
         print(f"DIFF  {name}: " + " | ".join(diffs))
-    flows = {"core": core_flows, "members": members_flows, "training": training_flows, "pods": pods_flows, "packs": packs_flows, "packs2": packs2_flows, "shop": shop_flows}[a.group]
+    flows = {"core": core_flows, "members": members_flows, "training": training_flows, "pods": pods_flows, "packs": packs_flows, "packs2": packs2_flows, "shop": shop_flows, "commerce": commerce_flows}[a.group]
     if True:
         for (name, *fv), (_, *dv) in zip(flows(a.fastapi), flows(a.django)):
             cases.append(name)

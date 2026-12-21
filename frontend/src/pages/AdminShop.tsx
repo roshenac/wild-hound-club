@@ -16,16 +16,18 @@ import { gbp } from "@/lib/hooks";
 import { usePricing } from "@/lib/payments";
 import { ProductImage } from "@/pages/Shop";
 import type { AdminFile, Order, OrderStatus, Product, ProductIn } from "@/lib/types";
+import { SIZES } from "@/lib/types";
 
 const NONE = "__none__";
 const STATUSES: OrderStatus[] = ["paid", "processing", "dispatched", "fulfilled", "cancelled"];
 const LABEL: Record<OrderStatus, string> = { paid: "Paid", processing: "Processing", dispatched: "Dispatched", fulfilled: "Delivered", cancelled: "Cancelled" };
-const EMPTY: ProductIn = { name: "", description: "", price_gbp: 10, stock: 10, active: true, image_file_id: null };
+const EMPTY: ProductIn = { name: "", description: "", price_gbp: 10, stock: 10, active: true, image_file_id: null, sizes: {}, members_only: false };
 
 function ProductDialog({ product, onClose }: { product: Product | "new" | null; onClose: () => void }) {
   const qc = useQueryClient();
   const editing = product && product !== "new" ? product : null;
   const [f, setF] = useState<ProductIn>(editing ? { ...editing } : EMPTY);
+  const sized = Object.keys(f.sizes).length > 0;
   const { data: files } = useQuery({ queryKey: ["admin-files"], queryFn: () => apiGet<AdminFile[]>("/admin/files"), enabled: !!product });
   const images = (files ?? []).filter((x) => x.content_type.startsWith("image/"));
   const save = useMutation({
@@ -60,9 +62,27 @@ function ProductDialog({ product, onClose }: { product: Product | "new" | null; 
               <Input id="p-price" type="number" step="0.01" min={0.5} value={f.price_gbp} onChange={(e) => setF({ ...f, price_gbp: Number(e.target.value) })} data-testid="admin-product-price-input" />
             </div>
             <div className="grid gap-1.5">
-              <Label htmlFor="p-stock">Stock</Label>
-              <Input id="p-stock" type="number" min={0} value={f.stock} onChange={(e) => setF({ ...f, stock: Number(e.target.value) })} data-testid="admin-product-stock-input" />
+              <Label htmlFor="p-stock">Stock{sized ? " (total of sizes)" : ""}</Label>
+              <Input id="p-stock" type="number" min={0} disabled={sized} value={sized ? Object.values(f.sizes).reduce((a, b) => a + b, 0) : f.stock}
+                onChange={(e) => setF({ ...f, stock: Number(e.target.value) })} data-testid="admin-product-stock-input" />
             </div>
+          </div>
+          <div className="grid gap-2 rounded-lg border border-dashed border-tan p-2.5">
+            <label className="flex items-center gap-2 text-sm text-forest">
+              <Checkbox checked={sized} onCheckedChange={(c) => setF({ ...f, sizes: c ? Object.fromEntries(SIZES.map((z) => [z, 0])) : {} })} data-testid="admin-product-sized-checkbox" />
+              Sold in sizes (buyers pick XS–XXL)
+            </label>
+            {sized && (
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                {SIZES.map((z) => (
+                  <div key={z} className="grid gap-1">
+                    <Label htmlFor={`p-size-${z}`} className="text-xs">{z}</Label>
+                    <Input id={`p-size-${z}`} type="number" min={0} value={f.sizes[z] ?? 0}
+                      onChange={(e) => setF({ ...f, sizes: { ...f.sizes, [z]: Math.max(0, Number(e.target.value)) } })} data-testid={`admin-product-size-${z}-input`} />
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
           <div className="grid gap-1.5">
             <Label>Photo (from Content &amp; files)</Label>
@@ -80,6 +100,9 @@ function ProductDialog({ product, onClose }: { product: Product | "new" | null; 
           </div>
           <label className="flex items-center gap-2 text-sm text-forest">
             <Checkbox checked={f.active} onCheckedChange={(c) => setF({ ...f, active: !!c })} data-testid="admin-product-active-checkbox" /> Show in the shop
+          </label>
+          <label className="flex items-center gap-2 text-sm text-forest">
+            <Checkbox checked={f.members_only} onCheckedChange={(c) => setF({ ...f, members_only: !!c })} data-testid="admin-product-members-only-checkbox" /> Members only (non-members see it but can't buy)
           </label>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} data-testid="admin-product-cancel-button">Cancel</Button>
@@ -173,7 +196,7 @@ export function AdminShop() {
               <ProductImage fileId={p.image_file_id} alt={p.name} compact className="size-12 rounded-lg" />
               <button className="min-w-0 flex-1 text-left" onClick={() => setEditing(p)} data-testid={`admin-product-edit-${p.id}`}>
                 <div className="truncate font-medium text-forest">{p.name}{!p.active && <span className="ml-2 text-xs text-sage">(hidden)</span>}</div>
-                <div className="text-xs text-sage">{gbp(p.price_gbp)} · {p.stock} in stock</div>
+                <div className="text-xs text-sage">{gbp(p.price_gbp)} · {p.stock} in stock{Object.keys(p.sizes).length ? ` · sizes ${Object.entries(p.sizes).map(([z, n]) => `${z} ${n}`).join(", ")}` : ""}{p.members_only ? " · members only" : ""}</div>
               </button>
               <Button size="icon-sm" variant="ghost" aria-label={`Remove ${p.name}`} onClick={() => remove.mutate(p.id)} data-testid={`admin-product-delete-${p.id}`}>
                 <Trash2 className="size-4" />

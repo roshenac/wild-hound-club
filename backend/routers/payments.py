@@ -196,8 +196,13 @@ async def fulfil(tx: dict, s: dict) -> None:
     elif kind == "shop":
         stock_issue = False
         for line in tx["lines"]:
-            res = await db.shop_products.update_one({"id": line["product_id"], "stock": {"$gte": line["quantity"]}},
-                                                    {"$inc": {"stock": -line["quantity"]}})
+            q, size = line["quantity"], line.get("size") or ""
+            cond = {"id": line["product_id"], "stock": {"$gte": q}}
+            inc = {"stock": -q}
+            if size:
+                cond[f"sizes.{size}"] = {"$gte": q}
+                inc[f"sizes.{size}"] = -q
+            res = await db.shop_products.update_one(cond, {"$inc": inc})
             if not res.modified_count:
                 stock_issue = True
         user = await db.users.find_one({"user_id": uid}, {"_id": 0}) or {}
@@ -332,22 +337,37 @@ async def checkout(body: CheckoutIn, request: Request, me: dict = Depends(curren
     else:
         if not body.items:
             raise HTTPException(422, "Your basket is empty")
-        qty: dict[str, int] = {}
+        qty: dict[tuple[str, str], int] = {}
         for it in body.items:
-            qty[it.product_id] = qty.get(it.product_id, 0) + it.quantity
-        products = {p["id"]: p for p in await db.shop_products.find({"id": {"$in": list(qty)}, "active": True}, {"_id": 0}).to_list(50)}
+            key = (it.product_id, it.size or "")
+            qty[key] = qty.get(key, 0) + it.quantity
+        products = {p["id"]: p for p in await db.shop_products.find(
+            {"id": {"$in": list({k[0] for k in qty})}, "active": True, "is_deleted": {"$ne": True}}, {"_id": 0}).to_list(50)}
         lines, items = [], []
-        for pid, q in qty.items():
+        per_product: dict[str, int] = {}
+        for (pid, size), q in qty.items():
             p = products.get(pid)
             if not p:
                 raise HTTPException(409, "An item in your basket is no longer available")
-            if p["stock"] < q:
+            if p.get("members_only") and me.get("membership_status") != "active":
+                raise HTTPException(403, f"“{p['name']}” is for members only")
+            sizes = p.get("sizes") or {}
+            if sizes:
+                if size not in sizes:
+                    raise HTTPException(422, f"Choose a size for “{p['name']}”")
+                if sizes[size] < q:
+                    raise HTTPException(409, f"Only {sizes[size]} “{p['name']}” left in size {size}")
+            elif size:
+                raise HTTPException(422, f"“{p['name']}” doesn't come in sizes")
+            per_product[pid] = per_product.get(pid, 0) + q
+            if p["stock"] < per_product[pid]:
                 raise HTTPException(409, f"Only {p['stock']} “{p['name']}” left in stock")
-            lines.append({"product_id": pid, "name": p["name"], "quantity": q, "unit_gbp": p["price_pence"] / 100})
+            label = f"{p['name']} ({size})" if size else p["name"]
+            lines.append({"product_id": pid, "size": size, "name": label, "quantity": q, "unit_gbp": p["price_pence"] / 100})
             items.append({"quantity": q, "price_data": {"currency": CURRENCY, "unit_amount": p["price_pence"],
-                                                        "product_data": {"name": p["name"], "tax_code": "txcd_99999999",
+                                                        "product_data": {"name": label, "tax_code": "txcd_99999999",
                                                                          "metadata": {"shop_product_id": pid}}}})
-        subtotal = sum(p["price_pence"] * qty[pid] for pid, p in products.items())
+        subtotal = sum(l["quantity"] * round(l["unit_gbp"] * 100) for l in lines)
         delivery = await delivery_pence()
         kwargs.update(mode="payment", line_items=items, shipping_address_collection={"allowed_countries": ["GB"]},
                       shipping_options=[{"shipping_rate_data": {"type": "fixed_amount", "display_name": "UK delivery",

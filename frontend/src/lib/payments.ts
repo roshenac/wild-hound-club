@@ -46,14 +46,16 @@ function write(items: CartItem[]) {
   window.dispatchEvent(new Event(EVENT));
 }
 
-export function setCartQuantity(product_id: string, quantity: number) {
-  const items = cartItems().filter((i) => i.product_id !== product_id);
-  write(quantity > 0 ? [...items, { product_id, quantity: Math.min(20, quantity) }] : items);
+const same = (i: CartItem, product_id: string, size?: string | null) => i.product_id === product_id && (i.size ?? null) === (size ?? null);
+
+export function setCartQuantity(product_id: string, quantity: number, size?: string | null) {
+  const items = cartItems().filter((i) => !same(i, product_id, size));
+  write(quantity > 0 ? [...items, { product_id, quantity: Math.min(20, quantity), ...(size ? { size } : {}) }] : items);
 }
 
-export function addToCart(product_id: string) {
-  const cur = cartItems().find((i) => i.product_id === product_id)?.quantity ?? 0;
-  setCartQuantity(product_id, cur + 1);
+export function addToCart(product_id: string, size?: string | null) {
+  const cur = cartItems().find((i) => same(i, product_id, size))?.quantity ?? 0;
+  setCartQuantity(product_id, cur + 1, size);
 }
 
 export const clearCart = () => write([]);

@@ -3,19 +3,21 @@ import { AdminFreeButton } from "@/components/AdminShortcut";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Minus, Plus, ShoppingBag } from "lucide-react";
+import { Lock, Minus, Plus, ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
 import { apiBlob, apiGet, errorMessage } from "@/lib/api";
-import { gbp } from "@/lib/hooks";
+import { gbp, useMe } from "@/lib/hooks";
 import { addToCart, setCartQuantity, startCheckout, useCart, usePricing } from "@/lib/payments";
 import type { Order, Product } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { CLUB_DOG } from "@/lib/photos";
 
 const TEMP_RULES: Record<"shop" | "adventure", [RegExp, string][]> = {
-  shop: [[/bandana|scarf/i, "mock-bandana"], [/tee|t-shirt|shirt|hoodie|jumper|hat|cap|apparel/i, "mock-tee"], [/treat|pouch|snack|chew/i, "mock-pouch"]],
+  shop: [[/hoodie|jumper|sweat/i, "mock-hoodie"], [/beanie|hat\b|cap\b/i, "mock-beanie"], [/mug|cup/i, "mock-mug"], [/sticker/i, "mock-sticker"],
+    [/journal|notebook/i, "mock-journal"], [/book|guide/i, "mock-skills-book"],
+    [/bandana|scarf/i, "mock-bandana"], [/tee|t-shirt|shirt|apparel/i, "mock-tee"], [/treat|pouch|snack|chew/i, "mock-pouch"]],
   adventure: [[/beach|coast|sea|sand|dune|bay|lake|loch|tarn|reservoir|water/i, CLUB_DOG.lake], [/river|stream|beck|falls|waterfall/i, CLUB_DOG.river],
     [/wood|forest|trees|glen/i, CLUB_DOG.forest], [/cove|limestone|crag|rock|scar|gorge|cliff/i, CLUB_DOG.roots]],
 };
@@ -49,14 +51,71 @@ export function ProductImage({ fileId, alt, className, kind = "shop", hint = "",
   return <img src={url} alt={alt} className={cn("object-cover", className)} />;
 }
 
+function ProductCard({ p, i, member }: { p: Product; i: number; member: boolean }) {
+  const cart = useCart();
+  const sized = Object.keys(p.sizes).length > 0;
+  const [size, setSize] = useState<string | null>(null);
+  const left = sized ? (size ? p.sizes[size] ?? 0 : p.stock) : p.stock;
+  const inCart = cart.filter((c) => c.product_id === p.id && (!sized || c.size === size)).reduce((n, c) => n + c.quantity, 0);
+  const soldOut = p.stock <= 0;
+  const locked = p.members_only && !member;
+  return (
+    <article style={{ animationDelay: `${i * 40}ms` }} className="relative flex animate-rise flex-col overflow-hidden rounded-[14px] border border-tan bg-white" data-testid={`shop-product-${p.id}`}>
+      <ProductImage fileId={p.image_file_id} alt={p.name} className="aspect-[4/3] w-full" />
+      {p.members_only && (
+        <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-forest px-2.5 py-1 text-[11px] font-semibold text-cream shadow" data-testid={`shop-members-only-${p.id}`}>
+          <Lock className="size-3" /> Members only
+        </span>
+      )}
+      <div className="flex flex-1 flex-col p-4">
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="text-lg font-semibold text-forest">{p.name}</h3>
+          <span className="font-serif-num text-lg text-forest" data-testid={`shop-price-${p.id}`}>{gbp(p.price_gbp)}</span>
+        </div>
+        <p className="mt-1 text-sm text-sage">{p.description}</p>
+        {sized && (
+          <div className="mt-3 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Size" data-testid={`shop-sizes-${p.id}`}>
+            {Object.entries(p.sizes).map(([s, n]) => (
+              <button key={s} type="button" role="radio" aria-checked={size === s} disabled={n <= 0} onClick={() => setSize(s)}
+                className={cn("min-w-10 rounded-md border px-2 py-1 text-sm font-semibold transition-[background-color,color,border-color,transform] active:scale-95 disabled:cursor-not-allowed disabled:line-through disabled:opacity-40",
+                  size === s ? "border-forest bg-forest text-cream" : "border-tan bg-white text-forest hover:border-forest/50")}
+                data-testid={`shop-size-${p.id}-${s}`}>{s}</button>
+            ))}
+          </div>
+        )}
+        <p className={cn("mt-2 text-xs", soldOut || left <= 0 ? "text-brick" : left <= 5 ? "text-brick/80" : "text-sage")} data-testid={`shop-stock-${p.id}`}>
+          {soldOut ? "Sold out" : sized && !size ? "Choose a size" : left <= 0 ? `Size ${size} sold out` : left <= 5 ? `Only ${left} left${size ? ` in ${size}` : ""}` : "In stock"}
+        </p>
+        {locked ? (
+          <Link to="/account" className={buttonVariants({ variant: "outline", className: "mt-auto self-start" })} data-testid={`shop-join-${p.id}`}>
+            <Lock className="size-4" /> Become a member to buy
+          </Link>
+        ) : (
+          <Button className="mt-auto self-start" variant={inCart ? "outline" : "default"}
+            disabled={soldOut || (sized && !size) || inCart >= left}
+            onClick={() => { addToCart(p.id, sized ? size : null); toast.success(`${p.name}${size ? ` (${size})` : ""} added to your basket`); }}
+            data-testid={`shop-add-${p.id}`}>
+            <Plus className="size-4" /> {inCart ? `Add another (${inCart})` : "Add to basket"}
+          </Button>
+        )}
+      </div>
+    </article>
+  );
+}
+
 const useProducts = () => useQuery({ queryKey: ["shop-products"], queryFn: () => apiGet<Product[]>("/shop/products") });
 
 export default function Shop() {
   const { data: products, isError, isLoading } = useProducts();
   const { data: pricing } = usePricing();
   const cart = useCart();
+  const { data: me } = useMe();
   const byId = Object.fromEntries((products ?? []).map((p) => [p.id, p]));
-  const lines = cart.filter((c) => byId[c.product_id]);
+  // drop basket lines for removed products, members-only items once membership ends, or sizes no longer sold
+  const lines = cart.filter((c) => {
+    const p = byId[c.product_id];
+    return p && (!p.members_only || me?.membership_status === "active") && (Object.keys(p.sizes).length ? !!c.size && c.size in p.sizes : !c.size);
+  });
   const subtotal = lines.reduce((n, c) => n + byId[c.product_id].price_gbp * c.quantity, 0);
   const count = lines.reduce((n, c) => n + c.quantity, 0);
   const pay = useMutation({
@@ -72,37 +131,7 @@ export default function Shop() {
           {isLoading && [0, 1].map((i) => <div key={i} className="h-72 animate-pulse rounded-[14px] bg-cream" />)}
           {isError && <EmptyState>The shop couldn't load. Please try again shortly.</EmptyState>}
           {products?.length === 0 && <EmptyState testId="shop-empty">New kit is on its way — check back soon.</EmptyState>}
-          {products?.map((p, i) => {
-            const inCart = cart.find((c) => c.product_id === p.id)?.quantity ?? 0;
-            const soldOut = p.stock <= 0;
-            return (
-              <article key={p.id} style={{ animationDelay: `${i * 40}ms` }} className="flex animate-rise flex-col overflow-hidden rounded-[14px] border border-tan bg-white" data-testid={`shop-product-${p.id}`}>
-                <ProductImage fileId={p.image_file_id} alt={p.name} className="aspect-[4/3] w-full" />
-                <div className="flex flex-1 flex-col p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="text-lg font-semibold text-forest">{p.name}</h3>
-                    <span className="font-serif-num text-lg text-forest" data-testid={`shop-price-${p.id}`}>{gbp(p.price_gbp)}</span>
-                  </div>
-                  <p className="mt-1 text-sm text-sage">{p.description}</p>
-                  <p className={cn("mt-2 text-xs", soldOut ? "text-brick" : p.stock <= 5 ? "text-brick/80" : "text-sage")} data-testid={`shop-stock-${p.id}`}>
-                    {soldOut ? "Sold out" : p.stock <= 5 ? `Only ${p.stock} left` : "In stock"}
-                  </p>
-                  <Button
-                    className="mt-auto self-start"
-                    variant={inCart ? "outline" : "default"}
-                    disabled={soldOut || inCart >= p.stock}
-                    onClick={() => {
-                      addToCart(p.id);
-                      toast.success(`${p.name} added to your basket`);
-                    }}
-                    data-testid={`shop-add-${p.id}`}
-                  >
-                    <Plus className="size-4" /> {inCart ? `Add another (${inCart})` : "Add to basket"}
-                  </Button>
-                </div>
-              </article>
-            );
-          })}
+          {products?.map((p, i) => <ProductCard key={p.id} p={p} i={i} member={me?.membership_status === "active"} />)}
         </div>
 
         <Panel title="Your basket" className="h-fit lg:sticky lg:top-24" testId="shop-basket">
@@ -115,14 +144,16 @@ export default function Shop() {
               <ul className="grid gap-3">
                 {lines.map((c) => {
                   const p = byId[c.product_id];
+                  const id = c.size ? `${c.product_id}-${c.size}` : c.product_id;
+                  const max = c.size ? p.sizes[c.size] ?? 0 : p.stock;
                   return (
-                    <li key={c.product_id} className="flex items-center gap-2" data-testid={`shop-basket-line-${c.product_id}`}>
-                      <span className="min-w-0 flex-1 truncate text-sm text-forest">{p.name}</span>
-                      <Button size="icon-sm" variant="outline" aria-label="One fewer" onClick={() => setCartQuantity(c.product_id, c.quantity - 1)} data-testid={`shop-basket-minus-${c.product_id}`}>
+                    <li key={id} className="flex items-center gap-2" data-testid={`shop-basket-line-${id}`}>
+                      <span className="min-w-0 flex-1 truncate text-sm text-forest">{p.name}{c.size && <b className="ml-1 rounded bg-cream px-1.5 text-xs">{c.size}</b>}</span>
+                      <Button size="icon-sm" variant="outline" aria-label="One fewer" onClick={() => setCartQuantity(c.product_id, c.quantity - 1, c.size)} data-testid={`shop-basket-minus-${id}`}>
                         <Minus className="size-3.5" />
                       </Button>
-                      <span className="w-5 text-center text-sm" data-testid={`shop-basket-qty-${c.product_id}`}>{c.quantity}</span>
-                      <Button size="icon-sm" variant="outline" aria-label="One more" disabled={c.quantity >= p.stock} onClick={() => setCartQuantity(c.product_id, c.quantity + 1)} data-testid={`shop-basket-plus-${c.product_id}`}>
+                      <span className="w-5 text-center text-sm" data-testid={`shop-basket-qty-${id}`}>{c.quantity}</span>
+                      <Button size="icon-sm" variant="outline" aria-label="One more" disabled={c.quantity >= max} onClick={() => setCartQuantity(c.product_id, c.quantity + 1, c.size)} data-testid={`shop-basket-plus-${id}`}>
                         <Plus className="size-3.5" />
                       </Button>
                     </li>
@@ -166,7 +197,7 @@ export function MyOrders() {
             </div>
             <ul className="mt-2 text-sm text-forest">
               {o.lines.map((l) => (
-                <li key={l.product_id}>{l.quantity}× {l.name}</li>
+                <li key={`${l.product_id}-${l.size}`}>{l.quantity}× {l.name}</li>
               ))}
             </ul>
             <p className="mt-2 text-sm font-semibold text-forest">Total {gbp(o.total_gbp)}</p>

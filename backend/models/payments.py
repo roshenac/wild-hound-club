@@ -9,9 +9,13 @@ CheckoutKind = Literal["membership", "skill_unlock", "shop"]
 OrderStatus = Literal["paid", "processing", "dispatched", "fulfilled", "cancelled"]
 
 
+SIZES = ("XS", "S", "M", "L", "XL", "XXL")
+
+
 class CartItem(BaseModel):
     product_id: str
     quantity: int = Field(1, ge=1, le=20)
+    size: Optional[str] = Field(None, max_length=5)
 
 
 class CheckoutIn(BaseModel):
@@ -60,6 +64,8 @@ class Product(BaseModel):
     stock: int
     active: bool = True
     image_file_id: Optional[str] = None
+    sizes: dict[str, int] = Field(default_factory=dict)  # size -> stock; empty = one size
+    members_only: bool = False
 
 
 class ProductIn(BaseModel):
@@ -69,6 +75,16 @@ class ProductIn(BaseModel):
     stock: int = Field(ge=0, le=100000)
     active: bool = True
     image_file_id: Optional[str] = None
+    sizes: dict[str, int] = Field(default_factory=dict)
+    members_only: bool = False
+
+    @field_validator("sizes")
+    @classmethod
+    def _sizes(cls, v: dict[str, int]) -> dict[str, int]:
+        for k, n in v.items():
+            if k not in SIZES or not 0 <= n <= 100000:
+                raise ValueError(f"Sizes must be {', '.join(SIZES)} with stock 0 or more")
+        return {k: v[k] for k in SIZES if k in v}  # keep XS..XXL order
 
     @field_validator("name", "description")
     @classmethod
@@ -78,6 +94,7 @@ class ProductIn(BaseModel):
 
 class OrderLine(BaseModel):
     product_id: str
+    size: str = ""
     name: str
     quantity: int
     unit_gbp: float

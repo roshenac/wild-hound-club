@@ -438,6 +438,7 @@ export type OrderStatus = "paid" | "processing" | "dispatched" | "fulfilled" | "
 export interface CartItem {
   product_id: string;
   quantity: number;
+  size?: string | null;
 }
 
 export interface CheckoutIn {
@@ -481,6 +482,8 @@ export interface Product {
   stock: number;
   active: boolean;
   image_file_id: string | null;
+  sizes: Record<string, number>; // size -> stock; empty = one size
+  members_only: boolean;
 }
 
 export interface ProductIn {
@@ -490,10 +493,15 @@ export interface ProductIn {
   stock: number;
   active: boolean;
   image_file_id: string | null;
+  sizes: Record<string, number>;
+  members_only: boolean;
 }
+
+export const SIZES = ["XS", "S", "M", "L", "XL", "XXL"] as const;
 
 export interface OrderLine {
   product_id: string;
+  size: string;
   name: string;
   quantity: number;
   unit_gbp: number;

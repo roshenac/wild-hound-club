@@ -15,16 +15,38 @@ PLACEHOLDER_PRODUCTS = [
     ("whc-bandana", "Trail Dog Bandana", "PLACEHOLDER — forest green bandana for dogs, one size.", 1200, 40),
     ("whc-treat-pouch", "Treat Pouch", "PLACEHOLDER — clip-on training treat pouch.", 1800, 15),
 ]
+HOODIE_SIZES = {"XS": 3, "S": 6, "M": 8, "L": 8, "XL": 5, "XXL": 3}
+# id, name, description, price pence, stock, sizes, members_only
+MERCH_V2 = [
+    ("whc-mug", "Wild Hound Enamel Mug", "PLACEHOLDER — forest green enamel camp mug with the Wild Hound mark. Built for flask tea on the summit.", 1400, 30, {}, False),
+    ("whc-beanie", "Wild Hound Beanie", "PLACEHOLDER — chunky knit beanie with a woven Wild Hound patch. One size.", 1800, 25, {}, False),
+    ("whc-hoodie", "Wild Hound Hoodie", "PLACEHOLDER — heavyweight hoodie with the Wild Hound mark on the chest. Choose your size.", 4500, sum(HOODIE_SIZES.values()), HOODIE_SIZES, False),
+    ("whc-sticker", "Wild Hound Sticker", "PLACEHOLDER — weatherproof vinyl sticker for bottles, flasks and car windows.", 300, 200, {}, False),
+    ("whc-journal", "Dog Training Journal", "PLACEHOLDER — lay-flat hardback journal with ruled pages to log sessions, wins and walks.", 1500, 30, {}, False),
+    ("whc-skills-book", "Wild Hound Skills Book", "PLACEHOLDER — printed guide to all 14 Wild Hound skills and their levels. Members only, posted to you.", 2000, 40, {}, True),
+]
 
 
 async def seed_shop() -> None:
-    if await db.shop_products.estimated_document_count():
-        return
     now = datetime.now(timezone.utc)
+    # new merch range: inserted once by id (never overwrites admin edits or revives a deleted product)
+    for i, (pid, name, desc, pence, stock, sizes, members_only) in enumerate(MERCH_V2):
+        await db.shop_products.update_one({"id": pid}, {"$setOnInsert": {
+            "id": pid, "name": name, "description": desc, "price_pence": pence, "stock": stock, "sizes": sizes,
+            "members_only": members_only, "active": True, "image_file_id": None, "created_at": now.replace(microsecond=i)}}, upsert=True)
+    if await db.shop_products.count_documents({"id": {"$nin": [m[0] for m in MERCH_V2]}}):
+        return
     for pid, name, desc, pence, stock in PLACEHOLDER_PRODUCTS:
         await db.shop_products.update_one({"id": pid}, {"$setOnInsert": {
             "id": pid, "name": name, "description": desc, "price_pence": pence, "stock": stock,
             "active": True, "image_file_id": None, "order": len(PLACEHOLDER_PRODUCTS), "created_at": now}}, upsert=True)
+
+
+def _fields(body: ProductIn) -> dict:
+    data = body.model_dump(exclude={"price_gbp"})
+    if body.sizes:
+        data["stock"] = sum(body.sizes.values())  # sized products: total stock is the sum of the sizes
+    return data
 
 
 def _product(d: dict) -> Product:
@@ -58,7 +80,7 @@ async def admin_products(_: dict = Depends(require_role("admin"))):
 @router.post("/admin/shop/products", response_model=Product, status_code=201)
 async def create_product(body: ProductIn, _: dict = Depends(require_role("admin"))):
     await _check_image(body.image_file_id)
-    doc = {"id": str(uuid.uuid4()), **body.model_dump(exclude={"price_gbp"}), "price_pence": round(body.price_gbp * 100),
+    doc = {"id": str(uuid.uuid4()), **_fields(body), "price_pence": round(body.price_gbp * 100),
            "created_at": datetime.now(timezone.utc)}
     await db.shop_products.insert_one(doc.copy())
     return _product(doc)
@@ -67,7 +89,7 @@ async def create_product(body: ProductIn, _: dict = Depends(require_role("admin"
 @router.put("/admin/shop/products/{product_id}", response_model=Product)
 async def update_product(product_id: str, body: ProductIn, _: dict = Depends(require_role("admin"))):
     await _check_image(body.image_file_id)
-    changes = {**body.model_dump(exclude={"price_gbp"}), "price_pence": round(body.price_gbp * 100)}
+    changes = {**_fields(body), "price_pence": round(body.price_gbp * 100)}
     res = await db.shop_products.update_one({"id": product_id, "is_deleted": {"$ne": True}}, {"$set": changes})
     if not res.matched_count:
         raise HTTPException(404, "Product not found")

@@ -163,3 +163,8 @@ Unlock purchases, Stripe, membership codes, bookings, assessments, merch shop, c
   Buttons (dashed gold, components/AdminShortcut.tsx): Skills (activate membership free, unlock free), Account (activate free / switch membership off), Shop basket (place order free), Walks & assessments cards (book free).
 - Trail Critic badge: routers/reviews.award_trail_critic — on each approval, if the member has ≥3 approved reviews, achievement key trail-critic:<dog_id> (badge "trail-critic") for every dog they own, once; notification on first award. Kept if a review is later unpublished. Listed in Passport BADGES (so BadgeShelf shows "of 19").
 - Explore "Top rated (n)" toggle: sorts by rating_avg desc, then rating_count, unrated last, distance as tie-break when Near me is on.
+
+## Shop range v2 (built)
+- New products seeded once by id (routers/shop.MERCH_V2, $setOnInsert — admin edits/deletes are never overwritten): whc-mug £14, whc-beanie £18, whc-hoodie £45 (sizes XS–XXL), whc-sticker £3, whc-journal £15 (Dog Training Journal), whc-skills-book £20 (members_only, printed/posted). Existing tee/bandana/pouch kept. Images: /temp/mock-*.jpg labelled "Mock-up" until a real photo is set.
+- Product.sizes {size: stock} (empty = one size; stock = sum of sizes), Product.members_only. CartItem.size, OrderLine.size (line name "Hoodie (M)"). Checkout: size required/validated per size stock; members_only → 403 unless membership active (admin shortcut too). Fulfil decrements stock and sizes.<size>.
+- UI: ProductCard size picker (sold-out sizes struck out), "Members only" badge + "Become a member to buy" link for non-members; basket lines per product+size. Admin product dialog: "Sold in sizes" with per-size stock, "Members only" checkbox.

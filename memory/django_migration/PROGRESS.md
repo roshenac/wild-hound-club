@@ -548,3 +548,33 @@ exactly-once through the shared `payment_transactions` claim, so either app can 
   per model return 200 against the preview data; real browser: the signed-in admin opens /django-admin/ straight from
   the app's Clerk session, lists orders and users, no delete action offered. Parity explore 62/62 after the
   review-decision refactor.
+
+## Stage 8: cut-over and clean-up (IN PROGRESS)
+### 8A. Everything on Django locally: PASSED
+- `frontend/django-routes.json` is now a catch-all (`/api(/|?|$)`): every React call on localhost:3000 goes to Django
+  (the previous per-path list is kept in `django-routes.partial.json`). Rollback: put back the partial list or delete
+  the file, then `sudo supervisorctl restart frontend`.
+- Correction found here: Vite reads django-routes.json only when it starts. Some per-slice browser checks after a
+  routes edit therefore went to FastAPI (proved for the Stage 6 adventures check from the access logs). The full
+  regression below supersedes them: it ran after a restart with every call served by Django (checked in
+  django.access.log). Always restart the frontend after editing django-routes.json.
+- Full browser regression (testing agent iteration 15, localhost:3000, all on Django): 10/10, zero 5xx: My Account +
+  dog create/edit/delete, training log create/delete with points 47 -> 49 -> 47, Connect pods + pod detail + Find Your
+  Pack, Explore adventures/map/save toggle/packing list/guide PDF, Walks & Assessments + shop checkout to Stripe's
+  hosted test page (no payment), all 8 React admin tabs + admin event create/cancel, Django Admin (admin in, member
+  "Admins only"). No TEST_ rows left. (There are no upcoming events in the preview database at all, on either backend.)
+### 8B. Hosting pieces ready (not switched on)
+- `apps/core/cron.py`: `POST /api/cron/<job>` (purge, reminders, payments, pods, matching) for platform crons: bearer
+  `WEBHOOK_CRON_SECRET` (constant-time), 401/404/400 rules, ack 202 at once, de-duplicated by X-Webhook-Id, job runs in
+  a background thread (or queued to Celery with JOBS_RUNNER=celery). Live smoke on :8002: wrong secret 401, right one
+  202 and `cron matching: {'ran': False}` in the log. `.emergent/crons.yml.pending` holds the five schedules (payment
+  retry every 15 min, the platform's minimum in production; the rest as Celery). It is renamed to crons.yml at the
+  switch, not before.
+- `apps/core/storage.py`: `STORAGE_BACKEND=emergent` reads/writes the files already in Emergent Object Storage
+  (verified: an existing dog photo read back from Django). `payments.sync_catalog_on_startup()` ported.
+  `config/asgi.py` added. `WEBHOOK_CRON_SECRET` generated into backend/.env.
+### 8C. BLOCKED: switching the hosted preview/app to Django
+- The Emergent hosting runs `uvicorn server:app` with its Python 3.11 environment and backend/requirements.txt.
+  The Django backend is built on Django 6.1 (database-level ON DELETE in 77 model fields), which needs Python 3.12+.
+  So it cannot run inside the hosted backend process as is. Options put to the user (see the latest summary).
+- FastAPI, SQLAlchemy and Alembic are NOT removed: they still serve the public preview and are the rollback.

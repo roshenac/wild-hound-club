@@ -1,0 +1,84 @@
+{
+ "passed": 10,
+ "failed": 0,
+ "bugs": [],
+ "action_items": [],
+ "retest_needed": false,
+ "notes": [
+  "Seed says events exist but /api/events returned 0 upcoming on Django (Available to Book empty) - check if intended",
+  "Explore opens on Walks & Assessments tab by default; Adventures is a sub-tab",
+  "Cleanup verified: no TEST_ residue; pre-existing tscheck-t-* dogs are from earlier iterations"
+ ],
+ "checks": [
+  {
+   "criterion": "My Account and dogs",
+   "name": "django-account-dogs",
+   "lane": "browser",
+   "status": "passed",
+   "evidence": "Account profile shown; TEST_ Regression Pup created(201), breed edited(200), deleted; no 5xx"
+  },
+  {
+   "criterion": "Training flow",
+   "name": "django-training-log",
+   "lane": "browser",
+   "status": "passed",
+   "evidence": "Log TEST_ regression for Bramble II created (201), listed, deleted; points 47->49->47"
+  },
+  {
+   "criterion": "Connect",
+   "name": "django-connect-pods-pack",
+   "lane": "browser",
+   "status": "passed",
+   "evidence": "Pods list, pod detail, Find Your Pack load; no non-403/404 4xx/5xx"
+  },
+  {
+   "criterion": "Explore",
+   "name": "django-explore-flow",
+   "lane": "browser",
+   "status": "passed",
+   "evidence": "Own TEST_ adventure: save persisted after reload & toggled back; packing tick persisted & restored; map visible; guide PDF download started"
+  },
+  {
+   "criterion": "Bookings and shop",
+   "name": "django-bookings-shop-stripe",
+   "lane": "browser",
+   "status": "passed",
+   "evidence": "Walks & Assessments page loads; sticker checkout redirected to checkout.stripe.com (not paid)"
+  },
+  {
+   "criterion": "Admin area",
+   "name": "django-admin-tabs-event",
+   "lane": "browser",
+   "status": "passed",
+   "evidence": "8 tabs load; event 'TEST_ regression walk' created (201) and cancelled (200)"
+  },
+  {
+   "criterion": "Django Admin Clerk login",
+   "name": "django-admin-clerk-login",
+   "lane": "browser",
+   "status": "passed",
+   "evidence": "Admin sees 'Wild Hound Club admin' + Users"
+  },
+  {
+   "criterion": "Django Admin member denied",
+   "name": "django-admin-member-denied",
+   "lane": "browser",
+   "status": "passed",
+   "evidence": "Member sees 'Admins only' (403 expected)"
+  },
+  {
+   "criterion": "No server errors / public preview",
+   "name": "django-preview-url-smoke",
+   "lane": "browser",
+   "status": "passed",
+   "evidence": "Public preview shop loads, no 5xx"
+  },
+  {
+   "criterion": "API on Django",
+   "name": "test_tscheck_django_api.py",
+   "lane": "backend",
+   "status": "passed",
+   "evidence": "6 passed: 401 unauth, 403 member on admin, dog CRUD, training log lifecycle, lists <500, admin event create/cancel"
+  }
+ ]
+}

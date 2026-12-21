@@ -4,7 +4,7 @@ Updated by the migration agent at every milestone. Details: `memory/django_migra
 API_CHANGES.md, ASSESSMENT.md). Running locally: `DOCKER.md`.
 
 ## Current stage
-**Stage 8: Cut-over and clean-up (next).** Stages 0-7 passed.
+**Stage 8: Cut-over and clean-up (in progress; hosting decision needed).** Stages 0-7 passed; every React flow passes on Django locally.
 
 ## Endpoint progress (158 application endpoints; 164 routes including the API root and 5 Clerk proxy routes)
 | Stage | Scope | Endpoints | On Django | Status |
@@ -48,7 +48,8 @@ Django; delete the file to send everything back to FastAPI. The database is unch
 work on it at any time.
 
 ## Blockers
-None at present.
+1. **Hosting runtime:** the Emergent-hosted backend runs Python 3.11; the Django backend (Django 6.1) needs Python
+   3.12+. Your choice decides how the hosted preview/app switches over (see PROGRESS.md, Stage 8C). Docker is unaffected.
 
 ## Needs your input (work continues around these)
 1. **Resend:** finish verifying your sending domain and set `EMAIL_FROM_ADDRESS` on it (needed before real member

@@ -435,7 +435,7 @@ served the browser calls. Earlier stages were confirmed this way.
 - Fixed (React, existing bug): the admin "Add or move a member" picker sent a second, empty add request after a
   pick (Base UI resets the value to null), showing an error toast. It now ignores the empty value.
 
-## Stage 5: payments, bookings and shop (in progress)
+## Stage 5: payments, bookings and shop (PASSED, 27/27 endpoints)
 Stripe: the Emergent-managed Stripe sandbox (test mode) keys are already available to both apps, so the test-mode
 checks need nothing from the owner. The Stripe webhook stays pointed at FastAPI until cut-over; fulfilment is
 exactly-once through the shared `payment_transactions` claim, so either app can safely handle a redelivery.
@@ -449,3 +449,28 @@ exactly-once through the shared `payment_transactions` claim, so either app can 
 - Parity group `shop`: 51/51 (all reads for 6 callers, validation and refusals; flow on TEST_ records only: sized
   product create, update to unsized/members-only/inactive, delete, order dispatch/fulfil with notifications,
   delivery saved with its current value). TEST_ records and their notifications deleted afterwards.
+
+### Slices B-C: payments (8) and bookings (10). Stage 5 complete: 133/158
+- `apps/commerce/payments.py`: `GET /api/payments/pricing`, `POST /api/payments/checkout` (membership subscription,
+  skill unlock, shop basket; amounts from the server only; admin shortcut), `GET /api/payments/status/{id}`
+  (public, status fields only; retries a paid-but-unfulfilled hand-over), `GET /api/admin/payments/stuck`,
+  `POST /api/admin/payments/{id}/retry`, `POST /api/payments/portal`, `POST /api/admin/shortcuts/end-membership`,
+  `POST /api/stripe/webhook` (signature verified; completed/async, expired/failed, subscription, refunds).
+- `apps/commerce/bookings.py`: events, booking (free for members on walks, otherwise a 30-minute Stripe checkout with
+  a 35-minute hold under a row lock), my bookings, member cancel (refund 48h+ before), admin events CRUD/cancel
+  (refunds everyone), event bookings, attendance/results with badges and notifications.
+- `apps/commerce/mailers.py`: booking/order confirmation emails, same HTML and idempotency keys as FastAPI.
+- Exactly once: the hand-over claims the `payment_transactions` row (shared with FastAPI), stock is taken once
+  (`stock_taken`), orders are unique per checkout session, bookings confirm under a status guard.
+- The Stripe webhook endpoint in Stripe still points at the public preview (FastAPI) until cut-over; the
+  fulfilment retry job stays on FastAPI's 10-minute loop (Django task `retry_stuck_payments` ready for Stage 6).
+- Evidence: parity `commerce` 77/77 (reads for 4 callers, 35 refusals/validations, flow on a TEST_ dog + TEST_ events:
+  free walk booking with points, duplicate, paid assessment -> real Stripe test checkout, hold while pending, signed
+  `checkout.session.expired` releases it, attendance badge, cancel with points reversed, event cancel; real Stripe
+  test sessions for membership, unlock and shop; signed `checkout.session.completed` delivered twice -> handed over
+  once). pytest 63 passed (6 new: concurrent exactly-once, failed hand-over + admin retry, webhook signature + shop
+  refund restock + hold release + subscription sync, stock never below zero + capacity holds, free booking + 48h rule,
+  terms version = FastAPI = React). React on Django: shop basket -> Stripe's hosted test checkout (correct £6.95),
+  admin Walks & assessments, Shop and stuck payments. Paying on Stripe's hosted page with a test card was not
+  automated (its card fields are inside Stripe's own frames); the paid path is proven by signed webhook events.
+- Test records created by these runs are deleted; the parity account's terms acceptance is put back as it was.

@@ -4,7 +4,7 @@ Updated by the migration agent at every milestone. Details: `memory/django_migra
 API_CHANGES.md, ASSESSMENT.md). Running locally: `DOCKER.md`.
 
 ## Current stage
-**Stage 5: Payments, bookings and shop (in progress).** Stages 0-4 passed.
+**Stage 6: Explore, guide, ops and jobs (next).** Stages 0-5 passed.
 
 ## Endpoint progress (158 application endpoints; 164 routes including the API root and 5 Clerk proxy routes)
 | Stage | Scope | Endpoints | On Django | Status |
@@ -14,11 +14,11 @@ API_CHANGES.md, ASSESSMENT.md). Running locally: `DOCKER.md`.
 | 2 | Members and dogs (My Account, dogs, photos, export, deletion, admin members) | 17 | 17 | **Passed** |
 | 3 | Training and rewards (training 17, rewards 6, dog skills/overview/achievements 3, reports 2) | 28 | 28 | **Passed** |
 | 4 | Pods and community (pods 26, packs 19, weather/geocode 2) | 47 | 47 | **Passed** |
-| 5 | Payments, bookings and shop (payments 8, bookings 10, shop 9) | 27 | 9 | In progress (shop done) |
+| 5 | Payments, bookings and shop (payments 8, bookings 10, shop 9) | 27 | 27 | **Passed** |
 | 6 | Explore, guide, ops (adventures 7, reviews 5, guide 7, contact 1, waiting list 5) + jobs | 25 | 0 | Not started |
 | 7 | Django Admin | 0 | — | Not started |
 | 8 | Cut-over and clean-up (Docker files done early; Mac run pending) | 0 | — | In progress |
-| | **Total** | **158** | **115** | **43 remaining on FastAPI** |
+| | **Total** | **158** | **133** | **25 remaining on FastAPI** |
 
 Scheduled jobs (5): all five still run only on FastAPI in the preview (Celery beat is not started there, so nothing
 runs twice). Account purge already has its Celery task + beat entry (used by the Docker setup, which has no FastAPI).
@@ -26,7 +26,9 @@ Reminders, pack matching, pod housekeeping and fulfilment retry get their Celery
 switched off in the same change that turns its Celery job on.
 
 ## Latest test results
-- Django: 57 passed (offline), 4 live checks passed (R2 + Resend).
+- Stage 5 side by side: shop 51/51, commerce 77/77 (bookings, checkouts on Stripe test mode, signed webhooks:
+  expired hold released, paid unlock handed over once on redelivery).
+- Django: 63 passed (offline), 4 live checks passed (R2 + Resend).
 - Stage 4 side by side: pods 123/123 (journeys: join/leave/share, check-in, graduation, certificate, chat + photo,
   moderation, admin create/edit/cancel/delete), packs 27/27, packs2 99/99 (admin pack review, walk planner,
   calendar file, photos, weather). Monthly matching proven identical to FastAPI on a realistic 27-member test month

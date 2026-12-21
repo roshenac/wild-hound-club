@@ -33,5 +33,9 @@
   "/api/admin/pods(/[^/?]+(/(cancel|members(/[^/?]+)?))?)?(\\?|$)",
   "/api/admin/reports(/[^/?]+/resolve)?(\\?|$)",
   "/api/pack/(profile|mine)(\\?|$)",
-  "/api/packs/[^/?]+/messages(/[^/?]+/report)?(\\?|$)"
+  "/api/packs/[^/?]+/messages(/[^/?]+/report)?(\\?|$)",
+  "/api/admin/packs(/[^/?]+(/[^/?]+(/[^/?]+)?)?)?(\\?|$)",
+  "/api/packs/[^/?]+/(walks(/[^/?]+/(respond|cancel|calendar\\.ics))?|photos(/[^/?]+)?)(\\?|$)",
+  "/api/weather(\\?|$)",
+  "/api/admin/geocode(\\?|$)"
 ]

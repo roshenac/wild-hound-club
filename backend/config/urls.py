@@ -9,6 +9,9 @@ from apps.training.admin_rewards import urlpatterns as reward_admin_urls
 from apps.community.chat import urlpatterns as chat_urls
 from apps.community.pod_admin import urlpatterns as pod_admin_urls
 from apps.community.packs import urlpatterns as pack_urls
+from apps.community.pack_admin import urlpatterns as pack_admin_urls
+from apps.community.pack_walks import urlpatterns as pack_walk_urls
+from apps.community.weather import urlpatterns as weather_urls
 from apps.community.pods import urlpatterns as pod_urls
 from apps.training.claims import urlpatterns as claim_urls
 from apps.training.logs import urlpatterns as log_urls
@@ -32,6 +35,9 @@ urlpatterns = [
     *chat_urls,
     *pod_admin_urls,
     *pack_urls,
+    *pack_admin_urls,
+    *pack_walk_urls,
+    *weather_urls,
     re_path(r"^api(/.*)?$", not_found),  # unknown /api path -> 404 {"detail": "Not Found"} (or 307 slash fix), as FastAPI
 ]
 

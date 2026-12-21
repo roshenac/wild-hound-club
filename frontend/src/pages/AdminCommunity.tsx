@@ -162,7 +162,7 @@ function AddMember({ pack, drafts }: { pack: Pack; drafts: Pack[] }) {
   const label = Object.fromEntries(options.map((o) => [o.m.user_id, `${o.m.first_name} ${o.m.area}${o.from ? ` — move from ${o.from}` : o.m.waiting_since ? ` — waiting since ${o.m.waiting_since}` : " — not in a pack"}`]));
   if (pack.members.length >= 5 || options.length === 0) return null;
   return (
-    <Select value={NONE} onValueChange={(v: string) => v !== NONE && add.mutate(v)}>
+    <Select value={NONE} onValueChange={(v: string) => v && v !== NONE && add.mutate(v)}>
       <SelectTrigger size="sm" className="w-full sm:w-80" data-testid={`admin-pack-add-${pack.id}`}>
         <SelectValue>{() => (add.isPending ? "Updating…" : "Add or move a member here…")}</SelectValue>
       </SelectTrigger>

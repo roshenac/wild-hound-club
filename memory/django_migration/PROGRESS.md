@@ -351,7 +351,7 @@ served the browser calls. Earlier stages were confirmed this way.
 - Stage 3 acceptance evidence: parity core 56/56, members 82/82, training 226/226; pytest 46 passed, 4 skipped;
   typecheck 0; React journeys listed in MIGRATION_ROADMAP.md, all served by Django (access log). Test dogs removed.
 
-## Stage 4: pods and community (in progress)
+## Stage 4: pods and community (PASSED, 47/47 endpoints)
 ### Slice A: pods for members (10 endpoints, 69/158 total)
 - `apps/community/pods.py`: `GET /api/pods/categories`, `GET /api/pods`, `GET /api/pods/{id}`, `POST .../join`,
   `POST .../leave` (bare 204), `PATCH .../me` (bare 204), `POST .../checkins` (201), `GET/POST .../sessions`,
@@ -396,6 +396,41 @@ served the browser calls. Earlier stages were confirmed this way.
 - Parity group `packs`: 27/27 (profiles, my packs, pack chat for members/non-members/admin, opt-in refusals, profile
   journey). pytest 50 passed. React Find Your Pack page (pack, meeting point, chat, profile) served by Django.
 
-### Next: D2 = matching + admin packs (routers/community.py lines 235-475: run, list, remove, available, add,
-approve/reject `{decision}`), D3 = pack walks + photos + calendar.ics (lines 475-593), then slice E = weather +
-geocode (routers/weather.py). Pack matching is also a monthly job: port with the Stage 6 job cut-over.
+### Slice D2: pack matching and admin pack review (6 endpoints)
+- `apps/community/pack_admin.py`: `POST /api/admin/packs/run`, `GET /api/admin/packs`, `GET /api/admin/packs/available`,
+  `POST /api/admin/packs/{id}/remove/{user_id}`, `POST .../add/{user_id}`, `POST /api/admin/packs/{id}/{approve|reject}`.
+  `run_matching(month)` is the same algorithm (20 km radius or same district without coordinates, shared walking time,
+  dog safety: never two reactive dogs and reactive only with calm dog-friendly dogs, no pair repeated within 90 days,
+  last month's unmatched seed first, 2-5 per pack, nearest first then shared interests; unmatched told once a month).
+- The automatic 1st-of-month run stays on FastAPI's `matching_loop` (Stage 6 job cut-over), so it never runs twice.
+- Proof: `apps/community/tests/test_stage4_packs.py` builds a realistic month (27 members: eligible, ineligible,
+  reactive, far away, no coordinates, recent pair, waiting, already placed) in pytest's own database and runs
+  FastAPI's own `run_matching` and Django's on it: identical packs, order, reasons, notifications and flags.
+
+### Slice D3: pack walks, photos, calendar file (7 endpoints)
+- `apps/community/pack_walks.py`: `GET/POST /api/packs/{id}/walks`, `POST .../walks/{walk_id}/respond`,
+  `POST .../cancel` (204 with JSON content type, as FastAPI), `GET .../calendar.ics`, `POST /api/packs/{id}/photos`
+  (1-4 images, optional walk tag), `GET /api/packs/{id}/photos/{photo_id}`.
+- Form errors are checked before the pack check (FastAPI validates the form before the handler runs).
+
+### Slice E: weather and admin place lookup (2 endpoints). Stage 4 complete: 106/158
+- `apps/community/weather.py`: `GET /api/weather` (Open-Meteo, 1 h cache), `GET /api/admin/geocode` (null when nothing).
+- Outages: a failed place lookup answers "Couldn't find this place for a forecast" and is not cached; a failed
+  forecast answers 502 "Weather is unavailable right now"; the React chip hides on 502. Same as FastAPI (proven by
+  running both on the same outage).
+- Core fix: a missing query parameter reports `input: null` (FastAPI checks query parameters one by one); unknown
+  API paths are CSRF-exempt so a POST to a trailing-slash path gets FastAPI's 307, not Django's CSRF page.
+
+### Stage 4 evidence
+- Parity (preview data, FastAPI vs Django): `packs2` 99/99 (admin review on throwaway TEST_ members and TEST_ drafts:
+  available list, unsafe add refused, move between drafts, remove, approve with notifications + Pack Starter, reject;
+  walk journey on a throwaway TEST_ pack: invite + notification, replies, calendar file, photos, cancel rules,
+  permissions; weather and geocode with real Open-Meteo), `packs` 27/27, `pods` 123/123, `core` 56/56.
+  Every TEST_ record is deleted at the end; the monthly run itself is never run on preview data.
+- pytest 57 passed, 4 skipped (7 new: matching parity + safety, admin review, meeting point, walks, calendar + photos,
+  weather fallbacks, weather outage parity).
+- React on Django: walk proposed (weather chip, calendar download), second member replies, proposer cancels; admin
+  removes, adds and approves/rejects a TEST_ draft; weather chip with unknown place (message) and service down
+  (hidden, card still works). No console errors.
+- Fixed (React, existing bug): the admin "Add or move a member" picker sent a second, empty add request after a
+  pick (Base UI resets the value to null), showing an error toast. It now ignores the empty value.

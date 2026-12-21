@@ -652,6 +652,192 @@ def packs_flows(base) -> list:
     return out
 
 
+def sql(q: str) -> str:
+    return __import__("subprocess").run(["sudo", "-u", "postgres", "psql", "-d", "wildhound", "-Atqc", q],
+                                        capture_output=True, text=True, check=True).stdout.strip()
+
+
+def pack_review_cases(ctx):
+    """Read-only and refused admin pack requests (the monthly run itself is only run on test data, see the flow)."""
+    J, pk, x = {"Content-Type": "application/json"}, ctx["pack"], "7f0c6a2e-0000-4c39-9b1a-1a2b3c4d5e6f"
+    out = []
+    for who in ("admin", "member", "parity", None, "bad"):
+        out += [(f"admin packs {who}", "GET", "/api/admin/packs", who, {}, None),
+                (f"admin available {who}", "GET", "/api/admin/packs/available", who, {}, None)]
+    for who in ("member", None):
+        out.append((f"run matching {who}", "POST", "/api/admin/packs/run", who, {}, None))
+    out += [("run matching GET", "GET", "/api/admin/packs/run", "admin", {}, None),
+            ("available POST", "POST", "/api/admin/packs/available", "admin", {}, None),
+            ("decide unknown action", "POST", f"/api/admin/packs/{x}/maybe", "admin", {}, None),
+            ("decide bad id", "POST", "/api/admin/packs/nope/approve", "admin", {}, None),
+            ("approve approved pack", "POST", f"/api/admin/packs/{pk}/approve", "admin", {}, None),
+            ("reject approved pack", "POST", f"/api/admin/packs/{pk}/reject", "admin", {}, None),
+            ("decide as member", "POST", f"/api/admin/packs/{pk}/reject", "member", {}, None),
+            ("remove from approved", "POST", f"/api/admin/packs/{pk}/remove/{ctx['uid']}", "admin", {}, None),
+            ("add to approved", "POST", f"/api/admin/packs/{pk}/add/{ctx['uid']}", "admin", {}, None),
+            ("add to unknown", "POST", f"/api/admin/packs/{x}/add/someone", "admin", {}, None),
+            ("decide GET", "GET", f"/api/admin/packs/{pk}/approve", "admin", {}, None),
+            ("decide trailing slash", "POST", f"/api/admin/packs/{pk}/approve/", "admin", {}, None)]
+    # pack walks and photos: reads on the members' real pack, refusals everywhere else (nothing is written)
+    for who in ("member", "member2", "parity", "admin", None):
+        out.append((f"walks {who}", "GET", f"/api/packs/{pk}/walks", who, {}, None))
+    w = "/api/packs/" + pk + "/walks"
+    out += [("propose not member", "POST", w, "parity", J, {"title": "TEST_ x", "start_at": "2031-01-01T10:00:00Z"}),
+            ("propose bad body", "POST", w, "member", J, {"title": "", "start_at": "soon", "note": "x" * 501}),
+            ("propose no body", "POST", w, "member", J, None),
+            ("propose past", "POST", w, "member", J, {"title": "TEST_ x", "start_at": "2020-01-01T10:00:00Z"}),
+            ("propose bad adventure", "POST", w, "member", J, {"title": "TEST_ x", "start_at": "2031-01-01T10:00:00Z", "adventure_id": x}),
+            ("propose unknown pack", "POST", f"/api/packs/{x}/walks", "member", J, {"title": "TEST_ x", "start_at": "2031-01-01T10:00:00Z"}),
+            ("respond unknown walk", "POST", f"{w}/{x}/respond", "member", J, {"response": "in"}),
+            ("respond bad value", "POST", f"{w}/{x}/respond", "member", J, {"response": "perhaps"}),
+            ("respond bad walk id", "POST", f"{w}/nope/respond", "member", J, {"response": "in"}),
+            ("cancel unknown walk", "POST", f"{w}/{x}/cancel", "member", {}, None),
+            ("cancel not member", "POST", f"{w}/{x}/cancel", "parity", {}, None),
+            ("calendar unknown walk", "GET", f"{w}/{x}/calendar.ics", "member", {}, None),
+            ("calendar not member", "GET", f"{w}/{x}/calendar.ics", "parity", {}, None),
+            ("photo unknown", "GET", f"/api/packs/{pk}/photos/{x}", "member", {}, None),
+            ("photo bad id", "GET", f"/api/packs/{pk}/photos/nope", "member", {}, None),
+            ("photo not member", "GET", f"/api/packs/{pk}/photos/{x}", "parity", {}, None),
+            ("photos not member", "POST", f"/api/packs/{pk}/photos", "parity", {}, ("multipart", None)),
+            ("photos none", "POST", f"/api/packs/{pk}/photos", "member", {}, ("multipart", None)),
+            ("photos text too long", "POST", f"/api/packs/{pk}/photos", "member", {}, ("multipart", {"text": (None, "x" * 1001)})),
+            ("photos gif", "POST", f"/api/packs/{pk}/photos", "member", {}, ("multipart", {"files": ("a.gif", b"GIF89a", "image/gif")})),
+            ("photos walk not in pack", "POST", f"/api/packs/{pk}/photos", "member", {},
+             ("multipart", [("files", ("a.png", b"\x89PNG\r\n\x1a\n", "image/png")), ("walk_id", (None, x))]))]
+    # weather (real Open-Meteo; the outage cases are in apps/community/tests) and the admin place lookup
+    at = ctx["at"]
+    wx = lambda q: "/api/weather?" + __import__("urllib.parse").parse.urlencode(q)  # noqa: E731
+    out += [("weather no time", "GET", wx({"place": "Clitheroe"}), "member", {}, None),
+            ("weather bad time", "GET", wx({"at": "tomorrow"}), "member", {}, None),
+            ("weather bad lat", "GET", wx({"at": at, "lat": "north", "lng": "1"}), "member", {}, None),
+            ("weather place too long", "GET", wx({"at": at, "place": "x" * 201}), "member", {}, None),
+            ("weather signed out", "GET", wx({"at": at, "place": "Clitheroe"}), None, {}, None),
+            ("weather no location", "GET", wx({"at": at}), "member", {}, None),
+            ("weather blank place", "GET", wx({"at": at, "place": "   "}), "member", {}, None),
+            ("weather far ahead", "GET", wx({"at": "2031-06-01T10:00:00Z", "place": "Clitheroe"}), "member", {}, None),
+            ("weather passed", "GET", wx({"at": "2024-06-01T10:00:00Z", "place": "Clitheroe"}), "member", {}, None),
+            ("weather naive time", "GET", wx({"at": at.replace("Z", ""), "lat": "53.87", "lng": "-2.39"}), "member", {}, None),
+            ("weather pinned", "GET", wx({"at": at, "lat": "53.87", "lng": "-2.39", "place": "Spring Wood"}), "member", {}, None),
+            ("weather place", "GET", wx({"at": at, "place": "Clitheroe Castle, Clitheroe"}), "member", {}, None),
+            ("weather unknown place", "GET", wx({"at": at, "place": "Qqzzxx Wwvvyy"}), "member", {}, None),
+            ("geocode", "GET", "/api/admin/geocode?q=Pendle%20Hill", "admin", {}, None),
+            ("geocode unknown", "GET", "/api/admin/geocode?q=Qqzzxx", "admin", {}, None),
+            ("geocode missing", "GET", "/api/admin/geocode", "admin", {}, None),
+            ("geocode short", "GET", "/api/admin/geocode?q=x", "admin", {}, None),
+            ("geocode member", "GET", "/api/admin/geocode?q=Pendle", "member", {}, None)]
+    return out
+
+
+TEST_PC = {"TEST_pk_ann": ("ZQ1 1TA", 54.2, -2.10, "calm"), "TEST_pk_bob": ("ZQ1 2TA", 54.21, -2.11, "calm"),
+           "TEST_pk_cy": ("ZQ1 3TA", 54.22, -2.12, "reactive"), "TEST_pk_dot": ("ZQ1 4TA", 54.23, -2.10, "reactive")}
+
+
+def pack_review_flows(base) -> list:
+    """Admin review on throwaway TEST_ members and TEST_ draft packs only (created here, deleted at the end):
+    available list, unsafe add refused, move between drafts, remove, approve (notifications, Pack Starter) and reject."""
+    A, month = tok("admin"), __import__("datetime").datetime.now(__import__("datetime").timezone.utc).strftime("%Y-%m")
+    out, ids = [], list(TEST_PC)
+    req = lambda m, path, headers=None, **kw: httpx.request(m, base + path, timeout=60, headers={**RUN_IP, **A, **(headers or {})}, **kw)  # noqa: E731
+    try:
+        for uid, (pc, lat, lng, temper) in TEST_PC.items():
+            name = uid.split("_")[2].title()
+            sql(f"insert into users (user_id, email, first_name, role, env, membership_status) values "
+                f"('{uid}', '{uid}@example.invalid', '{name}', 'member', 'preview', 'active');"
+                f"insert into dogs (owner_id, name, breed) values ('{uid}', 'TEST_ dog {name}', 'Collie');"
+                f"insert into pack_profiles (user_id, opted_in, postcode, availability, interests, temperament, good_with_dogs) "
+                f"values ('{uid}', true, '{pc}', '{{weekends}}', '{{woodland}}', '{temper}', true);"
+                f"insert into geo_cache (q, lat, lng, name) values ('pc:{pc.replace(' ', '')}', {lat}, {lng}, '') on conflict do nothing")
+        d1 = sql(f"insert into packs (name, month, status, reasons) values ('TEST_ Draft 1', '{month}', 'draft', '{{test}}') returning id")
+        d2 = sql(f"insert into packs (name, month, status, reasons) values ('TEST_ Draft 2', '{month}', 'draft', '{{test}}') returning id")
+        sql(f"insert into pack_members (pack_id, user_id, position) values ('{d1}', 'TEST_pk_ann', 0), ('{d1}', 'TEST_pk_cy', 1),"
+            f" ('{d2}', 'TEST_pk_bob', 0)")
+        keep = lambda xs: [x for x in xs if str(x.get("user_id", x.get("name", ""))).startswith("TEST_")]  # noqa: E731
+        r = req("GET", "/api/admin/packs/available")
+        out.append(("available", r.status_code, keep(r.json())))
+        for name, path in (("unsafe add", f"{d1}/add/TEST_pk_dot"), ("move from other draft", f"{d1}/add/TEST_pk_bob"),
+                           ("add again", f"{d1}/add/TEST_pk_bob"), ("approve emptied draft", f"{d2}/approve"),
+                           ("remove", f"{d1}/remove/TEST_pk_cy"), ("remove again", f"{d1}/remove/TEST_pk_cy"),
+                           ("approve", f"{d1}/approve"), ("approve again", f"{d1}/approve"), ("reject", f"{d2}/reject")):
+            r = req("POST", f"/api/admin/packs/{path}")
+            out.append((name, r.status_code, norm(r.json(), (d1, d2))))
+        r = req("GET", "/api/admin/packs")
+        out.append(("listed", r.status_code, norm(keep(r.json()), (d1, d2))))
+        out.append(("effects", 200, sql("select string_agg(x, ';' order by x) from ("
+                                        "select user_id || ':' || text as x from notifications where user_id like 'TEST_pk_%' union all "
+                                        "select user_id || ':' || badge || ':' || detail from achievements where user_id like 'TEST_pk_%' union all "
+                                        "select user_id || ':' || coalesce(pack_waiting_since, '-') from users where user_id like 'TEST_pk_%') t")))
+    finally:
+        sql("delete from packs where name like 'TEST\\_ Draft %'; delete from users where user_id like 'TEST\\_pk\\_%';"
+            "delete from geo_cache where q like 'pc:ZQ1%TA'")
+    return out
+
+
+def pack_walk_flows(base) -> list:
+    """Walk planner on a throwaway TEST_ pack of the two test members (deleted at the end, with the notifications it
+    caused): invite, replies, calendar file, photos, cancel, permissions."""
+    M1, M2, J = tok("member"), tok("member2"), {"Content-Type": "application/json"}
+    req = lambda m, path, who, headers=None, **kw: httpx.request(m, base + path, timeout=60, headers={**RUN_IP, **who, **(headers or {})}, **kw)  # noqa: E731
+    u1, u2 = (req("GET", "/api/me", t).json()["user_id"] for t in (M1, M2))
+    month = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).strftime("%Y-%m")
+    out = []
+    pk = sql(f"insert into packs (name, month, status, reasons) values ('TEST_ Walk Pack', '{month}', 'approved', '{{test}}') returning id")
+    try:
+        sql(f"insert into pack_members (pack_id, user_id, position) values ('{pk}', '{u1}', 0), ('{pk}', '{u2}', 1)")
+        w = f"/api/packs/{pk}/walks"
+        body = {"title": " TEST_ parity walk; hills, woods ", "start_at": WALK_AT, "meeting_point": " Car park, Spring Lane ",
+                "note": " Towels\nand treats "}
+        r = req("POST", w, M1, J, json=body)
+        walk = r.json()
+        wid = walk.get("id", "")
+        ids = (pk, wid, u1, u2)
+        out.append(("propose", r.status_code, norm(walk, ids)))
+        out.append(("invitation", 200, sql(f"select string_agg(user_id || ':' || text || ':' || link, ';') from notifications "
+                                           f"where text like '%TEST\\_ parity walk%' and user_id in ('{u1}', '{u2}')").replace(u2, "<u2>")))
+        for name, who, b in (("reply maybe", M2, {"response": "maybe"}), ("reply out", M2, {"response": "out"}),
+                             ("reply bad", M2, {"response": "never"})):
+            r = req("POST", f"{w}/{wid}/respond", who, J, json=b)
+            out.append((name, r.status_code, norm(r.json(), ids)))
+        for name, who in (("list member", M1), ("list member2", M2)):
+            r = req("GET", w, who)
+            out.append((name, r.status_code, norm(r.json(), ids)))
+        r = req("GET", f"{w}/{wid}/calendar.ics", M2)
+        import re
+        ics = re.sub(r"DTSTAMP:\d{8}T\d{6}Z", "DTSTAMP:<now>", r.text.replace(wid, "<id>"))
+        out.append(("calendar", r.status_code, ics, r.headers.get("content-type"), r.headers.get("content-disposition")))
+        png = b"\x89PNG\r\n\x1a\n" + bytes(range(64))
+        r = req("POST", f"/api/packs/{pk}/photos", M2, files=[("files", ("TEST_a.png", png, "image/png")),
+                                                              ("files", ("TEST_b.webp", b"RIFF0000WEBP", "image/webp")),
+                                                              ("text", (None, " TEST_ photos ")), ("walk_id", (None, wid))])
+        msg = r.json()
+        out.append(("photos", r.status_code, norm({**msg, "photo_ids": len(msg.get("photo_ids", []))}, ids)))
+        r = req("GET", f"/api/packs/{pk}/photos/{(msg.get('photo_ids') or ['x'])[0]}", M1)
+        out.append(("photo", r.status_code, hashlib.sha256(r.content).hexdigest(), r.headers.get("content-type")))
+        r = req("POST", f"/api/packs/{pk}/photos", M1, files=[("files", (f"TEST_{i}.png", png, "image/png")) for i in range(5)])
+        out.append(("five photos", r.status_code, r.json()))
+        r = req("GET", f"/api/packs/{pk}/messages", M1)
+        out.append(("chat shows photos", r.status_code, [(x["text"], x["walk_title"], len(x["photo_ids"])) for x in r.json()]))
+        for name, who in (("cancel by other member", M2), ("cancel by proposer", M1), ("cancel again", M1)):
+            r = req("POST", f"{w}/{wid}/cancel", who)
+            out.append((name, r.status_code, r.content, r.headers.get("content-type")))
+        for name, m, path, b in (("list after cancel", "GET", w, None), ("reply after cancel", "POST", f"{w}/{wid}/respond", {"response": "in"}),
+                                 ("calendar after cancel", "GET", f"{w}/{wid}/calendar.ics", None)):
+            r = req(m, path, M2, J if b else None, json=b) if b else req(m, path, M2)
+            out.append((name, r.status_code, r.json()))
+        out.append(("no cancel notification", 200, sql(f"select count(*) from notifications where text like '%TEST\\_ parity walk%'")))
+    finally:
+        sql(f"delete from notifications where text like '%TEST\\_ parity walk%' and user_id in ('{u1}', '{u2}');"
+            f"delete from packs where id = '{pk}'")
+    return out
+
+
+def packs2_flows(base) -> list:
+    return pack_review_flows(base) + pack_walk_flows(base)
+
+
+WALK_AT = (__import__("datetime").datetime.now(__import__("datetime").timezone.utc) + __import__("datetime").timedelta(days=4)
+           ).replace(hour=10, minute=0, second=0, microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def pdf_summary(content: bytes):
     """A PDF embeds its creation time and id: compare its text (certificate ids masked), pages, title and images."""
     import io
@@ -720,9 +906,11 @@ def main():
     ctx = {"slug": skills[0]["slug"], "monthly": httpx.get(a.fastapi + "/api/config", timeout=30).json().get("monthly_skill_slug") or skills[0]["slug"]}
     from dotenv import dotenv_values
     ctx["origin"] = (dotenv_values("/app/backend/.env").get("CORS_ORIGINS") or "*").split(",")[0].strip()
-    if a.group == "packs":
+    if a.group in ("packs", "packs2"):
         ctx["pack"] = __import__("subprocess").run(["sudo", "-u", "postgres", "psql", "-d", "wildhound", "-Atc",
             "select id from packs where status='approved' order by created_at desc limit 1"], capture_output=True, text=True).stdout.strip()
+        ctx["uid"] = httpx.get(a.fastapi + "/api/me", headers=tok("member"), timeout=30).json()["user_id"]
+        ctx["at"] = WALK_AT
     if a.group == "pods":
         ctx["mdogs"] = [d["id"] for d in httpx.get(a.fastapi + "/api/dogs", headers=tok("member"), timeout=30).json()]
     if a.group == "training":
@@ -739,7 +927,7 @@ def main():
         ctx.update(dog=mdogs[0]["id"], m2dog=m2dogs[0]["id"] if m2dogs else "7f0c6a2e-0000-4c39-9b1a-1a2b3c4d5e6f",
                    uid=httpx.get(a.fastapi + "/api/me", headers=tok("member"), timeout=30).json()["user_id"],
                    m2=httpx.get(a.fastapi + "/api/me", headers=tok("member2"), timeout=30).json()["user_id"])
-    cases = {"core": core_cases, "members": members_cases, "training": training_cases, "pods": pods_cases, "packs": packs_cases}[a.group](ctx)
+    cases = {"core": core_cases, "members": members_cases, "training": training_cases, "pods": pods_cases, "packs": packs_cases, "packs2": pack_review_cases}[a.group](ctx)
     failures = 0
     for name, method, path, who, headers, body in cases:
         f, d = call(a.fastapi, method, path, who, headers, body), call(a.django, method, path, who, headers, body)
@@ -752,7 +940,7 @@ def main():
             diffs.append(f"body {str(f[1])[:300]} vs {str(d[1])[:300]}")
         diffs += [f"header {k}: {f[2].get(k)!r} vs {d[2].get(k)!r}" for k in sorted(set(f[2]) | set(d[2])) if f[2].get(k) != d[2].get(k)]
         print(f"DIFF  {name}: " + " | ".join(diffs))
-    flows = {"core": core_flows, "members": members_flows, "training": training_flows, "pods": pods_flows, "packs": packs_flows}[a.group]
+    flows = {"core": core_flows, "members": members_flows, "training": training_flows, "pods": pods_flows, "packs": packs_flows, "packs2": packs2_flows}[a.group]
     if True:
         for (name, *fv), (_, *dv) in zip(flows(a.fastapi), flows(a.django)):
             cases.append(name)

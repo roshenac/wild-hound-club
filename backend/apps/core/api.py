@@ -20,6 +20,7 @@ from typing import Any, Callable, Optional
 
 from django.http import HttpResponse, HttpResponseBase
 from django.urls import path as django_path, re_path
+from django.views.decorators.csrf import csrf_exempt
 from pydantic import TypeAdapter, ValidationError
 from pydantic_core import to_jsonable_python
 from rest_framework import exceptions as drf_exc
@@ -147,7 +148,8 @@ class _ApiView(APIView):
             try:
                 request.params = ep.query.validate_python(dict(request.query_params.items()))
             except ValidationError as e:
-                raise RequestInvalid(_errors(e, ("query",)))
+                # FastAPI checks each query parameter on its own: a missing one reports input None, not the whole query
+                raise RequestInvalid([{**x, "input": None} if x["type"] == "missing" else x for x in _errors(e, ("query",))])
         if ep.file_field is not None and ep.file_field not in request.FILES:
             raise RequestInvalid([{"type": "missing", "loc": ["body", ep.file_field], "msg": "Field required",
                                    "input": None}])
@@ -174,6 +176,7 @@ def _view(endpoints):
     return type(f"Api_{endpoints[0].__name__}", (_ApiView,), attrs).as_view()
 
 
+@csrf_exempt  # an API path (any method) that matches nothing: never a CSRF page
 def not_found(request, *args, **kwargs):
     """FastAPI/Starlette redirect_slashes: when a path does not match but the same path with its trailing slash
     added or removed does, answer 307 to that path (query string kept, no body); otherwise 404."""

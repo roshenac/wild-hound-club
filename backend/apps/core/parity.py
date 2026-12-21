@@ -464,6 +464,97 @@ def training_flows(base) -> list:
     return out
 
 
+POD_MEMBER, POD_DONE, POD_OPEN = ("b88773b8-1246-448b-8207-9e4568a06ab7", "f75c7981-5770-4d64-ae5f-9a2a30d94a22",
+                                   "b49f45f5-cb28-4501-a92d-fe60e3c16f01")
+
+
+def pods_cases(ctx):
+    J, d = {"Content-Type": "application/json"}, ctx["mdogs"][0]
+    out = [("categories", "GET", "/api/pods/categories", None, {}, None)]
+    for who in ("member", "member2", "admin", "parity", None):
+        out.append((f"list pods {who}", "GET", "/api/pods", who, {}, None))
+    for name, pod in (("member pod", POD_MEMBER), ("done pod", POD_DONE), ("open pod", POD_OPEN)):
+        for who in ("member", "member2", "admin"):
+            out += [(f"{name} detail {who}", "GET", f"/api/pods/{pod}", who, {}, None),
+                    (f"{name} sessions {who}", "GET", f"/api/pods/{pod}/sessions", who, {}, None),
+                    (f"{name} certificate {who}", "GET", f"/api/pods/{pod}/certificate", who, {}, None)]
+    out += [("detail unknown", "GET", "/api/pods/7f0c6a2e-1c1e-4c39-9b1a-1a2b3c4d5e6f", "member", {}, None),
+            ("detail bad id", "GET", "/api/pods/x", "member", {}, None),
+            ("join unknown", "POST", "/api/pods/x/join", "member", J, {"dog_id": d}),
+            ("join bad body", "POST", f"/api/pods/{POD_OPEN}/join", "member", J, {}),
+            ("join already member", "POST", f"/api/pods/{POD_MEMBER}/join", "member", J, {"dog_id": d}),
+            ("join other member dog", "POST", f"/api/pods/{POD_OPEN}/join", "member2", J, {"dog_id": d}),
+            ("join cancelled", "POST", f"/api/pods/{POD_DONE}/join", "member", J, {"dog_id": d}),
+            ("checkin before start", "POST", f"/api/pods/{POD_MEMBER}/checkins", "member", J, {"sessions_done": 2, "confidence": 4}),
+            ("checkin bad body", "POST", f"/api/pods/{POD_MEMBER}/checkins", "member", J, {"confidence": 9}),
+            ("checkin not member", "POST", f"/api/pods/{POD_MEMBER}/checkins", "member2", J, {"sessions_done": 2, "confidence": 4}),
+            ("session before start", "POST", f"/api/pods/{POD_MEMBER}/sessions", "member", J,
+             {"date": "2026-12-01", "duration_min": 10, "outcome": "good"}),
+            ("leave not member", "POST", f"/api/pods/{POD_MEMBER}/leave", "member2", {}, None),
+            ("share not member", "PATCH", f"/api/pods/{POD_MEMBER}/me", "member2", J, {"share_progress": False}),
+            ("share bad body", "PATCH", f"/api/pods/{POD_MEMBER}/me", "member", J, {"share_progress": "maybe"}),
+            ("pods no token", "GET", "/api/pods", None, {}, None)]
+    return out
+
+
+def pods_flows(base) -> list:
+    """Join/leave/share on an open pod, then check-in, graduation, certificate and sessions on a pod that starts
+    today (created and removed through FastAPI's admin endpoints until those move to Django)."""
+    P, A, M2, J = tok("parity"), tok("admin"), tok("member2"), {"Content-Type": "application/json"}
+    out, ids = [], []
+    FAST = "http://127.0.0.1:8001"
+
+    def rec(name, r):
+        body = pdf_summary(r.content) if r.headers.get("content-type") == "application/pdf" else (
+            norm(r.json(), ids) if r.content else "")
+        out.append((name, r.status_code, body, r.headers.get("content-type"), r.headers.get("content-disposition")))
+        return r
+
+    req = lambda m, path, headers=None, **kw: httpx.request(m, base + path, timeout=60, headers={**RUN_IP, **(headers or {})}, **kw)  # noqa: E731
+    fast = lambda m, path, **kw: httpx.request(m, FAST + path, timeout=60, headers={**RUN_IP, **A, **J}, **kw)  # noqa: E731
+    notices = _notices("parity+clerk_test@example.com")
+    d = req("POST", "/api/dogs", headers={**P, **J}, json={"name": "TEST_pods", "breed": "Collie"}).json()
+    ids.append(d["id"])
+    rec("join locked skill", req("POST", f"/api/pods/{POD_OPEN}/join", headers={**P, **J}, json={"dog_id": d["id"]}))
+    req("POST", f"/api/admin/dogs/{d['id']}/unlocks", headers={**A, **J}, json={"skill_slug": "muzzle-training"})
+    rec("join", req("POST", f"/api/pods/{POD_OPEN}/join", headers={**P, **J}, json={"dog_id": d["id"]}))
+    rec("join again", req("POST", f"/api/pods/{POD_OPEN}/join", headers={**P, **J}, json={"dog_id": d["id"]}))
+    rec("join second pod same dog", req("POST", f"/api/pods/{POD_MEMBER}/join", headers={**P, **J}, json={"dog_id": d["id"]}))
+    rec("detail as member", req("GET", f"/api/pods/{POD_OPEN}", headers=P))
+    rec("share off", req("PATCH", f"/api/pods/{POD_OPEN}/me", headers={**P, **J}, json={"share_progress": False}))
+    rec("detail as admin after share off", req("GET", f"/api/pods/{POD_OPEN}", headers=A))
+    rec("my pods", req("GET", "/api/pods", headers=P))
+    rec("leave", req("POST", f"/api/pods/{POD_OPEN}/leave", headers=P))
+    rec("leave again", req("POST", f"/api/pods/{POD_OPEN}/leave", headers=P))
+    rec("rejoin", req("POST", f"/api/pods/{POD_OPEN}/join", headers={**P, **J}, json={"dog_id": d["id"]}))
+    rec("detail after rejoin", req("GET", f"/api/pods/{POD_OPEN}", headers=P))
+    req("POST", f"/api/pods/{POD_OPEN}/leave", headers=P)
+    # a one-week pod starting today
+    today = __import__("datetime").date.today().isoformat()
+    pod = fast("POST", "/api/admin/pods", json={"name": "TEST_parity pod", "objective": "Parity check pod",
+                                                "category": "Recall", "start_date": today, "duration_weeks": 1, "capacity": 3}).json()
+    ids.append(pod["id"])
+    run = f"/api/pods/{pod['id']}"
+    rec("join running pod", req("POST", run + "/join", headers={**P, **J}, json={"dog_id": d["id"]}))
+    rec("certificate before finishing", req("GET", run + "/certificate", headers=P))
+    log = rec("log pod session", req("POST", run + "/sessions", headers={**P, **J},
+                                     json={"date": today, "duration_min": 15, "outcome": "great", "notes": "pod"})).json()
+    ids.append(log.get("id", ""))
+    rec("pod sessions", req("GET", run + "/sessions", headers=P))
+    rec("pod sessions not member", req("GET", run + "/sessions", headers=M2))
+    rec("check in", req("POST", run + "/checkins", headers={**P, **J}, json={"sessions_done": 3, "confidence": 4, "note": " good "}))
+    rec("check in again", req("POST", run + "/checkins", headers={**P, **J}, json={"sessions_done": 1, "confidence": 2}))
+    rec("detail after graduating", req("GET", run, headers=P))
+    rec("certificate", req("GET", run + "/certificate", headers=P))
+    rec("achievements", req("GET", f"/api/dogs/{d['id']}/achievements", headers=P))
+    out.append(("notifications sent", 200, _notices("parity+clerk_test@example.com") - notices, None, None))
+    fast("POST", f"/api/admin/pods/{pod['id']}/cancel", json={"reason": "TEST parity"})
+    fast("DELETE", f"/api/admin/pods/{pod['id']}")
+    rec("certificate after pod removed", req("GET", run + "/certificate", headers=P))
+    rec("delete dog", req("DELETE", f"/api/dogs/{d['id']}", headers=P))
+    return out
+
+
 def pdf_summary(content: bytes):
     """A PDF embeds its creation time and id: compare its text (certificate ids masked), pages, title and images."""
     import io
@@ -532,6 +623,8 @@ def main():
     ctx = {"slug": skills[0]["slug"], "monthly": httpx.get(a.fastapi + "/api/config", timeout=30).json().get("monthly_skill_slug") or skills[0]["slug"]}
     from dotenv import dotenv_values
     ctx["origin"] = (dotenv_values("/app/backend/.env").get("CORS_ORIGINS") or "*").split(",")[0].strip()
+    if a.group == "pods":
+        ctx["mdogs"] = [d["id"] for d in httpx.get(a.fastapi + "/api/dogs", headers=tok("member"), timeout=30).json()]
     if a.group == "training":
         ctx["mdogs"] = [d["id"] for d in httpx.get(a.fastapi + "/api/dogs", headers=tok("member"), timeout=30).json()]
         ctx["m2dogs"] = [d["id"] for d in httpx.get(a.fastapi + "/api/dogs", headers=tok("member2"), timeout=30).json()]
@@ -546,7 +639,7 @@ def main():
         ctx.update(dog=mdogs[0]["id"], m2dog=m2dogs[0]["id"] if m2dogs else "7f0c6a2e-0000-4c39-9b1a-1a2b3c4d5e6f",
                    uid=httpx.get(a.fastapi + "/api/me", headers=tok("member"), timeout=30).json()["user_id"],
                    m2=httpx.get(a.fastapi + "/api/me", headers=tok("member2"), timeout=30).json()["user_id"])
-    cases = {"core": core_cases, "members": members_cases, "training": training_cases}[a.group](ctx)
+    cases = {"core": core_cases, "members": members_cases, "training": training_cases, "pods": pods_cases}[a.group](ctx)
     failures = 0
     for name, method, path, who, headers, body in cases:
         f, d = call(a.fastapi, method, path, who, headers, body), call(a.django, method, path, who, headers, body)
@@ -559,7 +652,7 @@ def main():
             diffs.append(f"body {str(f[1])[:300]} vs {str(d[1])[:300]}")
         diffs += [f"header {k}: {f[2].get(k)!r} vs {d[2].get(k)!r}" for k in sorted(set(f[2]) | set(d[2])) if f[2].get(k) != d[2].get(k)]
         print(f"DIFF  {name}: " + " | ".join(diffs))
-    flows = {"core": core_flows, "members": members_flows, "training": training_flows}[a.group]
+    flows = {"core": core_flows, "members": members_flows, "training": training_flows, "pods": pods_flows}[a.group]
     if True:
         for (name, *fv), (_, *dv) in zip(flows(a.fastapi), flows(a.django)):
             cases.append(name)

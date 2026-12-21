@@ -6,6 +6,7 @@ from apps.content.views import urlpatterns as content_urls
 from apps.core.api import not_found
 from apps.core.views import urlpatterns as core_urls
 from apps.training.admin_rewards import urlpatterns as reward_admin_urls
+from apps.community.pods import urlpatterns as pod_urls
 from apps.training.claims import urlpatterns as claim_urls
 from apps.training.logs import urlpatterns as log_urls
 from apps.training.reports import urlpatterns as report_urls
@@ -24,6 +25,7 @@ urlpatterns = [
     *log_urls,
     *claim_urls,
     *report_urls,
+    *pod_urls,
     re_path(r"^api(/.*)?$", not_found),  # unknown /api path -> 404 {"detail": "Not Found"} (or 307 slash fix), as FastAPI
 ]
 

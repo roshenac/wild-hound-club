@@ -1,0 +1,82 @@
+"""Stage 4: Training Pods for members (apps/community/pods.py)."""
+import datetime as dt
+
+import pytest
+
+from apps.accounts.tests.test_stage2 import new_dog, signin
+from apps.core.tests.test_stage1 import H, fakes  # noqa: F401
+from apps.data.management.commands.seed import seed_all
+from apps.data.models import Achievement, Notification, Pod, PodMember, PointsEntry
+
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fakes")]
+J = "application/json"
+
+
+def pod(start=None, weeks=1, skill="loose-lead-legends", capacity=3, **kw):
+    return Pod.objects.create(name="Test pod", objective="Walk nicely together", category="Recall", skill_slug_id=skill,
+                              start_date=start or dt.date.today(), duration_weeks=weeks, capacity=capacity,
+                              weekly_target_sessions=3, **kw)
+
+
+def test_join_rules_privacy_and_leave(client):
+    seed_all()
+    signin(client, "user_member"), signin(client, "user_other"), signin(client, "user_admin")
+    dog, other = new_dog(client, "user_member"), new_dog(client, "user_other")
+    p = pod(start=dt.date.today() + dt.timedelta(days=3))
+    url = f"/api/pods/{p.id}"
+    r = client.post(url + "/join", {"dog_id": dog["id"]}, content_type=J, **H("user_member"))
+    assert r.status_code == 200 and (r.json()["status"], r.json()["is_member"], r.json()["current_week"]) == ("open", True, 0)
+    assert client.post(url + "/join", {"dog_id": dog["id"]}, content_type=J, **H("user_member")).json() == {"detail": "Already in this pod"}
+    busy = pod(start=dt.date.today() + dt.timedelta(days=3))
+    assert client.post(f"/api/pods/{busy.id}/join", {"dog_id": dog["id"]}, content_type=J, **H("user_member")).json() == {
+        "detail": "This dog is already in an active pod. Finish that challenge first."}
+    locked = pod(skill="muzzle-training")
+    assert client.post(f"/api/pods/{locked.id}/join", {"dog_id": dog["id"]}, content_type=J, **H("user_member")).status_code == 403
+    # only members and admins see a pod; sharing off hides progress from other members, not from admins
+    assert client.get(url, **H("user_other")).json() == {"detail": "Pod not found"}
+    client.post(url + "/join", {"dog_id": other["id"]}, content_type=J, **H("user_other"))
+    client.patch(url + "/me", {"share_progress": False}, content_type=J, **H("user_member"))
+    seen = {x["user_id"]: x for x in client.get(url, **H("user_other")).json()["members"]}
+    assert seen["user_member"]["progress_visible"] is False and seen["user_member"]["checkins_done"] is None
+    assert {x["user_id"]: x for x in client.get(url, **H("user_admin")).json()["members"]}["user_member"]["progress_visible"] is True
+    r = client.post(url + "/leave", **H("user_member"))
+    assert (r.status_code, r.has_header("Content-Type")) == (204, False)
+    assert client.post(url + "/leave", **H("user_member")).json() == {"detail": "You are not in this pod"}
+    assert PodMember.objects.get(pod_id=p.id, user_id="user_member").status == "left"
+    # a full pod, and a pod past week 1, take no one new
+    full = pod(capacity=3)
+    for n in range(3):
+        PodMember.objects.create(pod_id=full.id, user_id="user_admin" if n == 0 else ("user_other" if n == 1 else "user_member"),
+                                 dog_id=other["id"], status="active")
+    assert client.post(f"/api/pods/{full.id}/join", {"dog_id": dog["id"]}, content_type=J, **H("user_member")).json() == {
+        "detail": "Already in this pod"}
+    late = pod(start=dt.date.today() - dt.timedelta(days=8), weeks=3)
+    assert client.post(f"/api/pods/{late.id}/join", {"dog_id": dog["id"]}, content_type=J, **H("user_member")).json() == {
+        "detail": "This pod is no longer taking new members"}
+
+
+def test_checkin_graduation_sessions_and_certificate(client):
+    seed_all()
+    signin(client, "user_member")
+    dog = new_dog(client, "user_member")
+    p = pod()
+    url = f"/api/pods/{p.id}"
+    client.post(url + "/join", {"dog_id": dog["id"]}, content_type=J, **H("user_member"))
+    assert client.get(url + "/certificate", **H("user_member")).status_code == 403
+    today = dt.date.today().isoformat()
+    r = client.post(url + "/sessions", {"date": today, "duration_min": 20, "outcome": "good"}, content_type=J, **H("user_member"))
+    assert r.status_code == 201 and (r.json()["pod_id"], r.json()["skill_slug"]) == (str(p.id), "loose-lead-legends")
+    assert PointsEntry.objects.filter(source_key=f"log:{dog['id']}:{today}").count() == 1
+    assert len(client.get(url + "/sessions", **H("user_member")).json()) == 1
+    r = client.post(url + "/checkins", {"sessions_done": 3, "confidence": 4}, content_type=J, **H("user_member"))
+    assert r.status_code == 201 and r.json()["week"] == 1
+    assert client.post(url + "/checkins", {"sessions_done": 3, "confidence": 4}, content_type=J, **H("user_member")).json() == {
+        "detail": "You've already checked in for week 1"}
+    assert PodMember.objects.get(pod_id=p.id, user_id="user_member").completed_at is not None
+    assert Achievement.objects.filter(key=f"pod-graduate:{p.id}:{dog['id']}").count() == 1
+    assert Notification.objects.filter(user_id="user_member", text__startswith="Challenge complete!").count() == 1
+    detail = client.get(url, **H("user_member")).json()
+    assert (detail["my_completed"], detail["current_week_checked_in"], detail["participation_pct"]) == (True, True, 100)
+    cert = client.get(url + "/certificate", **H("user_member"))
+    assert (cert.status_code, cert["Content-Type"], cert.content[:5]) == (200, "application/pdf", b"%PDF-")
+    assert cert["Content-Disposition"] == 'attachment; filename="wild-hound-certificate-Bramble.pdf"'

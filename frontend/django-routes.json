@@ -25,5 +25,7 @@
   "/api/training-logs(/[^/?]+(/media(/[^/?]+)?)?)?(\\?|$)",
   "/api/dogs/[^/?]+/rewards/[^/?]+/claim(\\?|$)",
   "/api/dogs/[^/?]+/skills/[^/?]+/certificate(\\?|$)",
-  "/api/admin/reports/(summary|[^/?]+\\.csv)(\\?|$)"
+  "/api/admin/reports/(summary|[^/?]+\\.csv)(\\?|$)",
+  "/api/pods(\\?|$)",
+  "/api/pods/(categories|[^/?]+(/(join|leave|me|checkins|sessions|certificate))?)(\\?|$)"
 ]

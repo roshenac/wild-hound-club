@@ -350,3 +350,22 @@ served the browser calls. Earlier stages were confirmed this way.
   text/pages/title/images with certificate ids masked, `generated_at` masked.
 - Stage 3 acceptance evidence: parity core 56/56, members 82/82, training 226/226; pytest 46 passed, 4 skipped;
   typecheck 0; React journeys listed in MIGRATION_ROADMAP.md, all served by Django (access log). Test dogs removed.
+
+## Stage 4: pods and community (in progress)
+### Slice A: pods for members (10 endpoints, 69/158 total)
+- `apps/community/pods.py`: `GET /api/pods/categories`, `GET /api/pods`, `GET /api/pods/{id}`, `POST .../join`,
+  `POST .../leave` (bare 204), `PATCH .../me` (bare 204), `POST .../checkins` (201), `GET/POST .../sessions`,
+  `GET .../certificate` (PDF). Shared pod helpers (`timing`, `summary`, `pod_for_member`, `add_member`) for the next slices.
+- `apps/core/dates.py`: the club's "today" from APP_TZ (= lib/dates.py).
+- Rules kept: member-only visibility (404 to others), share-off hides progress except from admins, skill must be
+  unlocked for the dog, one unfinished pod per dog, capacity, joining until the end of week 1, one check-in per week,
+  graduation badge + notice once, pod sessions pay the daily log points, Consistency Club at 10 sessions.
+- Note for slice C (admin create pod): `pods.weekly_target_sessions` is NOT NULL with no usable default from Django;
+  always pass it (FastAPI's PodIn always does).
+- Parity group `pods`: 73/73 incl. a journey (join/leave/share/rejoin, then a pod starting today created through
+  FastAPI admin: session, check-in, graduation, certificate PDF, removal). pytest 48 passed. React pod page,
+  share toggle and pods list served by Django.
+- Leftover `TEST_tscheck-*` pods from earlier testing-agent runs are visible to members; remove once pod admin is on Django.
+
+### Next: slice B (pod chat, media, message report, notifications: 6), C (admin pods + moderation: 10),
+D (packs: 19), E (weather + geocode: 2).

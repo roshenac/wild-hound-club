@@ -16,6 +16,15 @@ function fit(ctx: CanvasRenderingContext2D, text: string, font: (px: number) => 
 }
 
 /** Square 1080×1080 Skill Master card drawn in the browser (works offline, matches the PDF certificate). */
+function loadLogo(): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = "/api/brand/logo-512.png";
+  });
+}
+
 async function drawCard(o: { dogName: string; skillName: string; ownerName: string; date?: string }): Promise<Blob> {
   await document.fonts?.ready;
   const s = 1080;
@@ -36,22 +45,32 @@ async function drawCard(o: { dogName: string; skillName: string; ownerName: stri
   ctx.beginPath();
   ctx.roundRect(62, 62, s - 124, s - 124, 24);
   ctx.stroke();
-  // seal with mountains
-  ctx.fillStyle = FOREST;
-  ctx.beginPath();
-  ctx.arc(s / 2, 210, 70, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = CREAM;
-  ctx.lineWidth = 6;
-  ctx.lineJoin = "round";
-  ctx.beginPath();
-  ctx.moveTo(s / 2 - 42, 232);
-  ctx.lineTo(s / 2 - 12, 186);
-  ctx.lineTo(s / 2 + 4, 208);
-  ctx.lineTo(s / 2 + 18, 194);
-  ctx.lineTo(s / 2 + 44, 232);
-  ctx.closePath();
-  ctx.stroke();
+  // club logo (falls back to a drawn mountain seal)
+  const logo = await loadLogo();
+  if (logo) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(s / 2 - 80, 130, 160, 160, 28);
+    ctx.clip();
+    ctx.drawImage(logo, s / 2 - 80, 130, 160, 160);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = FOREST;
+    ctx.beginPath();
+    ctx.arc(s / 2, 210, 70, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = CREAM;
+    ctx.lineWidth = 6;
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(s / 2 - 42, 232);
+    ctx.lineTo(s / 2 - 12, 186);
+    ctx.lineTo(s / 2 + 4, 208);
+    ctx.lineTo(s / 2 + 18, 194);
+    ctx.lineTo(s / 2 + 44, 232);
+    ctx.closePath();
+    ctx.stroke();
+  }
   ctx.textAlign = "center";
   ctx.fillStyle = BRASS;
   ctx.font = "700 26px system-ui, sans-serif";

@@ -6,10 +6,11 @@ function AuthLayout({ children }: { children: React.ReactNode }) {
     <div className="grid min-h-dvh bg-canvas lg:grid-cols-[1.05fr_1fr]">
       <aside className="relative hidden flex-col justify-between overflow-hidden bg-forest p-12 text-cream lg:flex">
         <div className="flex items-center gap-3">
-          <BrandMark className="bg-cream text-forest" />
+          <BrandMark className="ring-1 ring-cream/20" />
           <span className="font-heading text-xl">Wild Hound Club</span>
         </div>
         <div className="relative z-10 max-w-md">
+          <img src="/api/brand/logo-512.png" alt="Wild Hound Club" className="mb-8 size-40 rounded-2xl shadow-lg ring-1 ring-cream/15" data-testid="auth-hero-logo" />
           <h1 className="text-4xl leading-tight font-semibold">Train for the trail, one skill at a time.</h1>
           <p className="mt-4 text-cream/80">
             Fourteen structured skills, four levels each, practice logs and trail rewards for every dog in your pack.
@@ -21,7 +22,7 @@ function AuthLayout({ children }: { children: React.ReactNode }) {
       </aside>
       <main className="flex flex-col items-center justify-center gap-6 px-4 py-10">
         <div className="flex items-center gap-2.5 lg:hidden">
-          <BrandMark />
+          <BrandMark className="size-14 rounded-xl" />
           <span className="font-heading text-xl text-forest">Wild Hound Club</span>
         </div>
         {children}

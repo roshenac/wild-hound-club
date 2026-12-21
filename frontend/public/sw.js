@@ -1,7 +1,7 @@
 /* Wild Hound Club service worker — network first, cached copy when offline. */
-const SHELL = "whc-shell-v1";
+const SHELL = "whc-shell-v2";
 const API = "whc-api-v1";
-const PRECACHE = ["/", "/manifest.webmanifest", "/favicon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
+const PRECACHE = ["/", "/manifest.webmanifest", "/api/brand/logo-192.png", "/api/brand/logo-512.png"];
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
@@ -52,6 +52,10 @@ self.addEventListener("fetch", (event) => {
   const p = url.pathname;
   // Sign-in traffic, large media and downloads always go straight to the network.
   if (p.startsWith("/api/__clerk") || p.startsWith("/api/clerk") || p.includes("/media/") || p.endsWith(".csv") || p.endsWith("/certificate") || p === "/api/me/export") return;
+  if (p.startsWith("/api/brand/")) {
+    event.respondWith(networkFirst(request, SHELL));
+    return;
+  }
   if (p.startsWith("/api/")) {
     event.respondWith(networkFirst(request, API));
     return;

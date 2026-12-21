@@ -5,7 +5,10 @@ from datetime import datetime
 
 from reportlab.lib.colors import HexColor
 from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
+
+from lib.brand import logo_bytes
 
 FOREST = HexColor("#1D3525")
 CREAM = HexColor("#EFE8D3")
@@ -55,10 +58,14 @@ def render_certificate(*, dog_name: str, owner_name: str, pod_name: str, categor
     c.setLineWidth(1)
     c.roundRect(38, 38, w - 76, h - 76, 12, stroke=1, fill=0)
 
-    # brand seal
-    c.setFillColor(FOREST)
-    c.circle(w / 2, h - 105, 30, stroke=0, fill=1)
-    _mountains(c, w / 2, h - 107, 1.5)
+    # brand logo (falls back to the drawn seal if the logo can't be fetched)
+    logo = logo_bytes(512)
+    if logo:
+        c.drawImage(ImageReader(io.BytesIO(logo)), w / 2 - 36, h - 142, 72, 72, mask="auto")
+    else:
+        c.setFillColor(FOREST)
+        c.circle(w / 2, h - 105, 30, stroke=0, fill=1)
+        _mountains(c, w / 2, h - 107, 1.5)
 
     c.setFillColor(BRASS)
     c.setFont("Helvetica-Bold", 10)

@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from lib.auth import current_member, require_role
 from lib import members
 from lib import catalogue
+from lib import bookings_repo
 from lib.db import db
 from lib import progress
 from lib.progress import dog_points, master_requirements
@@ -100,7 +101,7 @@ async def _eligibility(m: dict, dog: dict, points: int) -> tuple[bool, str]:
         owner = await members.get_user(dog["owner_id"]) or {}
         return owner.get("membership_status") == "active", "Needs an active membership"
     if m["key"] == "attend-10-walks":
-        n = await db.walk_bookings.count_documents({"dog_id": dog["id"], "attended": True})
+        n = await bookings_repo.count_bookings(dog["id"], "walk", attended=True)
         return n >= 10, f"{min(n, 10)}/10 walks attended"
     if m["key"] == "all-14-skills-passed":
         n = len(await progress.passes_for([dog["id"]]))

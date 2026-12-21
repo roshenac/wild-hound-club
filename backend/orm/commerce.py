@@ -57,6 +57,8 @@ class EventBooking(Base):
     attended: Mapped[Optional[bool]] = mapped_column()
     result: Mapped[Optional[str]] = mapped_column(Text)
     session_id: Mapped[Optional[str]] = mapped_column(Text, index=True)
+    payment_intent: Mapped[Optional[str]] = mapped_column(Text)  # Stripe PaymentIntent, used for refunds
+    cancel_reason: Mapped[str] = txt()  # member | event_cancelled | checkout_expired | refunded
     reminder_sent: Mapped[bool] = flag()
     confirmed_at: Mapped[Optional[datetime]] = ts()
     cancelled_at: Mapped[Optional[datetime]] = ts()

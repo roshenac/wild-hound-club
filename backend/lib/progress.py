@@ -8,7 +8,6 @@ from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from lib import catalogue
-from lib.db import db  # walk bookings stay in MongoDB until stage 5
 from lib.members import _is_uuid
 from lib.pg import session_scope
 from orm import Achievement, File, PointsEntry, RewardClaim, SkillPass, SkillUnlock, StageProgress, TrainingLog
@@ -376,7 +375,8 @@ async def master_requirements(dog_id: str) -> tuple[bool, str]:
     """Trail Dog Master also needs every skill unlocked and 5 Wild Hound walks attended (Wild Hound points rules)."""
     skills = await active_skills()
     unlocked = len([s for s in skills if s["slug"] in await unlocked_slugs(dog_id, skills)])
-    walks = await db.walk_bookings.count_documents({"dog_id": dog_id, "attended": True})
+    from lib import bookings_repo
+    walks = await bookings_repo.count_bookings(dog_id, "walk", attended=True)
     ok = unlocked >= len(skills) and walks >= 5
     return ok, f"{unlocked}/{len(skills)} skills unlocked · {min(walks, 5)}/5 walks attended"
 

@@ -155,3 +155,24 @@
   photos + photo get, pack report in admin list, cancel rules, outsider 404, weather + geo cache), housekeeping loop
   cancelled an under-filled pod and moved its member to an auto-created pod, tests/test_pg_stage4_pods_packs.py (2) +
   stages 1–3 (9) pass together, browser: Connect → pod page, Find Your Pack page with meet-up, chat and photos.
+
+## Stage 5 — 5a DONE (events + bookings); 5b NEXT (payment_transactions, shop_products/sizes, shop_orders/lines)
+- `backend/lib/bookings_repo.py`: events + `event_bookings` (walk and assessment in one table, `kind` column).
+  `book()` locks the event row (SELECT ... FOR UPDATE) to check duplicate dog + capacity + insert in one transaction —
+  the Mongo `booking_locks` collection and `event_lock()` are gone. Places held = confirmed + pending_payment younger
+  than HOLD (35 min). `set_booking(id, only_if={...}, **changes)` gives guarded updates (returns rows changed).
+- Alembic 0005 added event_bookings.payment_intent (refunds) + cancel_reason.
+- Rewritten: routers/bookings.py (confirm_booking is now guarded: concurrent fulfilments confirm/award once),
+  lib/reminders.py (claim = guarded set reminder_sent), cross-refs in dogs.py (activity counts), rewards.py,
+  lib/progress.py (master walks), me.py (export key `event_bookings`), payments.sync_refund (booking part), purge.
+- `_booking_out` must exclude the row's own `kind` when spreading into Booking (it's passed explicitly).
+- 5b TODO (still MongoDB): db.payment_transactions (payments.py ~17 calls, bookings.py checkout insert, me.py export,
+  reports.py), db.shop_products (shop.py 10, payments.py 3 — atomic stock decrement incl. per-size stock → use
+  UPDATE ... WHERE stock >= n RETURNING on shop_products/shop_product_sizes), db.shop_orders (payments 8, shop 4,
+  me 1; store pence ints + shop_order_lines), shop.seed_shop() in server.py lifespan (Postgres seed already covers it —
+  remove the call). event_bookings.booking_id FK from payment_transactions is already in the schema.
+- Verified 5a: 28-check API smoke (create events, member-free walk booking + points + walk skill unlock, duplicate 409,
+  3-way race for the last place → [200, 409, 409], my bookings, cancel + points clawback + place freed, admin bookings
+  list, attendance → Hill Hound badge, real Stripe test checkout for a paid assessment holds a place, terms/ownership
+  guards, event cancel + 409 repeat), guarded paid fulfilment (double confirm → 1, late release_hold ignored),
+  tests/test_pg_stage5_bookings.py + stages 1–4 (12 total) pass, browser booking page.

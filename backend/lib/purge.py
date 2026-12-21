@@ -30,9 +30,6 @@ def _delete_clerk_user(user_id: str) -> None:
 async def purge_member(uid: str) -> None:
     dog_ids = [d["id"] for d in await members.dogs_of(uid)]
     # data still kept in MongoDB (moves to Postgres in later stages, where ON DELETE CASCADE replaces these)
-    by_dog = {"dog_id": {"$in": dog_ids}}
-    for coll in ("walk_bookings", "assessment_bookings"):
-        await db[coll].delete_many(by_dog)
     for coll, field in (("notifications", "user_id"),
                         ("adventure_favourites", "user_id"), ("adventure_reviews", "user_id"), ("contact_messages", "user_id"),
                         ("packing_checklists", "user_id"), ("emergency_plans", "user_id"), ("medical_cards", "user_id")):

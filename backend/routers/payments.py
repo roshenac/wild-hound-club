@@ -20,6 +20,7 @@ from lib import members
 from lib.members import User
 from lib import catalogue
 from lib import progress
+from lib import bookings_repo
 from lib.db import db
 from lib.progress import active_skills, unlocked_slugs
 from models.payments import CheckoutIn, CheckoutOut, PaymentStatus, PortalIn, PortalOut, Pricing, StuckPayment
@@ -529,15 +530,13 @@ async def sync_refund(tx: dict, full: bool, refunded_pence: int) -> None:
     """Keep bookings and shop orders in step with refunds made in Stripe (dashboard or app). Idempotent."""
     kind, uid, amount = tx.get("kind"), tx["user_id"], f"£{refunded_pence / 100:.2f}"
     if kind in ("walk", "assessment") and tx.get("booking_id"):
-        from routers.bookings import COLL
-        coll = db[COLL[kind]]
-        b = await coll.find_one({"id": tx["booking_id"]}, {"_id": 0})
+        b = await bookings_repo.get_booking(tx["booking_id"], kind=kind)
         if not b or not full or b.get("refunded"):
             return
         changes = {"refunded": True, "refunded_at": now()}
         if b["status"] == "confirmed":  # refunded outside the app: the place is given up
             changes.update(status="cancelled", cancelled_at=now(), cancel_reason="refunded")
-        await coll.update_one({"id": b["id"], "refunded": {"$ne": True}}, {"$set": changes})
+        await bookings_repo.set_booking(b["id"], only_if={"refunded": False}, **changes)
         await notify(uid, f"Your {amount} refund for {tx.get('description') or 'your booking'} has been processed"
                           + (" and the booking has been cancelled." if b["status"] == "confirmed" else "."), "/booking")
     elif kind == "shop":

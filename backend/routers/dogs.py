@@ -10,6 +10,7 @@ from lib.auth import current_member
 from lib import catalogue
 from lib import progress
 from lib import pods_repo
+from lib import bookings_repo
 from lib.db import db
 from lib.progress import active_skills, dog_points, master_requirements, rank_milestones, unlocked_slugs
 from models.core import (Activity, Dog, DogIn, NextRank, Overview, RankInfo, SkillCard, SkillRef)
@@ -176,9 +177,9 @@ async def dog_overview(dog_id: str, member: dict = Depends(current_member)):
         unlocked_skills=[SkillRef(slug=s["slug"], name=s["name"]) for s in skills if s["slug"] in unlocked],
         monthly_skill=SkillRef(slug=monthly["slug"], name=monthly["name"], description=monthly["description"]) if monthly else None,
         activity=Activity(
-            assessments_booked=await db.assessment_bookings.count_documents({"dog_id": dog_id, "status": "confirmed"}),
-            walks_booked=await db.walk_bookings.count_documents({"dog_id": dog_id, "status": "confirmed"}),
-            walks_attended=await db.walk_bookings.count_documents({"dog_id": dog_id, "attended": True}),
+            assessments_booked=await bookings_repo.count_bookings(dog_id, "assessment", status="confirmed"),
+            walks_booked=await bookings_repo.count_bookings(dog_id, "walk", status="confirmed"),
+            walks_attended=await bookings_repo.count_bookings(dog_id, "walk", attended=True),
             skills_passed=len(await progress.passes_for([dog_id])),
         ),
     )

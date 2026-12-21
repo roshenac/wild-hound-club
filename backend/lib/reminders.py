@@ -9,6 +9,7 @@ from lib.brand import email_logo_html
 
 from emailer import EMAIL_FROM_NAME, send_email
 from lib import members
+from lib import bookings_repo
 from lib.db import db
 
 logger = logging.getLogger(__name__)
@@ -34,19 +35,17 @@ def _html(first: str, dog: str, ev: dict, kind: str) -> str:
 
 async def send_due_reminders() -> int:
     now = datetime.now(timezone.utc)
-    events = await db.events.find({"cancelled": {"$ne": True}, "start_at": {"$gte": now + timedelta(hours=20),
-                                                                           "$lte": now + timedelta(hours=30)}}, {"_id": 0}).to_list(100)
+    events = await bookings_repo.events_from(now + timedelta(hours=20), now + timedelta(hours=30), open_only=True)
     sent = 0
     for ev in events:
         coll = "walk_bookings" if ev["kind"] == "walk" else "assessment_bookings"
-        for b in await db[coll].find({"event_id": ev["id"], "status": "confirmed", "reminder_sent": {"$ne": True}}, {"_id": 0}).to_list(200):
+        for b in await bookings_repo.find_bookings(event_id=ev["id"], statuses=["confirmed"], reminder_pending=True):
             user = await members.get_user(b["owner_id"]) or {}
             dog = await members.get_dog(b["dog_id"]) or {}
             if not user.get("email") or user.get("deletion_scheduled_for"):
                 continue
             # claim first so a crash or overlap never double-sends
-            res = await db[coll].update_one({"id": b["id"], "reminder_sent": {"$ne": True}}, {"$set": {"reminder_sent": True}})
-            if not res.modified_count:
+            if not await bookings_repo.set_booking(b["id"], only_if={"reminder_sent": False}, reminder_sent=True):
                 continue
             try:
                 await send_email(to=[user["email"]], subject=f"Reminder: {ev['title']} tomorrow",
@@ -55,7 +54,7 @@ async def send_due_reminders() -> int:
                 sent += 1
             except Exception as exc:
                 logger.error("reminder %s failed: %s", b["id"], exc)
-                await db[coll].update_one({"id": b["id"]}, {"$set": {"reminder_sent": False}})
+                await bookings_repo.set_booking(b["id"], reminder_sent=False)
             await asyncio.sleep(2)  # stay under the ~10 sends / 10 min limit in bursts
     return sent
 

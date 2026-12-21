@@ -16,7 +16,7 @@ from lib.terms import require_terms
 from lib.auth import current_member, require_role
 from lib import members
 from lib import catalogue
-from lib import progress
+from lib import bookings_repo, progress
 from lib.db import db
 from models.bookings import (AttendanceIn, BookIn, BookOut, Booking, CancelOut, Event, EventIn)
 from routers.payments import _check_origin, award, create_session, logger, notify, require_admin_free, stripe_ready, unlock
@@ -45,47 +45,21 @@ async def _price_pence(kind: str) -> int:
     return round(float(cfg.get("walk_price_gbp" if kind == "walk" else "assessment_price_gbp", 25 if kind == "walk" else 40)) * 100)
 
 
-@asynccontextmanager
-async def event_lock(event_id: str):
-    """Serialises bookings for one event (across requests and server processes) so the capacity check and the
-    insert happen together: no overselling the last place, no booking the same dog twice."""
-    key = f"event:{event_id}"
-    for _ in range(50):  # ~5 s
-        try:
-            await db.booking_locks.insert_one({"_id": key, "until": now() + timedelta(seconds=15)})
-            break
-        except DuplicateKeyError:
-            await db.booking_locks.delete_one({"_id": key, "until": {"$lt": now()}})  # stale lock from a crashed request
-            await asyncio.sleep(0.1)
-    else:
-        raise HTTPException(409, "Lots of people are booking right now — please try again in a moment")
-    try:
-        yield
-    finally:
-        await db.booking_locks.delete_one({"_id": key})
-
-
-def _live(q: dict) -> dict:
-    """Bookings that hold a place: confirmed, or a checkout started in the last 35 minutes."""
-    return {**q, "$or": [{"status": "confirmed"}, {"status": "pending_payment", "created_at": {"$gte": now() - HOLD}}]}
-
-
 async def _taken(ev: dict) -> int:
-    return await db[COLL[ev["kind"]]].count_documents(_live({"event_id": ev["id"]}))
+    return await bookings_repo.taken(ev["id"])
 
 
 async def _event_out(ev: dict, me: Optional[dict] = None) -> Event:
     skill = await catalogue.get_skill(ev.get("skill_slug")) if ev.get("skill_slug") else None
     mine = []
     if me:
-        mine = [b["dog_id"] for b in await db[COLL[ev["kind"]]].find(
-            _live({"event_id": ev["id"], "owner_id": me["user_id"]}), {"_id": 0, "dog_id": 1}).to_list(20)]
+        mine = await bookings_repo.my_live_dogs(ev["id"], me["user_id"])
     return Event(**ev, skill_name=skill["name"] if skill else "", price_gbp=await _price_pence(ev["kind"]) / 100,
                  member_free=ev["kind"] == "walk", spots_left=max(0, ev["capacity"] - await _taken(ev)), booked_dog_ids=mine)
 
 
 async def _get_event(event_id: str) -> dict:
-    ev = await db.events.find_one({"id": event_id}, {"_id": 0})
+    ev = await bookings_repo.get_event(event_id)
     if not ev:
         raise HTTPException(404, "Event not found")
     return ev
@@ -93,13 +67,15 @@ async def _get_event(event_id: str) -> dict:
 
 # ---------- fulfilment (called once per paid checkout from payments.fulfil) ----------
 async def confirm_booking(kind: str, booking_id: str, payment_intent: Optional[str] = None) -> None:
-    coll = db[COLL[kind]]
-    b = await coll.find_one({"id": booking_id}, {"_id": 0})
+    b = await bookings_repo.get_booking(booking_id, kind=kind)
     if not b or b["status"] == "confirmed":
         return
-    await coll.update_one({"id": booking_id}, {"$set": {"status": "confirmed", "paid": bool(payment_intent) or b.get("paid", False),
-                                                        "payment_intent": payment_intent, "confirmed_at": now()}})
-    ev = await db.events.find_one({"id": b["event_id"]}, {"_id": 0}) or {}
+    # guarded so two concurrent fulfilments confirm (and award) only once
+    if not await bookings_repo.set_booking(booking_id, only_if={"status": b["status"]}, status="confirmed",
+                                           paid=bool(payment_intent) or b.get("paid", False),
+                                           payment_intent=payment_intent, confirmed_at=now()):
+        return
+    ev = await bookings_repo.get_event(b["event_id"]) or {}
     dog = await members.get_dog(b["dog_id"])
     if not dog:
         return
@@ -117,8 +93,8 @@ async def confirm_booking(kind: str, booking_id: str, payment_intent: Optional[s
 
 
 async def release_hold(kind: str, booking_id: str) -> None:
-    await db[COLL[kind]].update_one({"id": booking_id, "status": "pending_payment"},
-                                    {"$set": {"status": "cancelled", "cancelled_at": now(), "cancel_reason": "checkout_expired"}})
+    await bookings_repo.set_booking(booking_id, only_if={"status": "pending_payment"}, status="cancelled",
+                                    cancelled_at=now(), cancel_reason="checkout_expired")
 
 
 def _refund(payment_intent: str) -> None:
@@ -135,8 +111,7 @@ async def _cancel(kind: str, b: dict, refund: bool, reason: str) -> bool:
         except stripe.StripeError as e:
             logger.error("refund failed for booking %s: %s", b["id"], e)
             raise HTTPException(502, "The refund couldn't be processed right now. Please try again shortly.")
-    await db[COLL[kind]].update_one({"id": b["id"]}, {"$set": {"status": "cancelled", "cancelled_at": now(),
-                                                               "refunded": refunded, "cancel_reason": reason}})
+    await bookings_repo.set_booking(b["id"], status="cancelled", cancelled_at=now(), refunded=refunded, cancel_reason=reason)
     if kind == "walk":  # take back the booking points (the skill unlock is kept)
         dog = await members.get_dog(b["dog_id"])
         earned = await progress.points_entry(f"booking:{b['id']}")
@@ -146,10 +121,10 @@ async def _cancel(kind: str, b: dict, refund: bool, reason: str) -> bool:
 
 
 async def _booking_out(kind: str, b: dict, admin: bool = False) -> Booking:
-    ev = await db.events.find_one({"id": b["event_id"]}, {"_id": 0}) or {}
+    ev = await bookings_repo.get_event(b["event_id"]) or {}
     dog = await members.get_dog(b["dog_id"]) or {}
     owner = await members.get_user(b["owner_id"]) if admin else None
-    return Booking(**{k: v for k, v in b.items() if k in Booking.model_fields}, kind=kind,
+    return Booking(**{k: v for k, v in b.items() if k in Booking.model_fields and k != "kind"}, kind=kind,
                    event_title=ev.get("title", "Event"), start_at=ev.get("start_at", b["created_at"]),
                    location=ev.get("location", ""), dog_name=dog.get("name", ""), event_cancelled=bool(ev.get("cancelled")),
                    owner_name=" ".join(filter(None, [(owner or {}).get("first_name"), (owner or {}).get("last_name")])),
@@ -163,7 +138,7 @@ async def _badge(dog: dict, key: str, badge: str, title: str, detail: str) -> No
 # ---------- member routes ----------
 @router.get("/events", response_model=list[Event])
 async def upcoming(me: dict = Depends(current_member)):
-    docs = await db.events.find({"start_at": {"$gte": now()}, "cancelled": {"$ne": True}}, {"_id": 0}).sort("start_at", 1).to_list(200)
+    docs = await bookings_repo.events_from(now(), open_only=True)
     return [await _event_out(d, me) for d in docs]
 
 
@@ -179,18 +154,14 @@ async def book(event_id: str, body: BookIn, request: Request, me: dict = Depends
     dog = await members.get_dog(body.dog_id, owner_id=me["user_id"])
     if not dog:
         raise HTTPException(404, "Dog not found")
-    coll = db[COLL[ev["kind"]]]
     free = admin_free or (ev["kind"] == "walk" and me.get("membership_status") == "active")
     amount = 0 if free else await _price_pence(ev["kind"])
     bid = str(uuid.uuid4())
-    async with event_lock(event_id):
-        if await coll.find_one(_live({"event_id": event_id, "dog_id": dog["id"]})):
-            raise HTTPException(409, f"{dog['name']} is already booked on this {LABEL[ev['kind']]}")
-        if await _taken(ev) >= ev["capacity"]:
-            raise HTTPException(409, "Sorry, this event is full")
-        await coll.insert_one({"id": bid, "event_id": event_id, "dog_id": dog["id"], "owner_id": me["user_id"],
-                               "status": "pending_payment", "paid": False, "amount_pence": amount, "refunded": False,
-                               "attended": None, "result": None, "created_at": now()})
+    held = await bookings_repo.book(event_id, ev["kind"], dog["id"], me["user_id"], bid, amount)
+    if held == "duplicate":
+        raise HTTPException(409, f"{dog['name']} is already booked on this {LABEL[ev['kind']]}")
+    if held == "full":
+        raise HTTPException(409, "Sorry, this event is full")
     if free:
         await confirm_booking(ev["kind"], bid)
         return BookOut(status="confirmed", booking_id=bid)
@@ -218,17 +189,15 @@ async def book(event_id: str, body: BookIn, request: Request, me: dict = Depends
         "session_id": session.id, "user_id": me["user_id"], "kind": kind, "booking_id": bid, "dog_id": dog["id"],
         "description": f"{ev['title']} for {dog['name']}", "amount_cents": amount, "currency": "gbp",
         "status": "initiated", "payment_status": "pending", "fulfilled": False, "created_at": now(), "updated_at": now()})
-    await coll.update_one({"id": bid}, {"$set": {"session_id": session.id}})
+    await bookings_repo.set_booking(bid, session_id=session.id)
     return BookOut(status="checkout", checkout_url=session.url, booking_id=bid)
 
 
 @router.get("/bookings", response_model=list[Booking])
 async def my_bookings(me: dict = Depends(current_member)):
     out: list[Booking] = []
-    for kind, coll in COLL.items():
-        for b in await db[coll].find({"owner_id": me["user_id"], "event_id": {"$exists": True},
-                                      "status": {"$in": ["confirmed", "cancelled"]}}, {"_id": 0}).to_list(500):
-            out.append(await _booking_out(kind, b))
+    for b in await bookings_repo.find_bookings(owner_id=me["user_id"], statuses=["confirmed", "cancelled"]):
+        out.append(await _booking_out(b["kind"], b))
     return sorted(out, key=lambda b: b.start_at)
 
 
@@ -236,7 +205,7 @@ async def my_bookings(me: dict = Depends(current_member)):
 async def cancel_booking(kind: str, booking_id: str, me: dict = Depends(current_member)):
     if kind not in COLL:
         raise HTTPException(404, "Booking not found")
-    b = await db[COLL[kind]].find_one({"id": booking_id, "owner_id": me["user_id"], "status": "confirmed"}, {"_id": 0})
+    b = await bookings_repo.get_booking(booking_id, kind=kind, owner_id=me["user_id"], status="confirmed")
     if not b:
         raise HTTPException(404, "Booking not found")
     ev = await _get_event(b["event_id"])
@@ -262,7 +231,7 @@ async def _check_skill(body: EventIn) -> None:
 
 @router.get("/admin/events", response_model=list[Event])
 async def admin_events(_: dict = Depends(require_role("admin"))):
-    docs = await db.events.find({"start_at": {"$gte": now() - timedelta(days=60)}}, {"_id": 0}).sort("start_at", 1).to_list(500)
+    docs = await bookings_repo.events_from(now() - timedelta(days=60))
     return [await _event_out(d) for d in docs]
 
 
@@ -271,7 +240,7 @@ async def create_event(body: EventIn, admin: dict = Depends(require_role("admin"
     await _check_skill(body)
     doc = {"id": str(uuid.uuid4()), **body.model_dump(), "skill_slug": body.skill_slug if body.kind == "walk" else None,
            "cancelled": False, "created_by": admin["user_id"], "created_at": now()}
-    await db.events.insert_one(doc.copy())
+    await bookings_repo.create_event(doc)
     return await _event_out(doc)
 
 
@@ -284,7 +253,7 @@ async def update_event(event_id: str, body: EventIn, _: dict = Depends(require_r
     if body.capacity < await _taken(ev):
         raise HTTPException(409, "Capacity can't be lower than the places already booked")
     changes = {**body.model_dump(), "skill_slug": body.skill_slug if body.kind == "walk" else None}
-    await db.events.update_one({"id": event_id}, {"$set": changes})
+    await bookings_repo.update_event(event_id, **changes)
     return await _event_out({**ev, **changes})
 
 
@@ -293,9 +262,9 @@ async def cancel_event(event_id: str, _: dict = Depends(require_role("admin"))):
     ev = await _get_event(event_id)
     if ev.get("cancelled"):
         raise HTTPException(409, "Already cancelled")
-    await db.events.update_one({"id": event_id}, {"$set": {"cancelled": True, "cancelled_at": now()}})
+    await bookings_repo.update_event(event_id, cancelled=True, cancelled_at=now())
     n = 0
-    for b in await db[COLL[ev["kind"]]].find({"event_id": event_id, "status": "confirmed"}, {"_id": 0}).to_list(500):
+    for b in await bookings_repo.find_bookings(event_id=event_id, statuses=["confirmed"]):
         refunded = await _cancel(ev["kind"], b, refund=True, reason="event_cancelled")
         n += refunded
         await notify(b["owner_id"], f"“{ev['title']}” has been cancelled." + (" You'll receive a full refund." if refunded else ""), "/booking")
@@ -305,8 +274,7 @@ async def cancel_event(event_id: str, _: dict = Depends(require_role("admin"))):
 @router.get("/admin/events/{event_id}/bookings", response_model=list[Booking])
 async def event_bookings(event_id: str, _: dict = Depends(require_role("admin"))):
     ev = await _get_event(event_id)
-    docs = await db[COLL[ev["kind"]]].find({"event_id": event_id, "status": {"$in": ["confirmed", "cancelled"]}}, {"_id": 0}) \
-        .sort("created_at", 1).to_list(500)
+    docs = await bookings_repo.find_bookings(event_id=event_id, statuses=["confirmed", "cancelled"])
     return [await _booking_out(ev["kind"], b, admin=True) for b in docs]
 
 
@@ -314,23 +282,23 @@ async def event_bookings(event_id: str, _: dict = Depends(require_role("admin"))
 async def mark_attendance(kind: str, booking_id: str, body: AttendanceIn, _: dict = Depends(require_role("admin"))):
     if kind not in COLL:
         raise HTTPException(404, "Booking not found")
-    b = await db[COLL[kind]].find_one({"id": booking_id, "status": "confirmed"}, {"_id": 0})
+    b = await bookings_repo.get_booking(booking_id, kind=kind, status="confirmed")
     if not b:
         raise HTTPException(404, "Booking not found")
     changes = {"attended": body.attended}
     if kind == "assessment":
         changes["result"] = body.result
-    await db[COLL[kind]].update_one({"id": booking_id}, {"$set": changes})
+    await bookings_repo.set_booking(booking_id, **changes)
     dog = await members.get_dog(b["dog_id"])
     if dog and kind == "walk" and body.attended:
-        n = await db.walk_bookings.count_documents({"dog_id": dog["id"], "attended": True})
+        n = await bookings_repo.count_bookings(dog["id"], "walk", attended=True)
         await _badge(dog, f"hill-hound:{dog['id']}", "hill-hound", "Hill Hound", "First hill walk")
         if n >= 3:
             await _badge(dog, f"trail-regular:{dog['id']}", "trail-regular", "Trail Regular", "Three hill walks attended")
     if dog and kind == "assessment" and body.result == "passed":
         await _badge(dog, f"assessment-ace:{dog['id']}", "assessment-ace", "Assessment Ace", "Passed an assessment day")
     if kind == "assessment" and body.result and body.result != b.get("result"):
-        ev = await db.events.find_one({"id": b["event_id"]}, {"_id": 0}) or {}
+        ev = await bookings_repo.get_event(b["event_id"]) or {}
         text = "passed" if body.result == "passed" else "has feedback ready — not quite there yet"
         await notify(b["owner_id"], f"Assessment result for “{ev.get('title', 'your assessment')}”: {text}.", "/booking")
     return await _booking_out(kind, {**b, **changes}, admin=True)

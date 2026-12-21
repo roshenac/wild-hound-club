@@ -12,6 +12,7 @@ from lib import members
 from lib.auth import current_member, effective_role
 from lib import progress
 from lib import pods_repo
+from lib import bookings_repo
 from lib.db import db
 from lib.members import User
 from models.core import Dog, Profile, ProfileUpdate
@@ -82,6 +83,7 @@ async def export_my_data(member: dict = Depends(current_member)):
     return {
         "profile": Profile(**member).model_dump(mode="json"),
         "dogs": [Dog(**d).model_dump(mode="json") for d in dogs],
+        "event_bookings": await bookings_repo.find_bookings(owner_id=uid),
         "skill_unlocks": await progress.unlocks_for(dog_ids),
         "points_ledger": await progress.points_entries(dog_ids),
         "reward_claims": await progress.claims(dog_ids),
@@ -93,8 +95,6 @@ async def export_my_data(member: dict = Depends(current_member)):
             ("medical_cards", "medical_cards", {"dog_id": {"$in": dog_ids}}),
             ("emergency_plan", "emergency_plans", {"user_id": uid}),
             ("packing_checklist", "packing_checklists", {"user_id": uid}),
-            ("walk_bookings", "walk_bookings", {"owner_id": uid}),
-            ("assessment_bookings", "assessment_bookings", {"owner_id": uid}),
             ("shop_orders", "shop_orders", {"user_id": uid}),
             ("payments", "payment_transactions", {"user_id": uid}),
             ("pack_profile", "pack_profiles", {"user_id": uid}),

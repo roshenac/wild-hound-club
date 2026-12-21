@@ -37,8 +37,9 @@ function SpacesDots({ used, total }: { used: number; total: number }) {
 }
 
 function JoinDialog({ pod, onClose }: { pod: PodSummary | null; onClose: () => void }) {
-  const { dogs, activeDog } = useActiveDog();
-  const [dogId, setDogId] = useState<string>(activeDog?.id ?? "");
+  const { dogs: allDogs, activeDog } = useActiveDog();
+  const dogs = allDogs.filter((d) => pod?.eligible_dog_ids.includes(d.id));  // only dogs with the pod's skill unlocked
+  const [dogId, setDogId] = useState<string>(dogs.some((d) => d.id === activeDog?.id) ? activeDog!.id : dogs[0]?.id ?? "");
   const qc = useQueryClient();
   const join = useMutation({
     mutationFn: () => apiPost<PodSummary>(`/pods/${pod!.id}/join`, { dog_id: dogId }),
@@ -56,7 +57,7 @@ function JoinDialog({ pod, onClose }: { pod: PodSummary | null; onClose: () => v
         <DialogHeader>
           <DialogTitle className="font-heading text-xl text-forest">Join {pod?.name}</DialogTitle>
           <DialogDescription>
-            {pod?.duration_weeks}-week challenge starting {pod && ddmm(pod.start_date)}. Pick the dog who'll be training.
+            {pod?.duration_weeks}-week challenge starting {pod && ddmm(pod.start_date)}. Pick the dog who'll be training — only dogs with this skill unlocked can join.
           </DialogDescription>
         </DialogHeader>
         {dogs.length === 0 ? (
@@ -158,11 +159,13 @@ export default function Connect() {
           <HeartHandshake className="size-5" /> Open to join
         </h2>
         {!isLoading && !isError && open.length === 0 && (
-          <EmptyState testId="pods-open-empty">No pods are taking members right now. New challenges are added regularly.</EmptyState>
+          <EmptyState testId="pods-open-empty">
+            No pods to join yet. Pods appear here for skills your dogs have unlocked — <Link className="underline" to="/skills">unlock a skill</Link> or become a member to see them all.
+          </EmptyState>
         )}
         <div className="grid gap-4 md:grid-cols-2">{open.map((p) => <PodCard key={p.id} pod={p} onJoin={() => setJoining(p)} />)}</div>
         <p className="mt-3 text-xs text-sage" data-testid="pods-min-note">
-          Every skill always has a pod open to join. A pod needs at least 2 members to start; if fewer join, we'll move you into the next pod for that skill and let you know.
+          You'll see pods for the skills your dogs have unlocked. A pod needs at least 2 members to start; if fewer join, we'll move you into the next pod for that skill and let you know.
         </p>
       </section>
       <Panel className="mt-8 bg-cream/40 text-sm text-sage">

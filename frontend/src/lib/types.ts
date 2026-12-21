@@ -169,6 +169,7 @@ export interface PodSummary {
   is_member: boolean;
   my_dog_id: string | null;
   my_completed: boolean;
+  eligible_dog_ids: string[]; // your dogs with this pod's skill unlocked
 }
 
 export interface PodMemberView {

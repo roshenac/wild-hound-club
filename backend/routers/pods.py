@@ -67,8 +67,21 @@ async def _participation(pod: dict, members: list[dict], week: int) -> int:
     return min(100, int(100 * done / (len(members) * week)))
 
 
-async def _summary(pod: dict, me: dict, members: list[dict] | None = None) -> PodSummary:
+async def _unlocked_by_dog(user_id: str) -> dict[str, set[str]]:
+    from lib.progress import active_skills, unlocked_slugs
+    skills = await active_skills()
+    return {d["id"]: await unlocked_slugs(d["id"], skills)
+            for d in await db.dogs.find({"owner_id": user_id}, {"_id": 0, "id": 1}).to_list(50)}
+
+
+def _eligible(pod: dict, unlocked: dict[str, set[str]]) -> list[str]:
+    """Dogs that may join: the pod's skill must be unlocked for that dog (pods without a skill are open to every dog)."""
+    return [d for d, slugs in unlocked.items() if not pod.get("skill_slug") or pod["skill_slug"] in slugs]
+
+
+async def _summary(pod: dict, me: dict, members: list[dict] | None = None, unlocked: dict[str, set[str]] | None = None) -> PodSummary:
     members = members if members is not None else await _members(pod["id"])
+    unlocked = unlocked if unlocked is not None else await _unlocked_by_dog(me["user_id"])
     status, week, end = _timing(pod)
     mine = next((m for m in members if m["user_id"] == me["user_id"]), None)
     return PodSummary(
@@ -79,6 +92,7 @@ async def _summary(pod: dict, me: dict, members: list[dict] | None = None) -> Po
         member_count=len(members), participation_pct=await _participation(pod, members, week),
         is_member=bool(mine), my_dog_id=mine["dog_id"] if mine else None,
         my_completed=bool(mine and mine.get("completed_at")),
+        eligible_dog_ids=_eligible(pod, unlocked),
     )
 
 
@@ -143,9 +157,11 @@ async def list_pods(me: dict = Depends(current_member)):
     my_ids = [m["pod_id"] for m in await db.pod_members.find({"user_id": me["user_id"], "status": "active"}, {"_id": 0}).to_list(100)]
     pods = await db.pods.find({"is_deleted": {"$ne": True}, "$or": [{"id": {"$in": my_ids}}, {"cancelled": {"$ne": True}}]}, {"_id": 0}).sort("start_date", 1).to_list(200)
     out = []
+    unlocked = await _unlocked_by_dog(me["user_id"])
     for p in pods:
-        s = await _summary(p, me)
-        if s.is_member or (s.status in ("open", "active") and s.current_week <= 1 and s.member_count < s.capacity):
+        s = await _summary(p, me, unlocked=unlocked)
+        # pods to join are only shown for skills one of your dogs has unlocked; your own pods always show
+        if s.is_member or (s.eligible_dog_ids and s.status in ("open", "active") and s.current_week <= 1 and s.member_count < s.capacity):
             out.append(s)
     return out
 
@@ -182,6 +198,8 @@ async def join_pod(pod_id: str, body: JoinIn, me: dict = Depends(current_member)
     pod = await db.pods.find_one({"id": pod_id, "is_deleted": {"$ne": True}}, {"_id": 0})
     if not pod:
         raise HTTPException(404, "Pod not found")
+    if body.dog_id not in _eligible(pod, await _unlocked_by_dog(me["user_id"])):
+        raise HTTPException(403, "Unlock this pod's skill for that dog before joining")
     await _add_member(pod, me["user_id"], body.dog_id)
     return await _summary(pod, me)
 

@@ -1,4 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { AdminFreeButton } from "@/components/AdminShortcut";
+import { startCheckout } from "@/lib/payments";
+import { useMe } from "@/lib/hooks";
 import { ReviewsButton } from "@/components/WalkReviews";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -564,6 +567,7 @@ function NoPackYet() {
 }
 
 export function FindYourPack() {
+  const { data: me } = useMe();
   const { data: packs, isError } = useQuery({ queryKey: ["my-packs"], queryFn: () => apiGet<Pack[]>("/pack/mine") });
   return (
     <div>
@@ -580,8 +584,25 @@ export function FindYourPack() {
             </Panel>
           ))}
         </div>
-        <ProfileForm />
+        {me?.membership_status === "active" ? <ProfileForm /> : <MembersOnlyPack />}
       </div>
     </div>
+  );
+}
+
+function MembersOnlyPack() {
+  const join = useMutation({ mutationFn: (admin_free: boolean) => startCheckout({ kind: "membership", admin_free }), onError: (e) => toast.error(errorMessage(e)) });
+  return (
+    <Panel title="Pack matching is for members" testId="pack-members-only" className="lg:sticky lg:top-20">
+      <p className="text-sm text-sage">
+        Find Your Pack is part of full Wild Hound membership. Become a member to add your pack profile and be matched each month with nearby owners.
+      </p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Button disabled={join.isPending} onClick={() => join.mutate(false)} data-testid="pack-join-membership-button">
+          {join.isPending && !join.variables ? "Opening secure checkout…" : "Become a member"}
+        </Button>
+        <AdminFreeButton label="activate free" pending={join.isPending && join.variables} onClick={() => join.mutate(true)} testId="pack-admin-free-membership" />
+      </div>
+    </Panel>
   );
 }

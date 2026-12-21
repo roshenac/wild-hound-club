@@ -104,6 +104,8 @@ async def get_profile(me: dict = Depends(current_member)):
 async def save_profile(body: PackProfileIn, me: dict = Depends(current_member)):
     if body.opted_in and (not area_of(body.postcode) or not body.availability or not body.interests):
         raise HTTPException(422, "Add your postcode, when you can walk and what you enjoy to join matching")
+    if body.opted_in and me.get("membership_status") != "active":
+        raise HTTPException(403, "Find your pack is for full members. Become a member to join pack matching.")
     if body.opted_in and not await db.dogs.count_documents({"owner_id": me["user_id"]}):
         raise HTTPException(422, "Add a dog before joining pack matching")
     doc = {**body.model_dump(), "user_id": me["user_id"], "updated_at": now()}
@@ -257,7 +259,9 @@ async def postcode_point(postcode: str) -> Optional[tuple]:
 
 
 async def _candidates() -> list[dict]:
-    users = {u["user_id"]: u for u in await db.users.find({**IN_ENV, "deletion_scheduled_for": None}, {"_id": 0}).to_list(20000)}
+    # only full (paying) members are matched; lapsed members drop out until they rejoin
+    users = {u["user_id"]: u for u in await db.users.find({**IN_ENV, "deletion_scheduled_for": None, "membership_status": "active"},
+                                                          {"_id": 0}).to_list(20000)}
     out = []
     for p in await db.pack_profiles.find({"opted_in": True}, {"_id": 0}).to_list(20000):
         if p["user_id"] in users and area_of(p.get("postcode", "")) and await db.dogs.count_documents({"owner_id": p["user_id"]}):

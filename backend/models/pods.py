@@ -50,6 +50,7 @@ class PodSummary(BaseModel):
     is_member: bool = False
     my_dog_id: Optional[str] = None
     my_completed: bool = False
+    eligible_dog_ids: list[str] = []  # caller's dogs that have this pod's skill unlocked (can join with)
 
 
 class PodMemberDog(BaseModel):

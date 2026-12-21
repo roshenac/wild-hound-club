@@ -72,6 +72,138 @@ def core_cases(ctx):
     ]
 
 
+def members_cases(ctx):
+    J = {"Content-Type": "application/json"}
+    dog, m2dog, uid, m2 = ctx["dog"], ctx["m2dog"], ctx["uid"], ctx["m2"]
+    unknown = "7f0c6a2e-1c1e-4c39-9b1a-1a2b3c4d5e6f"
+    png = ("multipart", {"file": ("a.png", b"\x89PNG\r\n\x1a\n" + bytes(64), "image/png")})
+    txt = ("multipart", {"file": ("a.png", b"hello there", "image/png")})
+    return [
+        ("me no token", "GET", "/api/me", None, {}, None),
+        ("me bad token", "GET", "/api/me", "bad", {}, None),
+        ("me member", "GET", "/api/me", "member", {}, None),
+        ("me member2", "GET", "/api/me", "member2", {}, None),
+        ("me admin", "GET", "/api/me", "admin", {}, None),
+        ("patch me too long", "PATCH", "/api/me", "member", J, {"first_name": "x" * 61}),
+        ("patch me wrong type", "PATCH", "/api/me", "member", J, {"phone": 5}),
+        ("patch me bad json", "PATCH", "/api/me", "member", J, "{bad"),
+        ("my photo upload no file", "POST", "/api/me/photo", "member", {}, ("multipart", {})),
+        ("my photo upload not an image", "POST", "/api/me/photo", "member", {}, txt),
+        ("export member", "GET", "/api/me/export", "member", {}, None),
+        ("export member2", "GET", "/api/me/export", "member2", {}, None),
+        ("export no token", "GET", "/api/me/export", None, {}, None),
+        ("delete request no body", "POST", "/api/me/delete-request", "member", J, None),
+        ("delete request empty", "POST", "/api/me/delete-request", "member", J, {}),
+        ("delete request confirm false", "POST", "/api/me/delete-request", "member", J, {"confirm": False}),
+        ("delete request confirm string", "POST", "/api/me/delete-request", "member", J, {"confirm": "yes"}),
+        ("restore when not scheduled", "POST", "/api/me/restore", "member", {}, None),
+        ("dogs member", "GET", "/api/dogs", "member", {}, None),
+        ("dogs member2", "GET", "/api/dogs", "member2", {}, None),
+        ("dogs admin (own only)", "GET", "/api/dogs", "admin", {}, None),
+        ("dogs no token", "GET", "/api/dogs", None, {}, None),
+        ("add dog empty name", "POST", "/api/dogs", "member", J, {"name": ""}),
+        ("add dog missing name", "POST", "/api/dogs", "member", J, {"breed": "Collie"}),
+        ("add dog future birthday", "POST", "/api/dogs", "member", J, {"name": "P", "date_of_birth": "2999-01-01"}),
+        ("add dog bad date", "POST", "/api/dogs", "member", J, {"name": "P", "date_of_birth": "31/01/2020"}),
+        ("add dog long name", "POST", "/api/dogs", "member", J, {"name": "x" * 61}),
+        ("edit dog bad id", "PUT", "/api/dogs/not-a-uuid", "member", J, {"name": "P"}),
+        ("edit dog unknown", "PUT", f"/api/dogs/{unknown}", "member", J, {"name": "P"}),
+        ("edit other member's dog", "PUT", f"/api/dogs/{dog}", "member2", J, {"name": "Mine"}),
+        ("edit dog invalid body", "PUT", f"/api/dogs/{dog}", "member", J, {"name": ""}),
+        ("delete other member's dog", "DELETE", f"/api/dogs/{dog}", "member2", {}, None),
+        ("admin delete member's dog", "DELETE", f"/api/dogs/{dog}", "admin", {}, None),
+        ("delete dog bad id", "DELETE", "/api/dogs/nope", "member", {}, None),
+        ("photo to other member's dog", "POST", f"/api/dogs/{dog}/photo", "member2", {}, png),
+        ("admin photo to member's dog", "POST", f"/api/dogs/{dog}/photo", "admin", {}, png),
+        ("dog photo not an image", "POST", f"/api/dogs/{dog}/photo", "member", {}, txt),
+        ("dog photo no file", "POST", f"/api/dogs/{dog}/photo", "member", {}, ("multipart", {})),
+        ("dog photo unknown dog", "GET", f"/api/dogs/{unknown}/photo", "member", {}, None),
+        ("dog photo bad id", "GET", "/api/dogs/x/photo", "member", {}, None),
+        ("existing dog photo (copied from old storage)", "GET", f"/api/dogs/{ctx['photo_dog']}/photo", "member", {}, None),
+        ("admin views existing dog photo", "GET", f"/api/dogs/{ctx['photo_dog']}/photo", "admin", {}, None),
+        ("dog photo of stranger's dog", "GET", f"/api/dogs/{m2dog}/photo", "parity", {}, None),
+        ("admin members", "GET", "/api/admin/members", "admin", {}, None),
+        ("admin members as member", "GET", "/api/admin/members", "member", {}, None),
+        ("admin member dogs", "GET", f"/api/admin/members/{uid}/dogs", "admin", {}, None),
+        ("admin member dogs unknown", "GET", "/api/admin/members/user_nobody/dogs", "admin", {}, None),
+        ("admin member dogs as member", "GET", f"/api/admin/members/{uid}/dogs", "member", {}, None),
+        ("role invalid", "PATCH", f"/api/admin/members/{m2}/role", "admin", J, {"role": "owner"}),
+        ("role as member", "PATCH", f"/api/admin/members/{m2}/role", "member", J, {"role": "admin"}),
+        ("role unknown member", "PATCH", "/api/admin/members/user_nobody/role", "admin", J, {"role": "member"}),
+        ("role missing body", "PATCH", f"/api/admin/members/{m2}/role", "admin", J, None),
+        ("role same value", "PATCH", f"/api/admin/members/{m2}/role", "admin", J, {"role": "member"}),
+    ]
+
+
+VOLATILE = {"id", "created_at", "updated_at", "deletion_requested_at", "deletion_scheduled_for", "joined_at", "left_at"}
+
+
+def norm(v, ids=()):
+    """Ids and times differ per run: keep only whether they are set (and their length for ids)."""
+    if isinstance(v, dict):
+        return {k: (("<set>" if x else x) if k in VOLATILE else norm(x, ids)) for k, x in v.items()}
+    if isinstance(v, list):
+        return [norm(x, ids) for x in v]
+    if isinstance(v, str):
+        for i in ids:
+            v = v.replace(i, "<id>")
+    return v
+
+
+def members_flows(base) -> list:
+    """One full member journey on one server, with the throwaway account parity+clerk_test@example.com."""
+    P, A, J = tok("parity"), tok("admin"), {"Content-Type": "application/json"}
+    out, ids = [], []
+
+    def rec(name, r, raw=False):
+        if raw:
+            body = (hashlib.sha256(r.content).hexdigest(), r.headers.get("content-type"), r.headers.get("cache-control"))
+        else:
+            body = norm(r.json(), ids) if r.content else ""
+        out.append((name, r.status_code, body))
+        return r
+
+    req = lambda m, path, **kw: httpx.request(m, base + path, timeout=60, **kw)  # noqa: E731
+    rec("update profile", req("PATCH", "/api/me", headers={**P, **J},
+                              json={"first_name": " Parity ", "last_name": "Test", "country": "United Kingdom"}))
+    rec("me", req("GET", "/api/me", headers=P))
+    d = rec("add dog", req("POST", "/api/dogs", headers={**P, **J},
+                           json={"name": " TEST_parity ", "breed": "Collie", "date_of_birth": "2020-01-02"})).json()
+    ids.append(d["id"])
+    dog = f"/api/dogs/{d['id']}"
+    rec("edit dog", req("PUT", dog, headers={**P, **J}, json={"name": "TEST_parity 2", "breed": ""}))
+    rec("list dogs", req("GET", "/api/dogs", headers=P))
+    rec("dog photo before upload", req("GET", dog + "/photo", headers=P))
+    png = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 8
+    jpg = b"\xff\xd8\xff\xe0" + bytes(range(256)) * 8
+    rec("upload dog photo", req("POST", dog + "/photo", headers=P, files={"file": ("IMG_0001", png, "application/octet-stream")}))
+    rec("download dog photo", req("GET", dog + "/photo", headers=P), raw=True)
+    rec("admin downloads dog photo", req("GET", dog + "/photo", headers=A), raw=True)
+    rec("replace dog photo", req("POST", dog + "/photo", headers=P, files={"file": ("b.jpg", jpg, "image/jpeg")}))
+    rec("download replaced photo", req("GET", dog + "/photo", headers=P), raw=True)
+    rec("upload my photo", req("POST", "/api/me/photo", headers=P, files={"file": ("me.jpg", jpg, "image/jpeg")}))
+    rec("download my photo", req("GET", "/api/me/photo", headers=P), raw=True)
+    rec("remove my photo", req("DELETE", "/api/me/photo", headers=P))
+    rec("my photo after removal", req("GET", "/api/me/photo", headers=P))
+    rec("export", req("GET", "/api/me/export", headers=P))
+    members = req("GET", "/api/admin/members", headers=A).json()
+    mine = [m for m in members["members"] if m["email"].startswith("parity+")]
+    out.append(("admin sees member with 1 dog", 200, (members["roles"], norm(mine))))
+    rec("admin member dogs", req("GET", f"/api/admin/members/{mine[0]['user_id']}/dogs", headers=A))
+    rec("admin edits dog", req("PUT", dog, headers={**A, **J}, json={"name": "TEST_parity 3"}))
+    rec("delete dog", req("DELETE", dog, headers=P))
+    rec("dog gone", req("GET", dog + "/photo", headers=P))
+    rec("request deletion", req("POST", "/api/me/delete-request", headers={**P, **J}, json={"confirm": True}))
+    rec("dogs while pending", req("GET", "/api/dogs", headers=P))
+    rec("profile edit while pending", req("PATCH", "/api/me", headers={**P, **J}, json={}))
+    rec("me while pending", req("GET", "/api/me", headers=P))
+    rec("export while pending", req("GET", "/api/me/export", headers=P))
+    rec("restore", req("POST", "/api/me/restore", headers=P))
+    rec("restore again", req("POST", "/api/me/restore", headers=P))
+    rec("dogs after restore", req("GET", "/api/dogs", headers=P))
+    return out
+
+
 def call(base, method, path, who, headers, body):
     h = {**(tok(who) if who not in (None, "bad") else {}), **headers}
     if who == "bad":
@@ -126,7 +258,14 @@ def main():
     ctx = {"slug": skills[0]["slug"], "monthly": httpx.get(a.fastapi + "/api/config", timeout=30).json().get("monthly_skill_slug") or skills[0]["slug"]}
     from dotenv import dotenv_values
     ctx["origin"] = (dotenv_values("/app/backend/.env").get("CORS_ORIGINS") or "*").split(",")[0].strip()
-    cases = {"core": core_cases}[a.group](ctx)
+    if a.group == "members":
+        mdogs = httpx.get(a.fastapi + "/api/dogs", headers=tok("member"), timeout=30).json()
+        m2dogs = httpx.get(a.fastapi + "/api/dogs", headers=tok("member2"), timeout=30).json()
+        ctx["photo_dog"] = next((d["id"] for d in mdogs if d["has_photo"]), mdogs[0]["id"])
+        ctx.update(dog=mdogs[0]["id"], m2dog=m2dogs[0]["id"] if m2dogs else "7f0c6a2e-0000-4c39-9b1a-1a2b3c4d5e6f",
+                   uid=httpx.get(a.fastapi + "/api/me", headers=tok("member"), timeout=30).json()["user_id"],
+                   m2=httpx.get(a.fastapi + "/api/me", headers=tok("member2"), timeout=30).json()["user_id"])
+    cases = {"core": core_cases, "members": members_cases}[a.group](ctx)
     failures = 0
     for name, method, path, who, headers, body in cases:
         f, d = call(a.fastapi, method, path, who, headers, body), call(a.django, method, path, who, headers, body)
@@ -139,8 +278,9 @@ def main():
             diffs.append(f"body {str(f[1])[:300]} vs {str(d[1])[:300]}")
         diffs += [f"header {k}: {f[2].get(k)!r} vs {d[2].get(k)!r}" for k in sorted(set(f[2]) | set(d[2])) if f[2].get(k) != d[2].get(k)]
         print(f"DIFF  {name}: " + " | ".join(diffs))
-    if a.group == "core":
-        for (name, *fv), (_, *dv) in zip(core_flows(a.fastapi), core_flows(a.django)):
+    flows = {"core": core_flows, "members": members_flows}[a.group]
+    if True:
+        for (name, *fv), (_, *dv) in zip(flows(a.fastapi), flows(a.django)):
             cases.append(name)
             if fv == dv:
                 print(f"SAME  {fv[0]}  flow: {name}")

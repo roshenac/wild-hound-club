@@ -9,5 +9,9 @@
   "/api/admin/content/about(\\?|$)",
   "/api/admin/files(/[^/?]+)?(\\?|$)",
   "/api/files/[^/?]+(\\?|$)",
-  "/api/signup-status(\\?|$)"
+  "/api/signup-status(\\?|$)",
+  "/api/me(/(photo|export|delete-request|restore))?(\\?|$)",
+  "/api/dogs(\\?|$)",
+  "/api/dogs/[^/?]+(/photo)?(\\?|$)",
+  "/api/admin/members(/[^/?]+/(dogs|role))?(\\?|$)"
 ]

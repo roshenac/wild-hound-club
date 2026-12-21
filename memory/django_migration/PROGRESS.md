@@ -174,9 +174,64 @@ Findings:
 **Known deviation:** `/api/brand/logo-abc.png` (not a number) returns 404 in Django. FastAPI returns 422 (int path
 parsing). The frontend never requests it.
 
-## Next: Stage 2 (Members and dogs)
-- `/me` (profile, photo, terms, export, deletion and restore).
-- Dogs and photos, and favourites.
-- Admin members and roles.
-- The purge job.
-- Parity group `members` + tests.
+## Stage 2: Members and dogs (DONE: offline tests, parity, live R2 and the React app all pass)
+**17 endpoints** on Django (31 of the 158 so far), in `apps/accounts/views.py`:
+- My Account: `GET/PATCH /me`, `POST/GET/DELETE /me/photo`, `GET /me/export`, `POST /me/delete-request`, `POST /me/restore`.
+- Dogs: `GET/POST /dogs`, `PUT/DELETE /dogs/{id}`, `POST/GET /dogs/{id}/photo`.
+- Admin: `GET /admin/members`, `GET /admin/members/{id}/dogs`, `PATCH /admin/members/{id}/role`.
+
+Supporting code:
+- `apps/accounts/members.py`: data access, photo checks, erasure.
+- `apps/accounts/export.py`: the GDPR export.
+- `apps/accounts/purge.py` + `manage.py purge_accounts`: the account purge.
+- `apps/training/progress.py`: the membership unlocks a paying member's new dog gets.
+- `manage.py copy_legacy_storage`: copies files from the old storage into Django's, under the same paths.
+
+Moved to later stages:
+- `/dogs/{id}/skills|overview|achievements` and the skill favourite go to Stage 3 (training).
+- Adventure favourites go with Explore.
+- Terms acceptance is checked inside bookings and payments, so it moves with them.
+
+Retention and deletion rules: `RETENTION.md`.
+
+**Evidence**
+- `pytest -c pytest-django.ini`: **27 passed** (12 Stage 2 + 15 Stage 1), 4 skipped (the live checks).
+  - The purge test checks every table that links to a member or a dog.
+  - Also covered: member vs admin permissions, pod co-member photo access, the photo type and size checks.
+- `LIVE_PROVIDER_CHECKS=1 ... test_live_providers.py`: **4 passed** on the real R2 bucket.
+  - Dog photo upload, download, replace (old object erased) and dog deletion (erased).
+  - Profile photo upload and removal, and the purge erasing what was left.
+- `parity.py --group members`: **82/82 identical**.
+  - 53 error and permission cases, using the member, member2 and admin accounts.
+  - 29 flow steps with the throwaway parity account (add, edit, photos, export, delete request, lockout, restore).
+  - Includes the full export of a member with data in 22 of 24 sections.
+  - `--group core` is still 47/47.
+- React on Django (Vite dev server at localhost:3000; Django's access log confirms it served the calls).
+  - Profile edit, and profile photo upload and remove.
+  - Add a dog with a photo, edit it, delete it.
+  - Download my data, and the refused only-admin deletion.
+  - A member's delete request, lockout screen and restore.
+  - The admin member list, member detail sheet (dog photos) and role change both ways.
+  - No unexpected errors.
+- `yarn typecheck` passes.
+
+**Found and fixed**
+- When a field check failed with a custom message (e.g. a future date of birth), Django answered 500 instead of
+  422. The shared encoder now turns the error object into `{}`, as FastAPI does.
+- Photos uploaded through FastAPI live in the old platform storage, so Django returned 404 for them.
+  `copy_legacy_storage` copied all 16 referenced files into the preview's local storage (repeatable, read-only on the
+  old side). It must be run against R2 at cutover.
+- `backend/var/` (Django local storage) was not git-ignored, and 6 Stage 1 test images were tracked. It is now
+  ignored and untracked.
+
+**Kept as in FastAPI** (findings, not changed):
+- A dog name of only spaces is accepted and saved empty.
+- The export's dogs section reports `has_photo: false`.
+- The last-admin check counts admins with a pending deletion.
+
+**Not yet done:** the 6-hourly purge schedule in Django arrives with Celery Beat (jobs stage). Until then the preview's
+purge is still FastAPI's loop. The Django command is complete and tested.
+
+## Next: Stage 3 (Training and rewards)
+- Skills on a dog (cards, overview, achievements), levels and stage checks, practice logs and media.
+- Points, passes, certificates, rewards and claims, the skill favourite, admin unlocks and approvals.

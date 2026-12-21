@@ -1,6 +1,7 @@
 """URL root. Every /api path keeps the FastAPI app's URL. Feature groups are added stage by stage."""
 from django.urls import re_path
 
+from apps.accounts.views import urlpatterns as accounts_urls
 from apps.content.views import urlpatterns as content_urls
 from apps.core.api import not_found
 from apps.core.views import urlpatterns as core_urls
@@ -10,6 +11,7 @@ urlpatterns = [
     *core_urls,
     *training_urls,
     *content_urls,
+    *accounts_urls,
     re_path(r"^api/.*$", not_found),  # unknown /api path -> 404 {"detail": "Not Found"}, as FastAPI
 ]
 

@@ -47,6 +47,55 @@ def test_admin_upload_download_delete_through_api_on_s3(client, monkeypatch, fak
     storage.delete_object(AdminFile.objects.get(id=f["id"]).storage_path)  # tidy the bucket (the API soft-deletes)
 
 
+@pytest.mark.django_db
+def test_dog_and_profile_photos_on_s3(client, monkeypatch, fakes):
+    """Stage 2 on the real bucket: dog photo upload -> download -> replace (old object erased) -> dog deleted
+    (photo erased); profile photo upload -> download -> remove (erased); account purge erases what is left."""
+    import datetime as dt
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from django.utils import timezone
+    from apps.accounts import purge
+    from apps.core import storage
+    from apps.data.models import Dog, User
+    monkeypatch.setenv("STORAGE_BACKEND", "s3")
+    monkeypatch.setattr(purge, "delete_clerk_user", lambda uid: None)
+
+    def exists(path):
+        try:
+            storage.get_object(path)
+            return True
+        except storage.StorageError:
+            return False
+
+    def up(url, data):
+        return client.post(url, {"file": SimpleUploadedFile("TEST_live", data, content_type="image/jpeg")}, **H("user_member"))
+
+    jpg, png = b"\xff\xd8\xff\xe0" + os.urandom(4096), b"\x89PNG\r\n\x1a\n" + os.urandom(4096)
+    dog = client.post("/api/dogs", {"name": "TEST_live dog"}, content_type="application/json", **H("user_member")).json()
+    url = f"/api/dogs/{dog['id']}/photo"
+    assert up(url, jpg).status_code == 200
+    first = Dog.objects.get(id=dog["id"]).photo_path
+    got = client.get(url, **H("user_member"))
+    assert (got.status_code, got.content, got["Content-Type"]) == (200, jpg, "image/jpeg")
+    assert up(url, png).status_code == 200
+    second = Dog.objects.get(id=dog["id"]).photo_path
+    assert client.get(url, **H("user_member")).content == png and exists(second) and not exists(first)
+    assert client.delete(f"/api/dogs/{dog['id']}", **H("user_member")).status_code == 204
+    assert not exists(second)
+    assert up("/api/me/photo", jpg).status_code == 200
+    mine = User.objects.get(user_id="user_member").photo_path
+    assert client.get("/api/me/photo", **H("user_member")).content == jpg
+    assert client.delete("/api/me/photo", **H("user_member")).status_code == 200 and not exists(mine)
+    # purge: a dog photo and a profile photo left in the bucket are erased with the account
+    dog = client.post("/api/dogs", {"name": "TEST_live dog 2"}, content_type="application/json", **H("user_member")).json()
+    up(f"/api/dogs/{dog['id']}/photo", jpg), up("/api/me/photo", png)
+    left = [Dog.objects.get(id=dog["id"]).photo_path, User.objects.get(user_id="user_member").photo_path]
+    assert all(exists(p) for p in left)
+    client.post("/api/me/delete-request", {"confirm": True}, content_type="application/json", **H("user_member"))
+    assert purge.purge_due(timezone.now() + dt.timedelta(days=31))["removed"] == 1
+    assert not any(exists(p) for p in left)
+
+
 def test_resend_real_send(monkeypatch):
     """Proves the API key and the integration. Sent from Resend's own test sender, because EMAIL_FROM_ADDRESS must be
     on a domain verified in Resend before real member emails can go out (set LIVE_FROM_OWN_DOMAIN=1 to use it)."""

@@ -97,3 +97,6 @@ credentials.json
 /.pgdata/
 /.venv-django/
 /.backups/
+
+# Django local file storage (uploaded member photos and files; never commit)
+backend/var/

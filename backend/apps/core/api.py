@@ -9,8 +9,12 @@ Usage:
     def list_skills(request): ...
     urlpatterns = [api_path("skills", list_skills, other_method_endpoint)]
 """
+import datetime as dt
 import json
 import logging
+import uuid
+from decimal import Decimal
+from enum import Enum
 from http import HTTPStatus
 from typing import Any, Callable, Optional
 
@@ -52,7 +56,7 @@ def exception_handler(exc, context):
     if isinstance(exc, ApiError):
         return Response({"detail": exc.detail}, status=exc.status, headers=exc.headers)
     if isinstance(exc, RequestInvalid):
-        return Response({"detail": to_jsonable_python(exc.errors)}, status=422)
+        return Response({"detail": jsonable(exc.errors)}, status=422)
     if isinstance(exc, (drf_exc.NotFound,)):
         return Response({"detail": "Not Found"}, status=404)
     if isinstance(exc, drf_exc.MethodNotAllowed):
@@ -155,6 +159,33 @@ def not_found(request, *args, **kwargs):
 
 def server_error(request, *args, **kwargs):
     return HttpResponse("Internal Server Error", status=500, content_type="text/plain; charset=utf-8")
+
+
+def jsonable(obj: Any) -> Any:
+    """FastAPI's jsonable_encoder for plain data: what a FastAPI endpoint returning a dict sent (datetimes as
+    isoformat(), Decimal as int or float, UUID as str)."""
+    if isinstance(obj, dict):
+        return {str(k): jsonable(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple, set, frozenset)):
+        return [jsonable(v) for v in obj]
+    if isinstance(obj, (dt.datetime, dt.date, dt.time)):
+        return obj.isoformat()
+    if isinstance(obj, dt.timedelta):
+        return obj.total_seconds()
+    if isinstance(obj, uuid.UUID):
+        return str(obj)
+    if isinstance(obj, Decimal):
+        return int(obj) if obj.as_tuple().exponent >= 0 else float(obj)
+    if isinstance(obj, Enum):
+        return obj.value
+    if isinstance(obj, bytes):
+        return obj.decode()
+    if obj is None or isinstance(obj, (str, int, float, bool)):
+        return obj
+    try:  # anything else, as FastAPI does: dict(obj), else vars(obj) (a ValueError in an error's ctx becomes {})
+        return jsonable(dict(obj))
+    except Exception:
+        return jsonable(vars(obj))
 
 
 def row(obj) -> dict:

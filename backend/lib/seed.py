@@ -81,6 +81,40 @@ async def seed_walks() -> None:
             **w, "id": str(uuid.uuid4()), "image_file_id": None, "active": True, "created_at": now}}, upsert=True)
 
 
+LEVEL_FOCUS = {
+    1: "Teaching basics: introduce the skill somewhere calm and easy, in short sessions that end on a win.",
+    2: "Building reliability: make it dependable with a little more distance, duration or distraction.",
+    3: "Real-world practice: use the skill on real walks and routes.",
+    4: "Pass criteria: show this reliably, then submit it for a Wild Hound trainer to confirm.",
+    5: "Optional extra challenge beyond Mastery. Never required to complete the skill or earn the certificate.",
+}
+
+
+def _sentences(text: str) -> list[str]:
+    import re
+    return [s.strip() for s in re.split(r"(?<=[.!?])\s+(?=[A-Z\"])", text) if s.strip()]
+
+
+async def fill_skill_content() -> None:
+    """Fill stage content from the Wild Hound skill guide (assets/skill_content.json). Only fields still holding the
+    placeholder (or an empty exercise list) are filled, so anything an admin has written is never overwritten."""
+    content = json.loads((Path(__file__).parent.parent / "assets" / "skill_content.json").read_text())
+    async for sk in db.skills.find({"slug": {"$in": list(content)}}, {"_id": 0, "slug": 1, "stages": 1}):
+        c, changed = content[sk["slug"]], False
+        for st in sk["stages"]:
+            n = st["number"]
+            text = c["stretch"] if n == 5 else c["levels"].get(str(n), "")
+            if not text:
+                continue
+            for field, value in {"objectives": LEVEL_FOCUS.get(n, ""), "instructions": "", "guidance": ""}.items():
+                if st.get(field, "") == PLACEHOLDER:
+                    st[field], changed = value, True
+            if not [e for e in st.get("exercises", []) if e.strip()]:
+                st["exercises"], changed = _sentences(text), True
+        if changed:
+            await db.skills.update_one({"slug": sk["slug"]}, {"$set": {"stages": sk["stages"]}})
+
+
 async def seed_defaults() -> None:
     now = datetime.now(timezone.utc)
     await seed_walks()
@@ -102,6 +136,9 @@ async def seed_defaults() -> None:
             for st, (n, t, p, o) in zip(stages, STAGES):
                 st.update({"title": t, "optional": o})
             await db.skills.update_one({"slug": sk["slug"]}, {"$set": {"stages": stages}})
+    await fill_skill_content()
+    from lib.progress import backfill_log_points
+    await backfill_log_points()
     for key, order, title, threshold, reward, kind in MILESTONES:
         await db.milestones.update_one({"key": key}, {"$setOnInsert": {
             "key": key, "order": order, "title": title, "threshold": threshold,

@@ -7,7 +7,7 @@ from starlette.concurrency import run_in_threadpool
 
 from lib.auth import current_member
 from lib.db import db
-from lib.progress import active_skills, dog_points, rank_milestones, unlocked_slugs
+from lib.progress import active_skills, dog_points, master_requirements, rank_milestones, unlocked_slugs
 from models.core import (Activity, Dog, DogIn, NextRank, Overview, RankInfo, SkillCard, SkillRef)
 from storage import APP_NAME, IMAGE_TYPES, get_object, put_object
 
@@ -164,8 +164,9 @@ async def dog_overview(dog_id: str, member: dict = Depends(current_member)):
     unlocked = await unlocked_slugs(dog_id, skills)
     points = await dog_points(dog_id)
     ranks = await rank_milestones()
-    reached = [r for r in ranks if r["threshold"] is not None and points >= r["threshold"]]
-    upcoming = [r for r in ranks if r["threshold"] is not None and points < r["threshold"]]
+    master_ok = (await master_requirements(dog_id))[0]
+    reached = [r for r in ranks if r["threshold"] is not None and points >= r["threshold"] and (r["key"] != "trail-dog-master" or master_ok)]
+    upcoming = [r for r in ranks if r["threshold"] is not None and r not in reached]
     current = reached[-1] if reached else None
     base = current["threshold"] if current else 0
     nxt = upcoming[0] if upcoming else None
@@ -175,7 +176,7 @@ async def dog_overview(dog_id: str, member: dict = Depends(current_member)):
     return Overview(
         dog_id=dog_id, points=points,
         rank=RankInfo(title=current["title"], threshold=base) if current else RankInfo(),
-        next_rank=NextRank(title=nxt["title"], threshold=nxt["threshold"], points_to_go=nxt["threshold"] - points) if nxt else None,
+        next_rank=NextRank(title=nxt["title"], threshold=nxt["threshold"], points_to_go=max(0, nxt["threshold"] - points)) if nxt else None,
         progress_pct=max(0, min(100, pct)),
         skills_unlocked=len([s for s in skills if s["slug"] in unlocked]),
         skills_total=len(skills),

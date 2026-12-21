@@ -19,7 +19,7 @@ from starlette.concurrency import run_in_threadpool
 
 from lib.auth import current_member, require_role
 from lib.db import db
-from lib.progress import unlocked_slugs
+from lib.progress import sync_log_points, unlocked_slugs
 from models.core import FavouriteIn, SkillDetail, Stage, UTCDateTime
 from models.pods import LogMedia, PracticeLogIn, TrainingLog
 from routers.pods import MEDIA_TYPES, MAX_VIDEO_BYTES, _first_name, notify
@@ -300,10 +300,12 @@ async def favourite_skill(slug: str, body: FavouriteIn, me: dict = Depends(curre
 
 @router.delete("/training-logs/{log_id}", status_code=204)
 async def delete_log(log_id: str, me: dict = Depends(current_member)):
-    res = await db.training_logs.update_one({"id": log_id, "owner_id": me["user_id"], "is_deleted": {"$ne": True}},
-                                            {"$set": {"is_deleted": True, "deleted_at": datetime.now(timezone.utc)}})
-    if not res.matched_count:
+    doc = await db.training_logs.find_one_and_update({"id": log_id, "owner_id": me["user_id"], "is_deleted": {"$ne": True}},
+                                                     {"$set": {"is_deleted": True, "deleted_at": datetime.now(timezone.utc)}},
+                                                     projection={"_id": 0, "dog_id": 1, "date": 1})
+    if not doc:
         raise HTTPException(404, "Session not found")
+    await sync_log_points(doc["dog_id"], doc["date"])
     return Response(status_code=204)
 
 
@@ -338,6 +340,7 @@ async def create_log(body: PracticeLogIn, me: dict = Depends(current_member)):
     dog = await _validate_log(body, me)
     log = TrainingLog(owner_id=me["user_id"], owner_name=_first_name(me), dog_name=dog["name"], **body.model_dump())
     await db.training_logs.insert_one({**log.model_dump(), "date": body.date.isoformat(), "is_deleted": False})
+    await sync_log_points(dog["id"], body.date.isoformat())
     return log
 
 
@@ -352,13 +355,18 @@ async def update_log(log_id: str, body: PracticeLogIn, me: dict = Depends(curren
         changes["dog_id"] = doc["dog_id"]  # pod sessions stay with the pod's dog
         changes["dog_name"] = doc.get("dog_name", "")
     await db.training_logs.update_one({"id": log_id}, {"$set": changes})
+    for dog_id, day in {(doc["dog_id"], doc["date"]), (changes["dog_id"] if "dog_id" in changes else dog["id"], changes["date"])}:
+        await sync_log_points(dog_id, day)
     return TrainingLog(**{**doc, **changes})
 
 
 @router.post("/training-logs/bulk-delete", status_code=204)
 async def bulk_delete(body: BulkIds, me: dict = Depends(current_member)):
+    docs = await db.training_logs.find({"id": {"$in": body.ids}, "owner_id": me["user_id"]}, {"_id": 0, "dog_id": 1, "date": 1}).to_list(1000)
     await db.training_logs.update_many({"id": {"$in": body.ids}, "owner_id": me["user_id"]},
                                        {"$set": {"is_deleted": True, "deleted_at": datetime.now(timezone.utc)}})
+    for dog_id, day in {(d["dog_id"], d["date"]) for d in docs}:
+        await sync_log_points(dog_id, day)
     return Response(status_code=204)
 
 

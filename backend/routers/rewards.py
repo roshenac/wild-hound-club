@@ -11,7 +11,7 @@ from pymongo.errors import DuplicateKeyError
 
 from lib.auth import current_member, require_role
 from lib.db import db
-from lib.progress import dog_points
+from lib.progress import dog_points, master_requirements
 from models.core import UTCDateTime
 from routers.pods import _first_name, notify
 from routers.training import _achieve, _own_dog
@@ -89,7 +89,11 @@ def _physical(reward: str) -> bool:
 
 async def _eligibility(m: dict, dog: dict, points: int) -> tuple[bool, str]:
     if m.get("threshold") is not None:
-        return points >= m["threshold"], f"{min(points, m['threshold'])}/{m['threshold']} pts"
+        note = f"{min(points, m['threshold'])}/{m['threshold']} pts"
+        if m["key"] == "trail-dog-master":
+            ready, extra = await master_requirements(dog["id"])
+            return points >= m["threshold"] and ready, f"{note} · {extra}"
+        return points >= m["threshold"], note
     if m["key"] == "membership-active":
         owner = await db.users.find_one({"user_id": dog["owner_id"]}, {"_id": 0}) or {}
         return owner.get("membership_status") == "active", "Needs an active membership"

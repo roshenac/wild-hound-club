@@ -256,6 +256,8 @@ async def log_pod_session(pod_id: str, body: TrainingLogIn, me: dict = Depends(c
     log = TrainingLog(owner_id=me["user_id"], owner_name=_first_name(me), dog_id=mine["dog_id"],
                       dog_name=dog["name"] if dog else "", pod_id=pod_id, skill_slug=pod.get("skill_slug"), **body.model_dump())
     await db.training_logs.insert_one({**log.model_dump(), "date": body.date.isoformat()})
+    from lib.progress import sync_log_points
+    await sync_log_points(log.dog_id, body.date.isoformat())
     if await db.training_logs.count_documents({"dog_id": mine["dog_id"], "is_deleted": {"$ne": True}}) >= 10:
         try:
             await db.achievements.insert_one({"id": str(uuid.uuid4()), "key": f"consistency-club:{mine['dog_id']}",

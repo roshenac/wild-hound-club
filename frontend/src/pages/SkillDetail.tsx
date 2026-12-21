@@ -136,14 +136,18 @@ export default function SkillDetail() {
                   </p>
                 ) : (<>
                 <dl className="mt-3 grid gap-2 text-sm">
-                  <div>
-                    <dt className="text-[11px] tracking-[0.08em] text-sage uppercase">Objectives</dt>
-                    <dd className="whitespace-pre-line text-forest/80">{st.objectives}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-[11px] tracking-[0.08em] text-sage uppercase">Instructions</dt>
-                    <dd className="whitespace-pre-line text-forest/80">{st.instructions}</dd>
-                  </div>
+                  {st.objectives && (
+                    <div>
+                      <dt className="text-[11px] tracking-[0.08em] text-sage uppercase">Objectives</dt>
+                      <dd className="whitespace-pre-line text-forest/80" data-testid={`skill-stage-${st.number}-objectives`}>{st.objectives}</dd>
+                    </div>
+                  )}
+                  {st.instructions && (
+                    <div>
+                      <dt className="text-[11px] tracking-[0.08em] text-sage uppercase">Instructions</dt>
+                      <dd className="whitespace-pre-line text-forest/80">{st.instructions}</dd>
+                    </div>
+                  )}
                   {st.guidance && (
                     <div>
                       <dt className="text-[11px] tracking-[0.08em] text-sage uppercase">Trainer guidance</dt>

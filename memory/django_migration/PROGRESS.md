@@ -73,15 +73,76 @@ a GitHub Actions check plus checks here; development seed = catalogue only).
 **Preview Postgres fix:** `scripts/pg_preview.sh` now waits for the postgres OS user and binaries after a pod resume,
 supervisor retries 10 times, and the `wildhound` role has CREATEDB (needed for test databases).
 
-## Next: Stage 1 (Core platform)
-- Clerk authentication class.
-- Member setup on first sign-in, the sign-up gate, roles.
-- Permissions.
-- Pydantic↔DRF bridge with FastAPI-identical errors (422 `{detail:[{loc,msg,type}]}`).
-- Security, no-store and CORS middleware, plus the Redis rate limit.
-- Clerk proxy.
-- Config, catalogue, brand, About and file endpoints.
-- Storage interface (S3/R2/MinIO + local) and email interface (Resend + console).
-- Golden-response parity harness recorded against FastAPI.
+## Stage 1: Core platform (DONE locally; live R2/Resend checks waiting for your keys)
 
-This stage needs the user's Resend key and S3/R2 bucket, collected through a secure card.
+**Built (backend/apps/core unless noted)**
+- `api.py`: the DRF bridge. The `@endpoint(method, access=, body=, response=, status=, file=)` decorator and
+  `api_path` / `api_re_path` routes.
+  - Bodies and responses use the existing Pydantic models, so the JSON is identical.
+  - FastAPI's error shapes are kept: `{"detail": ...}` and 422 `{"detail": [{type, loc, msg, input, ctx}]}`.
+  - Unknown `/api` paths return 404, wrong methods return 405, and responses are JSON only.
+- `clerk.py`: Clerk RS256 token verification through JWKS (Bearer header or `__session` cookie),
+  `/api/clerk/config`, and the production `/api/__clerk/*` proxy. The Emergent user agent was removed.
+- `access.py`: the member is set up on first sign-in (role from `ADMIN_EMAIL` verified addresses), plus the sign-up
+  gate, the pending-deletion lock, the preview/live environment split, and the access levels public | clerk |
+  member | admin.
+- `middleware.py`:
+  - rate limits (600/min, 120 writes/min, 40 uploads per 10 min), **shared through Redis** (`REDIS_URL`), with
+    in-memory fallback
+  - `RATE_LIMIT_PROXY_HOPS` for nginx/Docker
+  - security headers and `no-store` + `Vary`
+  - CORS reproducing Starlette exactly, including preflights
+- `storage.py`: `STORAGE_BACKEND=local` (default; `var/storage`) or `s3` (R2/AWS/MinIO via `S3_*`). Object paths
+  are unchanged.
+- `mailer.py`: `EMAIL_BACKEND=resend` (your account: `RESEND_API_KEY`, `EMAIL_FROM_ADDRESS`), `smtp` (Mailpit in
+  Docker), `console` (default), `file` or `memory`. The safety guard and idempotency keys are kept.
+- `brand.py`: the logos are bundled in `backend/assets/brand` (no Emergent CDN). Email logos use
+  `APP_URL/api/brand/logo-192.png`.
+- `accounts/welcome.py`: the welcome email (same content). It is claimed atomically and sent after commit; it moves
+  to Celery in Stage 6.
+- Endpoints ported (16 + 5 proxy methods):
+  - `/api/`, `/api/clerk/config`, `/api/__clerk/*`, `/api/brand/logo-{192,512}.png`
+  - `/api/config`, `/api/milestones`, `/api/skills`, `/api/skills/{slug}`, `/api/admin/config/monthly-skill`
+  - `/api/content/about` (GET), `/api/admin/content/about` (PUT)
+  - `/api/admin/files` (GET/POST), `/api/admin/files/{id}` (DELETE), `/api/files/{id}`
+  - `/api/signup-status`
+- Shared pure-data modules: `lib/content_defaults.py`, `lib/shop_catalogue.py`.
+
+**Preview services**
+- `django` (gunicorn, 2 workers, `127.0.0.1:8002`, dev settings, local storage, console email) and `redis`, both in
+  `/etc/supervisor/conf.d/django.conf`.
+- FastAPI is still on 8001 and serves the frontend (the rollback option).
+
+**Evidence**
+- `apps/core/parity.py --group core` gives **41/41 identical** between FastAPI and Django. It covers status, JSON
+  body and headers (cache, vary, security, content-type, disposition, CORS), with no token, a bad token, a bad
+  cookie, member and admin callers. Cases include:
+  - 401, 403, 404 and 405 answers
+  - 422 for no body, bad JSON, wrong type and missing field
+  - duplicate About ids
+  - uploads with no file, the wrong type, or an empty file
+  - logo bytes
+  - unknown path
+  - CORS simple and preflight requests, allowed and disallowed
+- `pytest -c pytest-django.ini` gives **15 passed** (8 Stage 0 + 7 Stage 1). Stage 1 covers:
+  - sign-in errors, the cookie and Clerk not being configured
+  - first sign-in roles, and the welcome email sent exactly once
+  - the sign-up gate (admins still allowed), and the deletion lock
+  - error shapes
+  - rate limits in memory **and through real Redis**
+  - the admin file upload → download → delete round trip on local storage
+  - the email guard, and Resend headers/payload/errors (mocked HTTP)
+- The FastAPI Postgres tests still pass (9/9 spot check) and the frontend typecheck is clean.
+
+**Not yet verified (needs your keys):** a live R2/S3 upload and download, and a live Resend send. The production
+Clerk proxy needs `pk_live_` keys, so it gets tested at deployment.
+
+**Known deviation:** `/api/brand/logo-abc.png` (not a number) returns 404 in Django. FastAPI returns 422 (int path
+parsing). The frontend never requests it.
+
+## Next: Stage 2 (Members and dogs)
+- `/me` (profile, photo, terms, export, deletion and restore).
+- Dogs and photos, and favourites.
+- Admin members and roles.
+- The purge job.
+- Parity group `members` + tests.

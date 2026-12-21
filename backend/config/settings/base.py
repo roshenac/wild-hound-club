@@ -68,6 +68,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "apps.core.middleware.ApiMiddleware",  # rate limits, security headers, no-store, CORS (as the FastAPI app)
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -105,10 +106,19 @@ STATIC_URL = "/django-static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 REST_FRAMEWORK = {
+    # Sign-in and access levels are applied per endpoint (apps.core.access); responses are JSON only, like FastAPI.
     "DEFAULT_AUTHENTICATION_CLASSES": [],
     "DEFAULT_PERMISSION_CLASSES": [],
     "UNAUTHENTICATED_USER": None,
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.MultiPartParser", "rest_framework.parsers.FormParser"],
+    "EXCEPTION_HANDLER": "apps.core.api.exception_handler",
 }
+APPEND_SLASH = False
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+DATA_UPLOAD_MAX_MEMORY_SIZE = 110 * 1024 * 1024  # largest upload (training videos) + margin; nginx enforces too
+FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
+REDIS_URL = env("REDIS_URL")
 
 LOGGING = {
     "version": 1,

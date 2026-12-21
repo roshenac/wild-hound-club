@@ -1,12 +1,17 @@
-"""URL root. /api/* is ported here stage by stage (Stages 1-6); /django-admin/ arrives in Stage 7."""
-from django.http import JsonResponse
-from django.urls import path
+"""URL root. Every /api path keeps the FastAPI app's URL. Feature groups are added stage by stage."""
+from django.urls import re_path
 
-
-def api_root(request):
-    return JsonResponse({"message": "Wild Hound Club API"})
-
+from apps.content.views import urlpatterns as content_urls
+from apps.core.api import not_found
+from apps.core.views import urlpatterns as core_urls
+from apps.training.views import urlpatterns as training_urls
 
 urlpatterns = [
-    path("api/", api_root),
+    *core_urls,
+    *training_urls,
+    *content_urls,
+    re_path(r"^api/.*$", not_found),  # unknown /api path -> 404 {"detail": "Not Found"}, as FastAPI
 ]
+
+handler404 = "apps.core.api.not_found"
+handler500 = "apps.core.api.server_error"

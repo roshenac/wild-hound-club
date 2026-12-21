@@ -6,6 +6,8 @@ PGBIN=/usr/lib/postgresql/15/bin
 DATA=/app/.pgdata
 SOCK=/var/run/postgresql
 
+# On a pod resume the postgres OS user/package can appear a little after supervisor starts us: wait for it.
+for _ in $(seq 180); do id postgres >/dev/null 2>&1 && [ -x "$PGBIN/postgres" ] && break; sleep 1; done
 mkdir -p "$DATA" "$SOCK"
 chown postgres:postgres "$DATA" "$SOCK"
 chmod 700 "$DATA"

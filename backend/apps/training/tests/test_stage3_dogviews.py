@@ -45,3 +45,20 @@ def test_dog_training_views(client):
         assert client.get(f"{url}/{part}", **H("user_admin")).status_code == 200  # admin sees every dog
         assert client.get(f"/api/dogs/x/{part}", **H("user_member")).status_code == 404
         assert client.get(f"{url}/{part}").status_code == 401
+
+
+def test_skill_favourite(client):
+    seed_all()
+    signin(client, "user_member")
+    slug = client.get("/api/skills", **H("user_member")).json()[0]["slug"]
+    url = f"/api/skills/{slug}/favourite"
+    J = "application/json"
+    assert client.put(url, {"favourite": True}, content_type=J, **H("user_member")).status_code == 204
+    assert client.put(url, {"favourite": True}, content_type=J, **H("user_member")).status_code == 204  # idempotent
+    assert client.get("/api/me", **H("user_member")).status_code == 200
+    from apps.data.models import UserFavouriteSkill
+    assert list(UserFavouriteSkill.objects.filter(user_id="user_member").values_list("skill_slug_id", flat=True)) == [slug]
+    assert client.put(url, {"favourite": False}, content_type=J, **H("user_member")).status_code == 204
+    assert not UserFavouriteSkill.objects.filter(user_id="user_member").exists()
+    assert client.put("/api/skills/nope/favourite", {"favourite": True}, content_type=J, **H("user_member")).json() == {"detail": "Skill not found"}
+    assert client.put(url, {"favourite": "maybe"}, content_type=J, **H("user_member")).status_code == 422

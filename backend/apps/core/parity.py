@@ -141,6 +141,15 @@ def training_cases(ctx):
         for d in dogs:
             for part in ("skills", "overview", "achievements", "rewards", "points-history"):
                 out.append((f"{who} dog {d[:8]} {part}", "GET", f"/api/dogs/{d}/{part}", who, {}, None))
+    J, slug = {"Content-Type": "application/json"}, ctx["slug"]
+    out += [("favourite unknown skill", "PUT", "/api/skills/nope/favourite", "parity", J, {"favourite": True}),
+            ("favourite bad body", "PUT", f"/api/skills/{slug}/favourite", "parity", J, {"favourite": "maybe"}),
+            ("favourite no body", "PUT", f"/api/skills/{slug}/favourite", "parity", J, None),
+            ("favourite no token", "PUT", f"/api/skills/{slug}/favourite", None, J, {"favourite": True}),
+            ("favourite on", "PUT", f"/api/skills/{slug}/favourite", "parity", J, {"favourite": True}),
+            ("favourite on again", "PUT", f"/api/skills/{slug}/favourite", "parity", J, {"favourite": True}),
+            ("favourite off", "PUT", f"/api/skills/{slug}/favourite", "parity", J, {"favourite": False}),
+            ("favourite off again", "PUT", f"/api/skills/{slug}/favourite", "parity", J, {"favourite": False})]
     d = ctx["mdogs"][0]
     for part in ("skills", "overview", "achievements", "rewards", "points-history"):
         out += [(f"admin views member's dog {part}", "GET", f"/api/dogs/{d}/{part}", "admin", {}, None),

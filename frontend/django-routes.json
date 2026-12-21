@@ -14,5 +14,6 @@
   "/api/dogs(\\?|$)",
   "/api/dogs/[^/?]+(/photo)?(\\?|$)",
   "/api/admin/members(/[^/?]+/(dogs|role))?(\\?|$)",
-  "/api/dogs/[^/?]+/(skills|overview|achievements|rewards|points-history)(\\?|$)"
+  "/api/dogs/[^/?]+/(skills|overview|achievements|rewards|points-history)(\\?|$)",
+  "/api/skills/[^/?]+/favourite(\\?|$)"
 ]

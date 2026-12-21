@@ -7,10 +7,11 @@ from pydantic import BaseModel
 
 from apps.accounts import members as m
 from apps.core.api import ApiError, api_path, endpoint, jsonable, row
-from apps.data.models import Achievement, EventBooking, PointsEntry, RewardClaim, SkillPass, StageProgress, User
-from apps.training.catalogue import get_config, list_milestones, list_skills
+from apps.data.models import (Achievement, EventBooking, PointsEntry, RewardClaim, SkillPass, StageProgress, User,
+                              UserFavouriteSkill)
+from apps.training.catalogue import get_config, get_skill, list_milestones, list_skills
 from apps.training.progress import unlocked_slugs
-from models.core import Activity, NextRank, Overview, RankInfo, SkillCard, SkillRef, UTCDateTime
+from models.core import Activity, FavouriteIn, NextRank, Overview, RankInfo, SkillCard, SkillRef, UTCDateTime
 
 ClaimStatus = Literal["requested", "processing", "dispatched", "fulfilled", "cancelled"]
 DIGITAL_PARTS = {"digital badge", "app title"}
@@ -179,7 +180,20 @@ def points_history(request, dog_id: str):
             for d in PointsEntry.objects.filter(dog_id=dog_id).order_by("-created_at")]
 
 
+@endpoint("PUT", access="member", body=FavouriteIn, status=204)
+def favourite_skill(request, slug: str):
+    """Favourite skills are per member (shared across all their dogs) and are listed first."""
+    if not get_skill(slug, active_only=True):
+        raise ApiError(404, "Skill not found")
+    uid = request.member["user_id"]
+    if request.payload.favourite:
+        UserFavouriteSkill.objects.bulk_create([UserFavouriteSkill(user_id=uid, skill_slug_id=slug)], ignore_conflicts=True)
+    else:
+        UserFavouriteSkill.objects.filter(user_id=uid, skill_slug_id=slug).delete()
+
+
 urlpatterns = [
+    api_path("skills/<str:slug>/favourite", favourite_skill),
     api_path("dogs/<str:dog_id>/skills", dog_skills),
     api_path("dogs/<str:dog_id>/overview", dog_overview),
     api_path("dogs/<str:dog_id>/achievements", dog_achievements),

@@ -103,7 +103,9 @@ def _render(ep: Endpoint, result: Any):
     if isinstance(result, HttpResponseBase):
         return result
     if ep.status == 204:
-        return HttpResponse(status=204)
+        resp = HttpResponse(status=204)
+        del resp["Content-Type"]  # FastAPI sends no Content-Type on 204 No Content
+        return resp
     if ep.response is not None:
         data = ep.response.dump_python(ep.response.validate_python(result, from_attributes=True), mode="json")
     else:

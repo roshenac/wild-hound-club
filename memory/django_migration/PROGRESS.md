@@ -251,6 +251,46 @@ purge is still FastAPI's loop. The Django command is complete and tested.
 - **Checks here:** Compose v2.39 `config` (dev and prod), hadolint, shellcheck, `.env.example` coverage. A real Celery
   worker and beat booted against Redis.
 
+## Stage 3: Training and rewards (IN PROGRESS: 6 of 28 endpoints on Django)
+**Done** (`apps/training/dog_views.py`):
+- `GET /dogs/{id}/skills`, `/overview`, `/achievements`, `/rewards`, `/points-history`.
+- `PUT /skills/{slug}/favourite`.
+
+**Evidence**
+- `parity.py --group training`: **63/63** (every dog of member and member2, plus admin, other-member 404, bad id, no
+  token, and the favourite on/off/again cases).
+- core 47/47, members 82/82. 37 Django tests pass (`apps/training/tests/test_stage3_dogviews.py`).
+- React on Django: the dashboard, skills, rewards and dogs pages and the favourite star. Django's access log confirms
+  it served them, with no errors.
+
+**Found and fixed**
+- The rewards list missed claims: in Django the milestone link returns the record, not the key text; it now uses
+  `milestone_key_id`.
+- 204 answers carried a `Content-Type` header that FastAPI never sends; removed in `apps/core/api.py`. This also
+  covers the Stage 1 and 2 deletes.
+
+**PROCEDURE (important):** the Vite dev server reads `frontend/django-routes.json` only when it starts. After adding
+routes, run `sudo supervisorctl restart frontend`, then confirm in `/var/log/supervisor/django.access.log` that Django
+served the browser calls. Earlier stages were confirmed this way.
+
+**Remaining 22 Stage 3 endpoints (all FastAPI today)**
+- `routers/training.py`:
+  - skill progress, stage checks, complete and undo: `/dogs/{id}/skills/{slug}/progress|stages/{n}/checks|complete|undo`
+  - practice logs: CRUD, bulk delete, media upload and download
+  - `/admin/dogs/{id}/unlocks`
+  - the certificate PDF `/dogs/{id}/skills/{slug}/certificate`
+  - admin approvals and skill edits
+- `routers/rewards.py`:
+  - `POST /dogs/{id}/rewards/{key}/claim`
+  - `GET /admin/reward-claims`, plus claim updates and milestone edits
+- `routers/reports.py`: `/admin/reports/summary` and `/admin/reports/{members|progress|claims}.csv`.
+- Shared helpers they need:
+  - from `routers/training.py`: `_achieve` (achievements)
+  - from `routers/pods.py`: `notify` and `_first_name` (notifications; port a minimal `notify` into Django)
+  - from `lib/progress.py`: `sync_log_points`, `award`, `revoke_points`
+  - from `lib/certificate.py`: the reportlab PDF
+- Compare PDFs by text and page count, not bytes. Port the undo and double-points tests.
+
 ## Next: Stage 3 (Training and rewards)
 - Skills on a dog (cards, overview, achievements), levels and stage checks, practice logs and media.
 - Points, passes, certificates, rewards and claims, the skill favourite, admin unlocks and approvals.

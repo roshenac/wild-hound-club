@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { MembershipPerks } from "@/components/MembershipPerks";
 import { AdminFreeButton } from "@/components/AdminShortcut";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Lock, Star } from "lucide-react";
@@ -63,10 +64,8 @@ export default function Skills() {
       />
 
       <Panel title="Membership" className="border-[#CDBB8A]" testId="skills-membership-panel">
-        <p className="text-sm text-sage">
-          Membership is {gbp(cfg?.membership_price_gbp)}/month. It unlocks every skill for all your dogs (yours to keep, even if you cancel) and
-          includes free structured hill walk booking. Bookings are logged automatically.
-        </p>
+        <p className="text-sm text-sage">Membership is {gbp(cfg?.membership_price_gbp)}/month and includes:</p>
+        <MembershipPerks className="mt-3" compact={membershipActive} />
         <p className="mt-1 text-sm text-sage" data-testid="skills-membership-status">
           Status: {membershipActive ? "Active" : "Not active"}
         </p>

@@ -319,6 +319,9 @@ async def checkout(body: CheckoutIn, request: Request, me: dict = Depends(curren
                 raise HTTPException(409, "You already have a membership. Manage it from My Account.")
             kwargs["mode"] = "subscription"
             kwargs["subscription_data"] = {"metadata": meta}
+            kwargs["custom_text"] = {"submit": {"message": (
+                "Includes Find Your Pack: each month we match you with 2–5 nearby owners for pack walks and chat. "
+                "Plus every skill unlocked for all your dogs and free structured hill walks.")}}
         else:
             dog = await db.dogs.find_one({"id": body.dog_id or "", "owner_id": uid}, {"_id": 0})
             if not dog:

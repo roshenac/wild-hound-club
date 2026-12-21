@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { MembershipPerks } from "@/components/MembershipPerks";
 import { AdminFreeButton } from "@/components/AdminShortcut";
 import { startCheckout } from "@/lib/payments";
 import { useMe } from "@/lib/hooks";
@@ -597,6 +598,7 @@ function MembersOnlyPack() {
       <p className="text-sm text-sage">
         Find Your Pack is part of full Wild Hound membership. Become a member to add your pack profile and be matched each month with nearby owners.
       </p>
+      <MembershipPerks className="mt-3" compact />
       <div className="mt-4 flex flex-wrap gap-2">
         <Button disabled={join.isPending} onClick={() => join.mutate(false)} data-testid="pack-join-membership-button">
           {join.isPending && !join.variables ? "Opening secure checkout…" : "Become a member"}

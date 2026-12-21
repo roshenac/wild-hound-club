@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { MembershipPerks } from "@/components/MembershipPerks";
 import { AdminFreeButton } from "@/components/AdminShortcut";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -171,9 +172,8 @@ export default function Account() {
                 {me.membership_cancels_at_period_end ? "Ends" : "Renews"} {format(new Date(me.membership_renews_at), "dd/MM/yyyy")}
               </p>
             )}
-            <p className="mt-3 text-sm text-sage">
-              Membership is {gbp(cfg?.membership_price_gbp)}/month: full roadmap unlock code, free structured hill-walk booking and automatic logging.
-            </p>
+            <p className="mt-3 text-sm text-sage">Membership is {gbp(cfg?.membership_price_gbp)}/month and includes:</p>
+            <MembershipPerks className="mt-2" compact={me?.membership_status === "active"} />
             <MembershipActions status={me?.membership_status} />
           </Panel>
 

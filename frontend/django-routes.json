@@ -29,5 +29,7 @@
   "/api/pods(\\?|$)",
   "/api/pods/(categories|[^/?]+(/(join|leave|me|checkins|sessions|certificate))?)(\\?|$)",
   "/api/pods/[^/?]+/(messages(/media|/[^/?]+/report)?|media/[^/?]+)(\\?|$)",
-  "/api/notifications(/read-all)?(\\?|$)"
+  "/api/notifications(/read-all)?(\\?|$)",
+  "/api/admin/pods(/[^/?]+(/(cancel|members(/[^/?]+)?))?)?(\\?|$)",
+  "/api/admin/reports(/[^/?]+/resolve)?(\\?|$)"
 ]

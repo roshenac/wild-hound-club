@@ -109,3 +109,33 @@ def test_pod_chat_media_report_and_bell(client):
     assert [n["read"] for n in client.get("/api/notifications", **H("user_member")).json()] == [False, False]
     assert client.post("/api/notifications/read-all", **H("user_member")).status_code == 204
     assert {n["read"] for n in client.get("/api/notifications", **H("user_member")).json()} == {True}
+
+
+def test_pod_admin_and_moderation(client):
+    from apps.data.models import Notification as N, PodMessage
+    seed_all()
+    signin(client, "user_member"), signin(client, "user_admin")
+    dog = new_dog(client, "user_member")
+    spec = {"name": "TEST admin pod", "objective": "Walk nicely together", "category": "Recall",
+            "start_date": dt.date.today().isoformat(), "duration_weeks": 2, "capacity": 3}
+    r = client.post("/api/admin/pods", spec, content_type=J, **H("user_admin"))
+    assert r.status_code == 201 and (r.json()["status"], r.json()["weekly_target_sessions"]) == ("active", 3)
+    pid = r.json()["id"]
+    assert client.post("/api/admin/pods", spec, content_type=J, **H("user_member")).status_code == 403
+    assert client.post(f"/api/admin/pods/{pid}/members", {"user_id": "user_member", "dog_id": dog["id"]},
+                       content_type=J, **H("user_admin")).json() == {"ok": True}
+    assert N.objects.filter(user_id="user_member", text__startswith="You've been added").count() == 1
+    msg = client.post(f"/api/pods/{pid}/messages", {"text": "rude"}, content_type=J, **H("user_member")).json()
+    client.post(f"/api/pods/{pid}/messages/{msg['id']}/report", {"reason": "not nice"}, content_type=J, **H("user_member"))
+    rep = client.get("/api/admin/reports", **H("user_admin")).json()[0]
+    assert (rep["pod_name"], rep["message_text"], rep["message_author"], rep["status"]) == ("TEST admin pod", "rude", "Ann", "open")
+    assert client.post(f"/api/admin/reports/{rep['id']}/resolve", {"action": "remove_message"}, content_type=J,
+                       **H("user_admin")).status_code == 204
+    assert PodMessage.objects.get(id=msg["id"]).is_deleted is True
+    assert client.get("/api/admin/reports", **H("user_admin")).json()[0]["status"] == "removed"
+    assert client.delete(f"/api/admin/pods/{pid}", **H("user_admin")).json() == {
+        "detail": "This pod is running — cancel it first, then delete it"}
+    assert client.post(f"/api/admin/pods/{pid}/cancel", **H("user_admin")).status_code == 204
+    assert client.delete(f"/api/admin/pods/{pid}", **H("user_admin")).status_code == 204
+    assert PodMember.objects.get(pod_id=pid, user_id="user_member").status == "removed"
+    assert Pod.objects.get(id=pid).is_deleted is True

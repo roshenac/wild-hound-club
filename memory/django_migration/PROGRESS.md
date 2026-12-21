@@ -376,4 +376,15 @@ served the browser calls. Earlier stages were confirmed this way.
   notices compared). pytest 49 passed. React pod Discussion tab: message + photo posted and shown, bell loaded.
   Test messages hidden afterwards.
 
-### Next: slice C (admin pods + moderation: 10), D (packs: 19), E (weather + geocode: 2).
+### Slice C: pod admin and moderation (10 endpoints, 85/158 total). Pods: 26/26 on Django
+- `apps/community/pod_admin.py`: `GET/POST /api/admin/pods`, `PUT/DELETE /api/admin/pods/{id}`, `POST .../cancel`,
+  `POST .../members` (201), `DELETE .../members/{user_id}`, `GET /api/admin/reports` (pod + pack chat reports),
+  `POST /api/admin/reports/{id}/resolve` (dismiss / remove_message). 204s are bare (FastAPI explicit Response).
+- Pod housekeeping job (minimum size, an open pod per skill) NOT ported yet: stays on FastAPI's hourly loop until the
+  Stage 6 job cut-over (port + Celery beat + disable FastAPI loop together, so it never runs twice).
+- Parity pods 123/123 (journey now creates/edits/cancels/deletes the pod through each server's own admin endpoints and
+  resolves the chat report). pytest 50 passed. React admin pods tab: list + delete served by Django.
+- Preview data: removed 3 leftover `TEST_tscheck-del-*` pods from earlier testing-agent runs. A browser-script slip also
+  soft-deleted 3 cancelled `tscheck-pod-*` leftovers; restored at once (is_deleted=false).
+
+### Next: slice D (packs: 19), E (weather + geocode: 2).

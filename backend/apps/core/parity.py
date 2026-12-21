@@ -509,7 +509,24 @@ def pods_cases(ctx):
             ("notifications member", "GET", "/api/notifications", "member", {}, None),
             ("notifications admin", "GET", "/api/notifications", "admin", {}, None),
             ("notifications no token", "GET", "/api/notifications", None, {}, None),
-            ("read-all no token", "POST", "/api/notifications/read-all", None, {}, None)]
+            ("read-all no token", "POST", "/api/notifications/read-all", None, {}, None),
+            ("admin pods", "GET", "/api/admin/pods", "admin", {}, None),
+            ("admin pods as member", "GET", "/api/admin/pods", "member", {}, None),
+            ("create pod invalid", "POST", "/api/admin/pods", "admin", J, {"name": "A", "category": "Nope", "capacity": 6}),
+            ("create pod unknown skill", "POST", "/api/admin/pods", "admin", J, {"name": "TEST x", "objective": "Parity check",
+             "category": "Recall", "skill_slug": "nope", "start_date": "2027-01-04"}),
+            ("update pod unknown", "PUT", "/api/admin/pods/x", "admin", J, {"name": "TEST x", "objective": "Parity check",
+             "category": "Recall", "start_date": "2027-01-04"}),
+            ("cancel pod unknown", "POST", "/api/admin/pods/x/cancel", "admin", {}, None),
+            ("delete pod unknown", "DELETE", "/api/admin/pods/x", "admin", {}, None),
+            ("assign unknown pod", "POST", "/api/admin/pods/x/members", "admin", J, {"user_id": "u", "dog_id": d}),
+            ("assign bad body", "POST", f"/api/admin/pods/{POD_OPEN}/members", "admin", J, {}),
+            ("remove not in pod", "DELETE", f"/api/admin/pods/{POD_MEMBER}/members/nobody", "admin", {}, None),
+            ("reports", "GET", "/api/admin/reports", "admin", {}, None),
+            ("reports as member", "GET", "/api/admin/reports", "member", {}, None),
+            ("reports trailing slash", "GET", "/api/admin/reports/", "admin", {}, None),
+            ("resolve unknown", "POST", "/api/admin/reports/x/resolve", "admin", J, {"action": "dismiss"}),
+            ("resolve bad action", "POST", "/api/admin/reports/x/resolve", "admin", J, {"action": "ban"})]
     return out
 
 
@@ -547,9 +564,11 @@ def pods_flows(base) -> list:
     req("POST", f"/api/pods/{POD_OPEN}/leave", headers=P)
     # a one-week pod starting today
     today = __import__("datetime").date.today().isoformat()
-    pod = fast("POST", "/api/admin/pods", json={"name": "TEST_parity pod", "objective": "Parity check pod",
-                                                "category": "Recall", "start_date": today, "duration_weeks": 1, "capacity": 3}).json()
+    spec = {"name": "TEST_parity pod", "objective": "Parity check pod", "category": "Recall", "start_date": today,
+            "duration_weeks": 1, "capacity": 3}
+    pod = rec("admin create pod", req("POST", "/api/admin/pods", headers={**A, **J}, json=spec)).json()
     ids.append(pod["id"])
+    rec("admin edit pod", req("PUT", f"/api/admin/pods/{pod['id']}", headers={**A, **J}, json={**spec, "weekly_target_sessions": 4}))
     run = f"/api/pods/{pod['id']}"
     rec("join running pod", req("POST", run + "/join", headers={**P, **J}, json={"dog_id": d["id"]}))
     rec("certificate before finishing", req("GET", run + "/certificate", headers=P))
@@ -572,6 +591,13 @@ def pods_flows(base) -> list:
                 r.headers.get("cache-control")), None, None))
     rec("report message", req("POST", f"{run}/messages/{msgs[0]['id']}/report", headers={**P, **J}, json={"reason": " not nice "}))
     rec("chat not member", req("GET", run + "/messages", headers=M2))
+    mine = [x for x in req("GET", "/api/admin/reports", headers=A).json() if x["target_id"] == msgs[0]["id"]]
+    ids += [x["id"] for x in mine]
+    out.append(("report queued", 200, norm(mine, ids), None, None))
+    rec("resolve remove message", req("POST", f"/api/admin/reports/{mine[0]['id']}/resolve", headers={**A, **J},
+                                      json={"action": "remove_message"}))
+    rec("chat after removal", req("GET", run + "/messages", headers=P))
+    rec("delete running pod", req("DELETE", f"/api/admin/pods/{pod['id']}", headers=A))
     rec("check in", req("POST", run + "/checkins", headers={**P, **J}, json={"sessions_done": 3, "confidence": 4, "note": " good "}))
     rec("check in again", req("POST", run + "/checkins", headers={**P, **J}, json={"sessions_done": 1, "confidence": 2}))
     rec("detail after graduating", req("GET", run, headers=P))
@@ -585,8 +611,9 @@ def pods_flows(base) -> list:
     rec("read all", req("POST", "/api/notifications/read-all", headers=P))
     bell = req("GET", "/api/notifications", headers=P)
     out.append(("bell after read", bell.status_code, norm(bell.json()[:sent], ids), None, None))
-    fast("POST", f"/api/admin/pods/{pod['id']}/cancel", json={"reason": "TEST parity"})
-    fast("DELETE", f"/api/admin/pods/{pod['id']}")
+    rec("admin cancel pod", req("POST", f"/api/admin/pods/{pod['id']}/cancel", headers=A))
+    rec("admin delete pod", req("DELETE", f"/api/admin/pods/{pod['id']}", headers=A))
+    rec("admin delete pod again", req("DELETE", f"/api/admin/pods/{pod['id']}", headers=A))
     rec("certificate after pod removed", req("GET", run + "/certificate", headers=P))
     rec("delete dog", req("DELETE", f"/api/dogs/{d['id']}", headers=P))
     return out

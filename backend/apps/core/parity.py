@@ -135,6 +135,21 @@ def members_cases(ctx):
     ]
 
 
+def training_cases(ctx):
+    out = []
+    for who, dogs in (("member", ctx["mdogs"]), ("member2", ctx["m2dogs"])):
+        for d in dogs:
+            for part in ("skills", "overview", "achievements", "rewards", "points-history"):
+                out.append((f"{who} dog {d[:8]} {part}", "GET", f"/api/dogs/{d}/{part}", who, {}, None))
+    d = ctx["mdogs"][0]
+    for part in ("skills", "overview", "achievements", "rewards", "points-history"):
+        out += [(f"admin views member's dog {part}", "GET", f"/api/dogs/{d}/{part}", "admin", {}, None),
+                (f"other member {part} 404", "GET", f"/api/dogs/{d}/{part}", "member2", {}, None),
+                (f"bad id {part}", "GET", f"/api/dogs/x/{part}", "member", {}, None),
+                (f"no token {part}", "GET", f"/api/dogs/{d}/{part}", None, {}, None)]
+    return out
+
+
 VOLATILE = {"id", "created_at", "updated_at", "deletion_requested_at", "deletion_scheduled_for", "joined_at", "left_at"}
 
 
@@ -258,6 +273,9 @@ def main():
     ctx = {"slug": skills[0]["slug"], "monthly": httpx.get(a.fastapi + "/api/config", timeout=30).json().get("monthly_skill_slug") or skills[0]["slug"]}
     from dotenv import dotenv_values
     ctx["origin"] = (dotenv_values("/app/backend/.env").get("CORS_ORIGINS") or "*").split(",")[0].strip()
+    if a.group == "training":
+        ctx["mdogs"] = [d["id"] for d in httpx.get(a.fastapi + "/api/dogs", headers=tok("member"), timeout=30).json()]
+        ctx["m2dogs"] = [d["id"] for d in httpx.get(a.fastapi + "/api/dogs", headers=tok("member2"), timeout=30).json()]
     if a.group == "members":
         mdogs = httpx.get(a.fastapi + "/api/dogs", headers=tok("member"), timeout=30).json()
         m2dogs = httpx.get(a.fastapi + "/api/dogs", headers=tok("member2"), timeout=30).json()
@@ -265,7 +283,7 @@ def main():
         ctx.update(dog=mdogs[0]["id"], m2dog=m2dogs[0]["id"] if m2dogs else "7f0c6a2e-0000-4c39-9b1a-1a2b3c4d5e6f",
                    uid=httpx.get(a.fastapi + "/api/me", headers=tok("member"), timeout=30).json()["user_id"],
                    m2=httpx.get(a.fastapi + "/api/me", headers=tok("member2"), timeout=30).json()["user_id"])
-    cases = {"core": core_cases, "members": members_cases}[a.group](ctx)
+    cases = {"core": core_cases, "members": members_cases, "training": training_cases}[a.group](ctx)
     failures = 0
     for name, method, path, who, headers, body in cases:
         f, d = call(a.fastapi, method, path, who, headers, body), call(a.django, method, path, who, headers, body)
@@ -278,7 +296,7 @@ def main():
             diffs.append(f"body {str(f[1])[:300]} vs {str(d[1])[:300]}")
         diffs += [f"header {k}: {f[2].get(k)!r} vs {d[2].get(k)!r}" for k in sorted(set(f[2]) | set(d[2])) if f[2].get(k) != d[2].get(k)]
         print(f"DIFF  {name}: " + " | ".join(diffs))
-    flows = {"core": core_flows, "members": members_flows}[a.group]
+    flows = {"core": core_flows, "members": members_flows, "training": lambda base: []}[a.group]
     if True:
         for (name, *fv), (_, *dv) in zip(flows(a.fastapi), flows(a.django)):
             cases.append(name)

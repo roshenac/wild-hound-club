@@ -13,5 +13,6 @@
   "/api/me(/(photo|export|export/archive|delete-request|restore))?(\\?|$)",
   "/api/dogs(\\?|$)",
   "/api/dogs/[^/?]+(/photo)?(\\?|$)",
-  "/api/admin/members(/[^/?]+/(dogs|role))?(\\?|$)"
+  "/api/admin/members(/[^/?]+/(dogs|role))?(\\?|$)",
+  "/api/dogs/[^/?]+/(skills|overview|achievements|rewards|points-history)(\\?|$)"
 ]

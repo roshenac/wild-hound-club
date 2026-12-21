@@ -247,7 +247,8 @@ export function AccountSecurity() {
         <ArrowLeft className="size-4" /> My account
       </Link>
       <div className="flex justify-center" data-testid="security-user-profile">
-        <UserProfile routing="path" path="/account/security" />
+        {/* Name and photo are managed on My account, so Clerk's own profile row is hidden. */}
+        <UserProfile routing="path" path="/account/security" appearance={{ elements: { profileSection__profile: { display: "none" } } }} />
       </div>
     </div>
   );

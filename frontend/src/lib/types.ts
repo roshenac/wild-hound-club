@@ -3,6 +3,7 @@
 export type MembershipStatus = "none" | "active" | "past_due" | "cancelled" | "expired";
 
 export interface Profile {
+  has_photo: boolean;
   user_id: string;
   email: string;
   first_name: string;

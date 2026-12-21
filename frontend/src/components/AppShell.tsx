@@ -1,4 +1,5 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { MyAvatar } from "@/components/MyAvatar";
 import { Compass, Info, ShoppingBag, Mountain, Plus, Settings, Shield, LogOut, Dog as DogIcon, ChevronDown, Users, Award } from "lucide-react";
 import { NotificationBell } from "@/components/NotificationBell";
 import { DeletionPending, OfflineSync } from "@/components/OfflineSync";
@@ -108,15 +109,14 @@ function DogSwitcher() {
 function AccountMenu() {
   const { data: me } = useMe();
   const navigate = useNavigate();
-  const initials = ((me?.first_name?.[0] ?? "") + (me?.last_name?.[0] ?? "")).toUpperCase() || (me?.email?.[0]?.toUpperCase() ?? "•");
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         data-testid="account-menu-trigger"
         aria-label="Account menu"
-        className="flex size-9 items-center justify-center rounded-full bg-forest text-xs font-semibold text-cream transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-forest focus-visible:ring-offset-2"
+        className="rounded-full transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-forest focus-visible:ring-offset-2"
       >
-        {initials}
+        <MyAvatar />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuGroup>

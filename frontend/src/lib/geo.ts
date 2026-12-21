@@ -25,3 +25,16 @@ export function parseGpx(text: string, max = 1500): LatLng[] {
 }
 
 export const directionsUrl = (lat: number, lng: number) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+
+/** Download a route as a .gpx file (for OS Maps, Komoot, Garmin…). */
+export function downloadGpx(name: string, pts: LatLng[]) {
+  const esc = (s: string) => s.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const body = pts.map(([la, lo]) => `<trkpt lat="${la}" lon="${lo}"/>`).join("");
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Wild Hound Club" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>${esc(name)}</name></metadata><trk><name>${esc(name)}</name><trkseg>${body}</trkseg></trk></gpx>`;
+  const url = URL.createObjectURL(new Blob([xml], { type: "application/gpx+xml" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${name.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "route"}.gpx`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}

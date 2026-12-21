@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { compress } from "@/lib/image";
 import { BreedInput } from "@/components/BreedInput";
 import type { MedicalCardIn, MedicalCardOut } from "@/lib/types";
 import { apiGet as apiGetHealth } from "@/lib/api";
@@ -13,19 +14,8 @@ import { apiPost, apiPut, apiUpload, errorMessage } from "@/lib/api";
 import { useActiveDog } from "@/lib/hooks";
 import type { Dog, DogIn } from "@/lib/types";
 
-const MAX_BYTES = 8 * 1024 * 1024;
 
 // Downscale large photos on the device before upload (keeps uploads quick on mobile data).
-async function compress(file: File): Promise<Blob> {
-  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 600_000) return file;
-  const bmp = await createImageBitmap(file);
-  const scale = Math.min(1, 1400 / Math.max(bmp.width, bmp.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bmp.width * scale);
-  canvas.height = Math.round(bmp.height * scale);
-  canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-  return await new Promise<Blob>((res) => canvas.toBlob((b) => res(b ?? file), "image/jpeg", 0.85));
-}
 
 export function DogFormDialog({ open, onOpenChange, dog }: { open: boolean; onOpenChange: (o: boolean) => void; dog?: Dog }) {
   const qc = useQueryClient();
@@ -57,7 +47,8 @@ export function DogFormDialog({ open, onOpenChange, dog }: { open: boolean; onOp
       if (file) {
         const form = new FormData();
         const blob = await compress(file);
-        const fname = blob === file ? file.name : file.name.replace(/\.[^.]+$/, "") + ".jpg";
+        const ext = ({ "image/png": "png", "image/webp": "webp", "image/heic": "heic", "image/heif": "heic" } as Record<string, string>)[file.type] ?? "jpg";
+        const fname = blob === file ? `photo.${ext}` : "photo.jpg";
         form.append("file", blob, fname);
         try {
           return await apiUpload<Dog>(`/dogs/${saved.id}/photo`, form);
@@ -83,8 +74,8 @@ export function DogFormDialog({ open, onOpenChange, dog }: { open: boolean; onOp
   });
 
   const onFile = (f: File | null) => {
-    if (f && f.size > MAX_BYTES * 2) {
-      toast.error("That photo is too large. Please choose one under 16 MB.");
+    if (f && f.size > 30 * 1024 * 1024) {
+      toast.error("That photo is too large. Please choose one under 30 MB.");
       return;
     }
     setFile(f);
@@ -115,7 +106,7 @@ export function DogFormDialog({ open, onOpenChange, dog }: { open: boolean; onOp
               <Input
                 id="dog-photo"
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/heic"
+                accept="image/*"
                 data-testid="dog-form-photo-input"
                 onChange={(e) => onFile(e.target.files?.[0] ?? null)}
               />

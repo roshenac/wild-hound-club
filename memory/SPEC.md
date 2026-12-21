@@ -146,3 +146,8 @@ Unlock purchases, Stripe, membership codes, bookings, assessments, merch shop, c
 - Saved adventures: orange heart pins + "Saved / Other" legend on the map.
 - Skill levels: POST /api/dogs/{dog}/skills/{slug}/stages/{n}/undo undoes the latest completed level (removes its points-ledger entry, stretch badge) or withdraws a pending Mastery; approved Mastery → 409. Locked levels hide objectives/instructions/guidance/exercises.
 - Dog breed: BreedInput type-ahead (components/BreedInput.tsx, list in lib/breeds.ts ~170 UK breeds + popular crosses); suggestions as you type, keyboard nav, and a "Use “…” (not listed)" option keeps any custom breed. Breed stays free text in the API (max 80).
+- Dog photo upload: server sniffs bytes (jpg/png/webp/heic) and ignores filename; max 15 MB; client re-encodes to ≤1400px JPEG (accept image/*).
+- Admin can DELETE /api/admin/pods/{id} (soft delete) for non-running pods (upcoming/cancelled/completed; running → 409). Graduates keep certificates.
+- 30 starter UK walks: backend/assets/uk_walks.json (built by backend/scripts/build_walks.py from OSM foot routing) seeded once by seed_key in lib/seed.seed_walks. Cards have a GPX download (lib/geo.downloadGpx).
+- Profile photo: POST/GET/DELETE /api/me/photo (users.photo_path; Profile.has_photo computed). MyAvatar component (header + Account "Profile photo" panel) falls back to initials. Photo responses (me + dogs) are Cache-Control private, no-cache so a changed photo is never served stale from the phone's cache.
+- Milestone badges: static frontend/public/badges/{milestone key}.png (AI-generated patches), shown on Rewards list; locked = greyscale.

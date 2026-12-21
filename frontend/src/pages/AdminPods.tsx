@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, UserPlus, X } from "lucide-react";
+import { Plus, UserPlus, X, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -199,6 +199,7 @@ export function AdminPods() {
     void qc.invalidateQueries({ queryKey: ["admin-pods"] });
     void qc.invalidateQueries({ queryKey: ["pods"] });
   };
+  const removePod = useMutation({ mutationFn: (id: string) => apiDelete(`/admin/pods/${id}`), onSuccess: () => { done(); toast.success("Pod deleted"); }, onError: (e) => toast.error(errorMessage(e)) });
   const cancel = useMutation({ mutationFn: (id: string) => apiPost(`/admin/pods/${id}/cancel`), onSuccess: () => { done(); toast.success("Pod cancelled and members notified"); }, onError: (e) => toast.error(errorMessage(e)) });
   const remove = useMutation({
     mutationFn: ({ pod, uid }: { pod: string; uid: string }) => apiDelete(`/admin/pods/${pod}/members/${uid}`),
@@ -230,6 +231,13 @@ export function AdminPods() {
               <Button size="sm" variant="outline" onClick={() => setEditing(p)} data-testid={`admin-pod-edit-${p.id}`}>
                 Edit
               </Button>
+              {p.status !== "active" && (
+                <Button size="sm" variant="ghost" className="text-brick" disabled={removePod.isPending}
+                  onClick={() => window.confirm(`Delete “${p.name}”? It will disappear for everyone. Graduates keep their certificates.`) && removePod.mutate(p.id)}
+                  data-testid={`admin-pod-delete-${p.id}`}>
+                  <Trash2 className="size-4" /> Delete
+                </Button>
+              )}
               {p.status !== "cancelled" && (
                 <Button size="sm" variant="ghost" className="text-brick" onClick={() => cancel.mutate(p.id)} data-testid={`admin-pod-cancel-${p.id}`}>
                   Cancel

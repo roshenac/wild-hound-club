@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { CalendarCheck, CalendarPlus, Camera, CheckCircle2, Circle, Clock, LocateFixed, Navigation, ExternalLink, Flag, Heart, MapPin, Mountain, Route, Send, X } from "lucide-react";
+import { CalendarCheck, CalendarPlus, Camera, CheckCircle2, Circle, Clock, LocateFixed, Navigation, ExternalLink, Flag, Heart, MapPin, Mountain, Route, Send, X, Download } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -15,7 +15,7 @@ import { ProductImage } from "@/pages/Shop";
 import type { Adventure, Availability, Difficulty, Interest, Pack, PackMessage, PackProfile, PackWalk, PackWalkIn, Temperament, WalkResponse } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { WeatherChip } from "@/components/WeatherChip";
-import { directionsUrl, km, type LatLng } from "@/lib/geo";
+import { directionsUrl, downloadGpx, km, type LatLng } from "@/lib/geo";
 
 const AdventureMap = lazy(() => import("@/components/AdventureMap"));
 
@@ -133,6 +133,11 @@ export function Explore() {
                   <a href={directionsUrl(a.lat, a.lng)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm font-semibold text-forest hover:underline" data-testid={`adventure-card-directions-${a.id}`}>
                     <Navigation className="size-3.5" /> Get directions
                   </a>
+                )}
+                {a.route?.length > 1 && (
+                  <button type="button" onClick={() => downloadGpx(a.title, a.route)} className="inline-flex items-center gap-1.5 text-sm font-semibold text-forest hover:underline" data-testid={`adventure-gpx-${a.id}`}>
+                    <Download className="size-3.5" /> GPX
+                  </button>
                 )}
                 {a.map_url && (
                   <a href={a.map_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm font-semibold text-forest hover:underline" data-testid={`adventure-map-${a.id}`}>

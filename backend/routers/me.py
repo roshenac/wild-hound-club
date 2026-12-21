@@ -1,12 +1,18 @@
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+import uuid
+
+import requests
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 from lib.auth import IN_ENV, current_member, effective_role
 from lib.db import db
 from models.core import Dog, Profile, ProfileUpdate
+from routers.dogs import MAX_PHOTO_BYTES, _sniff_image
+from storage import APP_NAME, IMAGE_TYPES, get_object, put_object
 
 GRACE_DAYS = 30
 
@@ -27,6 +33,40 @@ async def update_me(body: ProfileUpdate, member: dict = Depends(current_member))
     changes = {k: v.strip() for k, v in body.model_dump().items()}
     await db.users.update_one({"user_id": member["user_id"]}, {"$set": changes})
     return Profile(**{**member, **changes})
+
+
+@router.post("/me/photo", response_model=Profile)
+async def upload_my_photo(file: UploadFile = File(...), member: dict = Depends(current_member)):
+    data = await file.read()
+    if len(data) > MAX_PHOTO_BYTES:
+        raise HTTPException(413, "Photo is too large (max 15 MB)")
+    ext = _sniff_image(data)
+    if ext not in IMAGE_TYPES:
+        raise HTTPException(415, "Please upload a JPG, PNG, WEBP or HEIC photo")
+    path = f"{APP_NAME}/users/{member['user_id']}/{uuid.uuid4()}.{ext}"
+    try:
+        result = await run_in_threadpool(put_object, path, data, IMAGE_TYPES[ext])
+    except requests.HTTPError:
+        raise HTTPException(502, "Photo upload failed — please try again shortly")
+    await db.users.update_one({"user_id": member["user_id"]}, {"$set": {"photo_path": result["path"]}})
+    return Profile(**{**member, "photo_path": result["path"]})
+
+
+@router.get("/me/photo")
+async def my_photo(member: dict = Depends(current_member)):
+    if not member.get("photo_path"):
+        raise HTTPException(404, "No photo")
+    try:
+        data, ctype = await run_in_threadpool(get_object, member["photo_path"])
+    except requests.HTTPError:
+        raise HTTPException(404, "Photo unavailable")
+    return Response(content=data, media_type=ctype, headers={"Cache-Control": "private, no-cache"})
+
+
+@router.delete("/me/photo", response_model=Profile)
+async def remove_my_photo(member: dict = Depends(current_member)):
+    await db.users.update_one({"user_id": member["user_id"]}, {"$unset": {"photo_path": ""}})
+    return Profile(**{**member, "photo_path": None})
 
 
 @router.get("/me/export")

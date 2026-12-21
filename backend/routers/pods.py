@@ -84,7 +84,7 @@ async def _summary(pod: dict, me: dict, members: list[dict] | None = None) -> Po
 
 async def _pod_for_member(pod_id: str, me: dict) -> tuple[dict, list[dict]]:
     """The pod if the caller is an active member (or admin); 404 otherwise."""
-    pod = await db.pods.find_one({"id": pod_id}, {"_id": 0})
+    pod = await db.pods.find_one({"id": pod_id, "is_deleted": {"$ne": True}}, {"_id": 0})
     if not pod:
         raise HTTPException(404, "Pod not found")
     members = await _members(pod_id)
@@ -104,7 +104,7 @@ async def _dog_busy(dog_id: str, exclude_pod: str | None = None) -> bool:
     for m in await db.pod_members.find({"dog_id": dog_id, "status": "active", "completed_at": None}, {"_id": 0}).to_list(20):
         if m["pod_id"] == exclude_pod:
             continue
-        pod = await db.pods.find_one({"id": m["pod_id"]}, {"_id": 0})
+        pod = await db.pods.find_one({"id": m["pod_id"], "is_deleted": {"$ne": True}}, {"_id": 0})
         if pod and _timing(pod)[0] in ("open", "active"):
             return True
     return False
@@ -141,7 +141,7 @@ async def pod_categories():
 async def list_pods(me: dict = Depends(current_member)):
     """My pods plus pods still open to join."""
     my_ids = [m["pod_id"] for m in await db.pod_members.find({"user_id": me["user_id"], "status": "active"}, {"_id": 0}).to_list(100)]
-    pods = await db.pods.find({"$or": [{"id": {"$in": my_ids}}, {"cancelled": {"$ne": True}}]}, {"_id": 0}).sort("start_date", 1).to_list(200)
+    pods = await db.pods.find({"is_deleted": {"$ne": True}, "$or": [{"id": {"$in": my_ids}}, {"cancelled": {"$ne": True}}]}, {"_id": 0}).sort("start_date", 1).to_list(200)
     out = []
     for p in pods:
         s = await _summary(p, me)
@@ -179,7 +179,7 @@ async def get_pod(pod_id: str, me: dict = Depends(current_member)):
 
 @router.post("/pods/{pod_id}/join", response_model=PodSummary)
 async def join_pod(pod_id: str, body: JoinIn, me: dict = Depends(current_member)):
-    pod = await db.pods.find_one({"id": pod_id}, {"_id": 0})
+    pod = await db.pods.find_one({"id": pod_id, "is_deleted": {"$ne": True}}, {"_id": 0})
     if not pod:
         raise HTTPException(404, "Pod not found")
     await _add_member(pod, me["user_id"], body.dog_id)
@@ -205,7 +205,7 @@ async def set_share(pod_id: str, body: ShareIn, me: dict = Depends(current_membe
 
 
 async def _require_my_membership(pod_id: str, me: dict) -> tuple[dict, dict]:
-    pod = await db.pods.find_one({"id": pod_id}, {"_id": 0})
+    pod = await db.pods.find_one({"id": pod_id, "is_deleted": {"$ne": True}}, {"_id": 0})
     mine = await db.pod_members.find_one({"pod_id": pod_id, "user_id": me["user_id"], "status": "active"}, {"_id": 0})
     if not pod or not mine:
         raise HTTPException(404, "Pod not found")
@@ -378,7 +378,7 @@ async def read_all(me: dict = Depends(current_member)):
 # ---------- admin ----------
 @router.get("/admin/pods", response_model=list[PodDetail])
 async def admin_pods(admin: dict = Depends(require_role("admin"))):
-    pods = await db.pods.find({}, {"_id": 0}).sort("start_date", -1).to_list(500)
+    pods = await db.pods.find({"is_deleted": {"$ne": True}}, {"_id": 0}).sort("start_date", -1).to_list(500)
     return [await get_pod(p["id"], admin) for p in pods]
 
 
@@ -394,7 +394,7 @@ async def create_pod(body: PodIn, admin: dict = Depends(require_role("admin"))):
 
 @router.put("/admin/pods/{pod_id}", response_model=PodSummary)
 async def update_pod(pod_id: str, body: PodIn, admin: dict = Depends(require_role("admin"))):
-    pod = await db.pods.find_one({"id": pod_id}, {"_id": 0})
+    pod = await db.pods.find_one({"id": pod_id, "is_deleted": {"$ne": True}}, {"_id": 0})
     if not pod:
         raise HTTPException(404, "Pod not found")
     if body.capacity < len(await _members(pod_id)):
@@ -406,7 +406,7 @@ async def update_pod(pod_id: str, body: PodIn, admin: dict = Depends(require_rol
 
 @router.post("/admin/pods/{pod_id}/cancel", status_code=204)
 async def cancel_pod(pod_id: str, _: dict = Depends(require_role("admin"))):
-    pod = await db.pods.find_one({"id": pod_id}, {"_id": 0})
+    pod = await db.pods.find_one({"id": pod_id, "is_deleted": {"$ne": True}}, {"_id": 0})
     if not pod:
         raise HTTPException(404, "Pod not found")
     await db.pods.update_one({"id": pod_id}, {"$set": {"cancelled": True}})
@@ -415,9 +415,26 @@ async def cancel_pod(pod_id: str, _: dict = Depends(require_role("admin"))):
     return Response(status_code=204)
 
 
+@router.delete("/admin/pods/{pod_id}", status_code=204)
+async def delete_pod(pod_id: str, _: dict = Depends(require_role("admin"))):
+    """Remove a pod that isn't running (upcoming, cancelled or finished). Graduates keep their certificates."""
+    pod = await db.pods.find_one({"id": pod_id, "is_deleted": {"$ne": True}}, {"_id": 0})
+    if not pod:
+        raise HTTPException(404, "Pod not found")
+    status, _w, _e = _timing(pod)
+    if status == "active" and not pod.get("cancelled"):
+        raise HTTPException(409, "This pod is running — cancel it first, then delete it")
+    for m in await _members(pod_id):
+        if status != "completed":
+            await notify(m["user_id"], f"The training pod “{pod['name']}” has been removed.", "/connect")
+    await db.pod_members.update_many({"pod_id": pod_id, "status": "active", "completed_at": None}, {"$set": {"status": "removed"}})
+    await db.pods.update_one({"id": pod_id}, {"$set": {"is_deleted": True, "deleted_at": datetime.now(timezone.utc)}})
+    return Response(status_code=204)
+
+
 @router.post("/admin/pods/{pod_id}/members", status_code=201)
 async def assign_member(pod_id: str, body: AssignIn, _: dict = Depends(require_role("admin"))):
-    pod = await db.pods.find_one({"id": pod_id}, {"_id": 0})
+    pod = await db.pods.find_one({"id": pod_id, "is_deleted": {"$ne": True}}, {"_id": 0})
     if not pod:
         raise HTTPException(404, "Pod not found")
     await _add_member(pod, body.user_id, body.dog_id)

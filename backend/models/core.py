@@ -4,7 +4,7 @@ from typing import Literal, Optional
 
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, Field, field_validator
+from pydantic import computed_field, AfterValidator, BaseModel, Field, field_validator
 
 # Mongo returns naive UTC datetimes; tag them so JSON carries the offset.
 UTCDateTime = Annotated[datetime, AfterValidator(lambda d: d if d.tzinfo else d.replace(tzinfo=timezone.utc))]
@@ -27,6 +27,12 @@ class Profile(BaseModel):
     deletion_requested_at: Optional[UTCDateTime] = None
     deletion_scheduled_for: Optional[UTCDateTime] = None
     membership_cancels_at_period_end: bool = False
+    photo_path: Optional[str] = Field(None, exclude=True)
+
+    @computed_field
+    @property
+    def has_photo(self) -> bool:
+        return bool(self.photo_path)
 
 
 class ProfileUpdate(BaseModel):

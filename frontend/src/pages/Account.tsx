@@ -16,6 +16,53 @@ import { gbp, useConfig, useMe } from "@/lib/hooks";
 import { openBillingPortal, startCheckout } from "@/lib/payments";
 import { endSession } from "@/lib/session";
 import type { Profile, ProfileUpdate } from "@/lib/types";
+import { MY_PHOTO_KEY, MyAvatar } from "@/components/MyAvatar";
+import { compress } from "@/lib/image";
+import { apiDelete, apiUpload } from "@/lib/api";
+
+function ProfilePhotoPanel() {
+  const qc = useQueryClient();
+  const { data: me } = useMe();
+  const done = async (p: Profile) => {
+    qc.setQueryData(["me"], p);
+    await qc.invalidateQueries({ queryKey: ["me"] });
+    await qc.invalidateQueries({ queryKey: MY_PHOTO_KEY });
+  };
+  const upload = useMutation({
+    mutationFn: async (file: File) => {
+      const form = new FormData();
+      form.append("file", await compress(file), "photo.jpg");
+      return apiUpload<Profile>("/me/photo", form);
+    },
+    onSuccess: async (p) => { await done(p); toast.success("Profile photo updated"); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const remove = useMutation({
+    mutationFn: () => apiDelete<Profile>("/me/photo"),
+    onSuccess: async (p) => { await done(p); toast.success("Profile photo removed"); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <Panel title="Profile photo" testId="account-photo-panel">
+      <div className="flex flex-wrap items-center gap-4">
+        <MyAvatar className="size-20 text-xl" />
+        <div className="grid gap-2">
+          <p className="text-sm text-sage">Shown in the top-right corner instead of your initials.</p>
+          <div className="flex flex-wrap gap-2">
+            <label className={buttonVariants({ size: "sm", className: "cursor-pointer" })} data-testid="account-photo-upload-label">
+              {upload.isPending ? "Uploading…" : me?.has_photo ? "Change photo" : "Add photo"}
+              <input type="file" accept="image/*" className="sr-only" disabled={upload.isPending} data-testid="account-photo-input"
+                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) upload.mutate(f); }} />
+            </label>
+            {me?.has_photo && (
+              <Button size="sm" variant="ghost" disabled={remove.isPending} onClick={() => remove.mutate()} data-testid="account-photo-remove-button">Remove</Button>
+            )}
+          </div>
+        </div>
+      </div>
+    </Panel>
+  );
+}
 
 const STATUS: Record<Profile["membership_status"], string> = {
   none: "Not active",
@@ -82,6 +129,7 @@ export default function Account() {
     <div>
       <PageHeader title="My Account" />
       <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <ProfilePhotoPanel />
         <Panel title="Personal details" testId="account-details-panel">
           <form
             className="grid gap-4 sm:grid-cols-2"

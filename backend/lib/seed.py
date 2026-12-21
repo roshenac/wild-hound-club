@@ -1,7 +1,10 @@
 """Default catalogue taken from the supplied mock-up. Inserted only when missing (by key),
 so admin edits are never overwritten. Stage content is an editable placeholder until supplied."""
 
+import json
+import uuid
 from datetime import datetime, timezone
+from pathlib import Path
 
 from lib.db import db
 
@@ -64,8 +67,23 @@ CONFIG = {
 }
 
 
+WALKS_FILE = Path(__file__).resolve().parent.parent / "assets" / "uk_walks.json"
+
+
+async def seed_walks() -> None:
+    """30 starter UK dog walks with real footpath routes (built by scripts/build_walks.py). Inserted once each,
+    keyed by seed_key — so walks an admin edits or deletes are never re-added or overwritten."""
+    if not WALKS_FILE.exists():
+        return
+    now = datetime.now(timezone.utc)
+    for w in json.loads(WALKS_FILE.read_text()):
+        await db.adventures.update_one({"seed_key": w["seed_key"]}, {"$setOnInsert": {
+            **w, "id": str(uuid.uuid4()), "image_file_id": None, "active": True, "created_at": now}}, upsert=True)
+
+
 async def seed_defaults() -> None:
     now = datetime.now(timezone.utc)
+    await seed_walks()
     for order, (slug, name, desc) in enumerate(SKILLS, start=1):
         await db.skills.update_one({"slug": slug}, {"$setOnInsert": {
             "slug": slug, "order": order, "name": name, "description": desc,

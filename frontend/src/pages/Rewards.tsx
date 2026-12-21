@@ -144,8 +144,12 @@ export default function Rewards() {
           {rewards?.map((m) => (
             <li key={m.key} className="relative" data-testid={`milestone-${m.key}`}>
               <span className={cn("absolute top-5 -left-[23px] size-3 rounded-full border-2 border-tan", m.eligible ? "bg-forest" : "bg-white")} />
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-tan bg-white p-3">
-                <div>
+              <div className={cn("flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white p-3 transition-[box-shadow,border-color]", m.eligible ? "border-forest/40 shadow-sm" : "border-tan")}>
+                <img src={`/badges/${m.key}.png`} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }}
+                  className={cn("size-16 shrink-0 rounded-full object-cover drop-shadow-md transition-[filter,transform] duration-300 sm:size-20",
+                    m.eligible ? "hover:scale-105" : "opacity-60 grayscale")}
+                  data-testid={`milestone-badge-${m.key}`} />
+                <div className="min-w-0 flex-1">
                   <span className={cn("rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-wider uppercase", m.claim_status ? "border-forest bg-forest text-cream" : m.eligible ? "border-forest bg-moss-soft text-forest" : "border-tan text-sage")}>
                     {m.claim_status ? CLAIM_LABEL[m.claim_status] : m.eligible ? "Ready to claim" : "Locked"}
                   </span>

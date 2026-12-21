@@ -12,7 +12,19 @@ from models.core import (Activity, Dog, DogIn, NextRank, Overview, RankInfo, Ski
 from storage import APP_NAME, IMAGE_TYPES, get_object, put_object
 
 router = APIRouter()
-MAX_PHOTO_BYTES = 8 * 1024 * 1024
+MAX_PHOTO_BYTES = 15 * 1024 * 1024
+
+
+def _sniff_image(data: bytes) -> str:
+    if data[:3] == b"\xff\xd8\xff":
+        return "jpg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    if data[4:8] == b"ftyp" and data[8:12] in (b"heic", b"heix", b"mif1", b"msf1", b"hevc", b"heim", b"heis"):
+        return "heic"
+    return ""
 MAX_DOGS = 10
 
 
@@ -77,12 +89,13 @@ async def delete_dog(dog_id: str, member: dict = Depends(current_member)):
 @router.post("/dogs/{dog_id}/photo", response_model=Dog)
 async def upload_photo(dog_id: str, file: UploadFile = File(...), member: dict = Depends(current_member)):
     doc = await _get_dog(dog_id, {**member, "role": "member"})
-    ext = file.filename.rsplit(".", 1)[-1].lower() if "." in (file.filename or "") else ""
-    if ext not in IMAGE_TYPES:
-        raise HTTPException(415, "Please upload a JPG, PNG, WEBP or HEIC photo")
     data = await file.read()
     if len(data) > MAX_PHOTO_BYTES:
-        raise HTTPException(413, "Photo is too large (max 8 MB)")
+        raise HTTPException(413, "Photo is too large (max 15 MB)")
+    # Phones often send names without an extension (or "image.HEIC"), so trust the file's own bytes first.
+    ext = _sniff_image(data)  # only real image bytes are accepted, whatever the filename says
+    if ext not in IMAGE_TYPES:
+        raise HTTPException(415, "Please upload a JPG, PNG, WEBP or HEIC photo")
     path = f"{APP_NAME}/dogs/{member['user_id']}/{uuid.uuid4()}.{ext}"
     try:
         result = await run_in_threadpool(put_object, path, data, IMAGE_TYPES[ext])
@@ -118,7 +131,8 @@ async def get_photo(dog_id: str, member: dict = Depends(current_member)):
         data, ctype = await run_in_threadpool(get_object, doc["photo_path"])
     except requests.HTTPError:
         raise HTTPException(404, "Photo unavailable")
-    return Response(content=data, media_type=ctype, headers={"Cache-Control": "private, max-age=3600"})
+    # no-cache: a phone must never show the previous photo from its HTTP cache after the owner changes it
+    return Response(content=data, media_type=ctype, headers={"Cache-Control": "private, no-cache"})
 
 
 @router.get("/dogs/{dog_id}/skills", response_model=list[SkillCard])

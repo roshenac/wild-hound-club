@@ -17,7 +17,8 @@ from lib.seed import seed_defaults  # noqa: E402
 from clerk_auth import clerk_router  # noqa: E402
 from lib import ratelimit  # noqa: E402
 from lib.purge import purge_loop  # noqa: E402
-from routers import admin, bookings, catalog, content, dogs, me, payments, pods, reports, rewards, shop, training  # noqa: E402
+from lib.reminders import reminder_loop  # noqa: E402
+from routers import admin, bookings, catalog, community, content, dogs, me, payments, pods, reports, rewards, shop, training  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -27,6 +28,8 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     app.state.index_task = asyncio.create_task(ensure_indexes())
     app.state.purge_task = asyncio.create_task(purge_loop())
+    app.state.reminder_task = asyncio.create_task(reminder_loop())
+    app.state.matching_task = asyncio.create_task(community.matching_loop())
     try:
         await seed_defaults()
         await shop.seed_shop()
@@ -34,7 +37,7 @@ async def lifespan(app: FastAPI):
     except Exception as exc:  # never block boot on seeding
         logger.error("seed_defaults: %s", exc)
     yield
-    for task in (app.state.index_task, app.state.purge_task):
+    for task in (app.state.index_task, app.state.purge_task, app.state.reminder_task, app.state.matching_task):
         task.cancel()
         with suppress(asyncio.CancelledError):
             await task
@@ -81,6 +84,7 @@ api_router.include_router(reports.router)
 api_router.include_router(payments.router)
 api_router.include_router(shop.router)
 api_router.include_router(bookings.router)
+api_router.include_router(community.router)
 
 _origins = [o.strip() for o in os.environ.get('CORS_ORIGINS', '*').split(',') if o.strip()]
 app.add_middleware(

@@ -16,7 +16,8 @@ import Dogs from "@/pages/Dogs";
 import Account, { AccountSecurity } from "@/pages/Account";
 import Admin from "@/pages/Admin";
 import { SignInPage, SignUpPage } from "@/pages/AuthPages";
-import Connect, { ComingNext } from "@/pages/Connect";
+import Connect from "@/pages/Connect";
+import { Explore, FindYourPack } from "@/pages/Community";
 import PodDetail from "@/pages/PodDetail";
 import Passport from "@/pages/Passport";
 import Shop, { MyOrders } from "@/pages/Shop";
@@ -76,35 +77,8 @@ export default function App() {
           <Route path="/about" element={<About />} />
           <Route path="/connect" element={<Connect />} />
           <Route path="/connect/pods/:podId" element={<PodDetail />} />
-          <Route
-            path="/connect/pack"
-            element={
-              <ComingNext
-                title="Find Your Pack"
-                intro="Get matched each month with 3–5 nearby owners whose dogs are a good fit for yours."
-                points={[
-                  "Owner and dog profiles with privacy controls for behaviour details",
-                  "Monthly matching drafted on the 1st, reviewed and approved by admins before anyone is notified",
-                  "Matching on distance, availability, interests and dog compatibility, with dog safety first",
-                  "Pack chat, suggested activities and I'm in / Maybe / Can't make it replies",
-                ]}
-              />
-            }
-          />
-          <Route
-            path="/explore"
-            element={
-              <ComingNext
-                title="Adventures"
-                intro="Discover and organise dog-friendly activities: hill walks, woodland, beaches, mantrailing and more."
-                points={[
-                  "Activity listings with map, terrain, difficulty, duration and dog suitability",
-                  "Member-hosted activities and invitations",
-                  "Carefully managed sessions for reactive and nervous dogs",
-                ]}
-              />
-            }
-          />
+          <Route path="/connect/pack" element={<FindYourPack />} />
+          <Route path="/explore" element={<Explore />} />
           <Route path="/progress/passport" element={<Passport />} />
           <Route path="/shop" element={<Shop />} />
           <Route path="/shop/orders" element={<MyOrders />} />

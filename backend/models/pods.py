@@ -167,7 +167,7 @@ class ReportIn(BaseModel):
 
 class Report(BaseModel):
     id: str
-    kind: Literal["pod_message"]
+    kind: Literal["pod_message", "pack_message"]
     target_id: str
     pod_id: str
     pod_name: str = ""

@@ -133,6 +133,14 @@ async def _booking_out(kind: str, b: dict, admin: bool = False) -> Booking:
                    owner_email=(owner or {}).get("email", ""), amount_gbp=b.get("amount_pence", 0) / 100)
 
 
+async def _badge(dog: dict, key: str, badge: str, title: str, detail: str) -> None:
+    try:
+        await db.achievements.insert_one({"id": str(uuid.uuid4()), "key": key, "badge": badge, "title": title, "detail": detail,
+                                          "user_id": dog["owner_id"], "dog_id": dog["id"], "created_at": now()})
+    except DuplicateKeyError:
+        pass
+
+
 # ---------- member routes ----------
 @router.get("/events", response_model=list[Event])
 async def upcoming(me: dict = Depends(current_member)):
@@ -290,6 +298,14 @@ async def mark_attendance(kind: str, booking_id: str, body: AttendanceIn, _: dic
     if kind == "assessment":
         changes["result"] = body.result
     await db[COLL[kind]].update_one({"id": booking_id}, {"$set": changes})
+    dog = await db.dogs.find_one({"id": b["dog_id"]}, {"_id": 0})
+    if dog and kind == "walk" and body.attended:
+        n = await db.walk_bookings.count_documents({"dog_id": dog["id"], "attended": True})
+        await _badge(dog, f"hill-hound:{dog['id']}", "hill-hound", "Hill Hound", "First hill walk")
+        if n >= 3:
+            await _badge(dog, f"trail-regular:{dog['id']}", "trail-regular", "Trail Regular", "Three hill walks attended")
+    if dog and kind == "assessment" and body.result == "passed":
+        await _badge(dog, f"assessment-ace:{dog['id']}", "assessment-ace", "Assessment Ace", "Passed an assessment day")
     if kind == "assessment" and body.result and body.result != b.get("result"):
         ev = await db.events.find_one({"id": b["event_id"]}, {"_id": 0}) or {}
         text = "passed" if body.result == "passed" else "has feedback ready — not quite there yet"

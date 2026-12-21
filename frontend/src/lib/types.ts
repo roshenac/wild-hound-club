@@ -296,7 +296,7 @@ export interface PodMessage {
 
 export interface Report {
   id: string;
-  kind: "pod_message";
+  kind: "pod_message" | "pack_message";
   target_id: string;
   pod_id: string;
   pod_name: string;
@@ -568,4 +568,80 @@ export interface Booking {
 export interface CancelOut {
   refunded: boolean;
   message: string;
+}
+
+// ---------- Community (models/community.py) ----------
+export type Difficulty = "easy" | "moderate" | "challenging";
+export type Availability = "weekday_mornings" | "weekday_evenings" | "weekends";
+export type Interest = "hill_walks" | "woodland" | "beaches" | "mantrailing" | "training" | "social";
+export type Temperament = "calm" | "some_reactivity" | "reactive";
+
+export interface AdventureIn {
+  title: string;
+  area: string;
+  terrain: string;
+  difficulty: Difficulty;
+  distance_km: number;
+  duration_hours: number;
+  dog_suitability: string;
+  description: string;
+  map_url: string;
+  image_file_id: string | null;
+  active: boolean;
+}
+
+export interface Adventure extends AdventureIn {
+  id: string;
+  created_at: string;
+}
+
+export interface PackProfile {
+  opted_in: boolean;
+  postcode: string;
+  availability: Availability[];
+  interests: Interest[];
+  temperament: Temperament;
+  good_with_dogs: boolean;
+  behaviour_notes: string;
+  share_behaviour: boolean;
+  bio: string;
+  updated_at?: string | null;
+}
+
+export interface PackMember {
+  user_id: string;
+  first_name: string;
+  area: string;
+  bio: string;
+  dogs: { name: string; breed: string }[];
+  temperament: Temperament | null;
+  behaviour_notes: string;
+  is_me: boolean;
+}
+
+export interface Pack {
+  id: string;
+  name: string;
+  month: string;
+  status: "draft" | "approved" | "rejected" | "superseded";
+  reasons: string[];
+  members: PackMember[];
+  created_at: string;
+}
+
+export interface RunOut {
+  month: string;
+  drafts: number;
+  matched: number;
+  unmatched: number;
+}
+
+export interface PackMessage {
+  id: string;
+  pack_id: string;
+  user_id: string;
+  author_name: string;
+  text: string;
+  is_me: boolean;
+  created_at: string;
 }

@@ -1,0 +1,169 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Plus, Trash2, UserMinus } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { EmptyState, Panel } from "@/components/ui-kit";
+import { apiDelete, apiGet, apiPost, apiPut, errorMessage } from "@/lib/api";
+import { DIFF, PackMembers } from "@/pages/Community";
+import type { Adventure, AdventureIn, AdminFile, Difficulty, Pack, RunOut } from "@/lib/types";
+
+const NONE = "__none__";
+const EMPTY: AdventureIn = { title: "", area: "", terrain: "", difficulty: "moderate", distance_km: 0, duration_hours: 0, dog_suitability: "", description: "", map_url: "", image_file_id: null, active: true };
+
+function AdventureDialog({ adv, onClose }: { adv: Adventure | "new"; onClose: () => void }) {
+  const qc = useQueryClient();
+  const editing = adv !== "new" ? adv : null;
+  const [f, setF] = useState<AdventureIn>(editing ? { ...editing } : EMPTY);
+  const { data: files } = useQuery({ queryKey: ["admin-files"], queryFn: () => apiGet<AdminFile[]>("/admin/files") });
+  const images = (files ?? []).filter((x) => x.content_type.startsWith("image/"));
+  const names = Object.fromEntries(images.map((x) => [x.id, x.name]));
+  const save = useMutation({
+    mutationFn: () => (editing ? apiPut(`/admin/adventures/${editing.id}`, f) : apiPost("/admin/adventures", f)),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["admin-adventures"] });
+      await qc.invalidateQueries({ queryKey: ["adventures"] });
+      toast.success("Adventure saved");
+      onClose();
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const text = (k: keyof AdventureIn, label: string, max = 120) => (
+    <div className="grid gap-1.5">
+      <Label htmlFor={`adv-${k}`}>{label}</Label>
+      <Input id={`adv-${k}`} maxLength={max} value={String(f[k] ?? "")} onChange={(e) => setF({ ...f, [k]: e.target.value })} data-testid={`admin-adventure-${k}-input`} />
+    </div>
+  );
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto" data-testid="admin-adventure-dialog">
+        <DialogHeader><DialogTitle className="font-heading text-xl text-forest">{editing ? "Edit adventure" : "New adventure"}</DialogTitle></DialogHeader>
+        <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+          {text("title", "Title")}
+          <div className="grid grid-cols-2 gap-3">{text("area", "Area")}{text("terrain", "Terrain")}</div>
+          <div className="grid grid-cols-3 gap-3">
+            <div className="grid gap-1.5">
+              <Label>Difficulty</Label>
+              <Select value={f.difficulty} onValueChange={(v: string) => setF({ ...f, difficulty: v as Difficulty })}>
+                <SelectTrigger className="w-full" data-testid="admin-adventure-difficulty-select"><SelectValue>{(v) => DIFF[v as Difficulty]}</SelectValue></SelectTrigger>
+                <SelectContent>{(Object.keys(DIFF) as Difficulty[]).map((d) => <SelectItem key={d} value={d}>{DIFF[d]}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-1.5"><Label htmlFor="adv-km">km</Label><Input id="adv-km" type="number" step="0.1" min={0} value={f.distance_km} onChange={(e) => setF({ ...f, distance_km: Number(e.target.value) })} data-testid="admin-adventure-km-input" /></div>
+            <div className="grid gap-1.5"><Label htmlFor="adv-h">Hours</Label><Input id="adv-h" type="number" step="0.5" min={0} value={f.duration_hours} onChange={(e) => setF({ ...f, duration_hours: Number(e.target.value) })} data-testid="admin-adventure-hours-input" /></div>
+          </div>
+          {text("dog_suitability", "Dog suitability (e.g. livestock on route, lead needed)", 300)}
+          {text("map_url", "Map link (https://…)", 500)}
+          <div className="grid gap-1.5">
+            <Label>Photo</Label>
+            <Select value={f.image_file_id ?? NONE} onValueChange={(v: string) => setF({ ...f, image_file_id: v === NONE ? null : v })}>
+              <SelectTrigger className="w-full" data-testid="admin-adventure-image-select"><SelectValue>{(v) => (v === NONE ? "No photo" : names[v as string] ?? "Photo")}</SelectValue></SelectTrigger>
+              <SelectContent><SelectItem value={NONE}>No photo</SelectItem>{images.map((x) => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-1.5"><Label htmlFor="adv-desc">Description</Label><Textarea id="adv-desc" maxLength={3000} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} data-testid="admin-adventure-description-input" /></div>
+          <label className="flex items-center gap-2 text-sm text-forest"><Checkbox checked={f.active} onCheckedChange={(c) => setF({ ...f, active: !!c })} data-testid="admin-adventure-active-checkbox" /> Show to members</label>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose} data-testid="admin-adventure-cancel-button">Close</Button>
+            <Button type="submit" disabled={save.isPending || !f.title.trim()} data-testid="admin-adventure-save-button">{save.isPending ? "Saving…" : "Save"}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PackReview() {
+  const qc = useQueryClient();
+  const { data: packs, isError } = useQuery({ queryKey: ["admin-packs"], queryFn: () => apiGet<Pack[]>("/admin/packs") });
+  const refresh = () => qc.invalidateQueries({ queryKey: ["admin-packs"] });
+  const run = useMutation({
+    mutationFn: () => apiPost<RunOut>("/admin/packs/run"),
+    onSuccess: async (r) => { await refresh(); toast.success(`${r.drafts} draft pack(s) for ${r.month}: ${r.matched} matched, ${r.unmatched} not matched`); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const act = useMutation({
+    mutationFn: (v: { id: string; path: string }) => apiPost<Pack>(`/admin/packs/${v.id}/${v.path}`),
+    onSuccess: async () => { await refresh(); toast.success("Pack updated"); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const drafts = (packs ?? []).filter((p) => p.status === "draft");
+  const decided = (packs ?? []).filter((p) => p.status !== "draft").slice(0, 20);
+  return (
+    <Panel testId="admin-packs-panel">
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <h2 className="text-lg font-semibold text-forest">Pack matching</h2>
+        <Button size="sm" className="ml-auto" disabled={run.isPending} onClick={() => run.mutate()} data-testid="admin-packs-run-button">{run.isPending ? "Matching…" : "Run matching now"}</Button>
+      </div>
+      <p className="mb-3 text-xs text-sage">Drafts are created automatically on the 1st of each month (re-running replaces this month's drafts). Members are only notified when you approve a pack.</p>
+      {isError && <EmptyState>Packs couldn't load.</EmptyState>}
+      {packs && drafts.length === 0 && <EmptyState testId="admin-packs-empty">No draft packs to review.</EmptyState>}
+      <div className="grid gap-3">
+        {drafts.map((p) => (
+          <div key={p.id} className="rounded-xl border border-tan p-3" data-testid={`admin-pack-${p.id}`}>
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <b className="text-forest">{p.name}</b><span className="text-xs text-sage">{p.month} · draft</span>
+              <Button size="sm" className="ml-auto" onClick={() => act.mutate({ id: p.id, path: "approve" })} data-testid={`admin-pack-approve-${p.id}`}>Approve &amp; notify</Button>
+              <Button size="sm" variant="outline" onClick={() => act.mutate({ id: p.id, path: "reject" })} data-testid={`admin-pack-reject-${p.id}`}>Reject</Button>
+            </div>
+            <ul className="mb-2 list-disc pl-5 text-xs text-sage">{p.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+            <PackMembers pack={p} />
+            <div className="mt-2 flex flex-wrap gap-2">
+              {p.members.map((m) => (
+                <Button key={m.user_id} size="sm" variant="ghost" onClick={() => act.mutate({ id: p.id, path: `remove/${m.user_id}` })} data-testid={`admin-pack-remove-${p.id}-${m.user_id}`}>
+                  <UserMinus className="size-3.5" /> Remove {m.first_name}
+                </Button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      {decided.length > 0 && (
+        <ul className="mt-4 grid gap-1 text-sm text-sage" data-testid="admin-packs-history">
+          {decided.map((p) => <li key={p.id}>{p.month} · {p.name} · {p.status} · {p.members.map((m) => m.first_name).join(", ")}</li>)}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+export function AdminCommunity() {
+  const qc = useQueryClient();
+  const [editing, setEditing] = useState<Adventure | "new" | null>(null);
+  const { data: advs } = useQuery({ queryKey: ["admin-adventures"], queryFn: () => apiGet<Adventure[]>("/admin/adventures") });
+  const del = useMutation({
+    mutationFn: (id: string) => apiDelete(`/admin/adventures/${id}`),
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ["admin-adventures"] }); toast.success("Adventure removed"); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <div className="grid gap-4">
+      <PackReview />
+      <Panel testId="admin-adventures-panel">
+        <div className="mb-3 flex items-center gap-3">
+          <h2 className="text-lg font-semibold text-forest">Adventures</h2>
+          <Button size="sm" className="ml-auto" onClick={() => setEditing("new")} data-testid="admin-adventure-add-button"><Plus className="size-4" /> Add adventure</Button>
+        </div>
+        {advs?.length === 0 && <EmptyState>No adventures yet.</EmptyState>}
+        <ul className="grid gap-2">
+          {advs?.map((a) => (
+            <li key={a.id} className="flex items-center gap-3 rounded-xl border border-tan p-2.5" data-testid={`admin-adventure-${a.id}`}>
+              <button className="min-w-0 flex-1 text-left" onClick={() => setEditing(a)} data-testid={`admin-adventure-edit-${a.id}`}>
+                <div className="truncate font-medium text-forest">{a.title}{!a.active && <span className="ml-2 text-xs text-sage">(hidden)</span>}</div>
+                <div className="text-xs text-sage">{a.area} · {DIFF[a.difficulty]}</div>
+              </button>
+              <Button size="icon-sm" variant="ghost" aria-label={`Remove ${a.title}`} onClick={() => del.mutate(a.id)} data-testid={`admin-adventure-delete-${a.id}`}><Trash2 className="size-4" /></Button>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+      {editing && <AdventureDialog key={editing === "new" ? "new" : editing.id} adv={editing} onClose={() => setEditing(null)} />}
+    </div>
+  );
+}

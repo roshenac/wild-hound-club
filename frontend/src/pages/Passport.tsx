@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Award, Download, Footprints, Mountain, Repeat, ScanSearch, Star, Trophy } from "lucide-react";
+import { Award, BadgeCheck, Download, Footprints, Mountain, Repeat, Route, ScanSearch, Star, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { downloadCertificate } from "@/lib/certificate";
 import { EmptyState, PageHeader, Panel, PhaseNote, ProgressBar } from "@/components/ui-kit";
@@ -10,13 +10,15 @@ import type { Achievement, TrainingLog } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const BADGES = [
-  { badge: "pack-starter", title: "Pack Starter", how: "First group walk", icon: Footprints },
-  { badge: "hill-hound", title: "Hill Hound", how: "First hill adventure", icon: Mountain },
+  { badge: "pack-starter", title: "Pack Starter", how: "Get matched with your first pack", icon: Footprints },
+  { badge: "hill-hound", title: "Hill Hound", how: "Attend your first hill walk", icon: Mountain },
   { badge: "consistency-club", title: "Consistency Club", how: "Complete 10 training sessions", icon: Repeat },
   { badge: "scent-explorer", title: "Scent Explorer", how: "Attend a mantrailing session", icon: ScanSearch },
   { badge: "wild-hound-graduate", title: "Wild Hound Graduate", how: "Complete a four-week training challenge", icon: Trophy },
   { badge: "skill-master", title: "Skill Master", how: "Complete all four levels of a training skill", icon: Award },
   { badge: "stretch-star", title: "Stretch Star", how: "Complete an optional Stretch Goal", icon: Star },
+  { badge: "trail-regular", title: "Trail Regular", how: "Attend three hill walks", icon: Route },
+  { badge: "assessment-ace", title: "Assessment Ace", how: "Pass an assessment day", icon: BadgeCheck },
 ];
 
 export default function Passport() {
@@ -85,7 +87,7 @@ export default function Passport() {
               </ol>
             )}
           </Panel>
-          <PhaseNote>Pack Starter, Hill Hound, Scent Explorer, Skill Master and certificates are awarded once walks, activities and skill levels are live.</PhaseNote>
+          <PhaseNote>Scent Explorer is awarded once mantrailing sessions are added.</PhaseNote>
         </>
       )}
     </div>

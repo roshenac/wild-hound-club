@@ -1,0 +1,285 @@
+"""Explore adventures (browse-only) and Find Your Pack: opt-in profiles, monthly DRAFT matching
+reviewed by admins, approved packs with chat. Admins see only messages members report."""
+import asyncio
+import logging
+import re
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException
+
+from lib.auth import IN_ENV, current_member, require_role
+from lib.db import db
+from models.community import (Adventure, AdventureIn, Pack, PackDog, PackMember, PackMessage, PackMessageIn,
+                              PackProfile, PackProfileIn, ReportIn, RunOut)
+
+router = APIRouter()
+logger = logging.getLogger(__name__)
+MAX_PACK, MIN_PACK = 5, 2
+LABEL = {"weekday_mornings": "weekday mornings", "weekday_evenings": "weekday evenings", "weekends": "weekends",
+         "hill_walks": "hill walks", "woodland": "woodland", "beaches": "beaches", "mantrailing": "mantrailing",
+         "training": "training", "social": "social walks"}
+
+
+def now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def month_key(d: datetime | None = None) -> str:
+    return (d or now()).strftime("%Y-%m")
+
+
+def area_of(postcode: str) -> str:
+    m = re.match(r"^([A-Z]{1,2})", postcode or "")
+    return m.group(1) if m else ""
+
+
+def district_of(postcode: str) -> str:
+    return (postcode or "").split(" ")[0][:4]
+
+
+# ---------- adventures ----------
+@router.get("/adventures", response_model=list[Adventure])
+async def list_adventures(_: dict = Depends(current_member)):
+    docs = await db.adventures.find({"active": True, "is_deleted": {"$ne": True}}, {"_id": 0}).sort("created_at", -1).to_list(300)
+    return [Adventure(**d) for d in docs]
+
+
+@router.get("/admin/adventures", response_model=list[Adventure])
+async def admin_adventures(_: dict = Depends(require_role("admin"))):
+    docs = await db.adventures.find({"is_deleted": {"$ne": True}}, {"_id": 0}).sort("created_at", -1).to_list(500)
+    return [Adventure(**d) for d in docs]
+
+
+@router.post("/admin/adventures", response_model=Adventure, status_code=201)
+async def create_adventure(body: AdventureIn, _: dict = Depends(require_role("admin"))):
+    doc = {"id": str(uuid.uuid4()), **body.model_dump(), "created_at": now()}
+    await db.adventures.insert_one(doc.copy())
+    return Adventure(**doc)
+
+
+@router.put("/admin/adventures/{adv_id}", response_model=Adventure)
+async def update_adventure(adv_id: str, body: AdventureIn, _: dict = Depends(require_role("admin"))):
+    res = await db.adventures.update_one({"id": adv_id, "is_deleted": {"$ne": True}}, {"$set": body.model_dump()})
+    if not res.matched_count:
+        raise HTTPException(404, "Adventure not found")
+    return Adventure(**await db.adventures.find_one({"id": adv_id}, {"_id": 0}))
+
+
+@router.delete("/admin/adventures/{adv_id}", status_code=204)
+async def delete_adventure(adv_id: str, _: dict = Depends(require_role("admin"))):
+    await db.adventures.update_one({"id": adv_id}, {"$set": {"is_deleted": True, "active": False}})
+
+
+# ---------- pack profile ----------
+@router.get("/pack/profile", response_model=PackProfile)
+async def get_profile(me: dict = Depends(current_member)):
+    doc = await db.pack_profiles.find_one({"user_id": me["user_id"]}, {"_id": 0})
+    return PackProfile(**doc) if doc else PackProfile()
+
+
+@router.put("/pack/profile", response_model=PackProfile)
+async def save_profile(body: PackProfileIn, me: dict = Depends(current_member)):
+    if body.opted_in and (not area_of(body.postcode) or not body.availability or not body.interests):
+        raise HTTPException(422, "Add your postcode, when you can walk and what you enjoy to join matching")
+    if body.opted_in and not await db.dogs.count_documents({"owner_id": me["user_id"]}):
+        raise HTTPException(422, "Add a dog before joining pack matching")
+    doc = {**body.model_dump(), "user_id": me["user_id"], "updated_at": now()}
+    await db.pack_profiles.update_one({"user_id": me["user_id"]}, {"$set": doc}, upsert=True)
+    return PackProfile(**doc)
+
+
+# ---------- views ----------
+async def _members(pack: dict, viewer: dict) -> list[PackMember]:
+    admin = viewer["role"] == "admin"
+    out = []
+    for uid in pack["member_ids"]:
+        u = await db.users.find_one({"user_id": uid}, {"_id": 0}) or {}
+        p = await db.pack_profiles.find_one({"user_id": uid}, {"_id": 0}) or {}
+        dogs = await db.dogs.find({"owner_id": uid}, {"_id": 0, "name": 1, "breed": 1}).to_list(10)
+        show = admin or p.get("share_behaviour") or uid == viewer["user_id"]
+        out.append(PackMember(user_id=uid, first_name=u.get("first_name") or "Member", area=district_of(p.get("postcode", "")),
+                              bio=p.get("bio", ""), dogs=[PackDog(**d) for d in dogs],
+                              temperament=p.get("temperament") if show else None,
+                              behaviour_notes=p.get("behaviour_notes", "") if show else "", is_me=uid == viewer["user_id"]))
+    return out
+
+
+async def _pack_out(pack: dict, viewer: dict) -> Pack:
+    return Pack(**{k: pack[k] for k in ("id", "name", "month", "status", "created_at")}, reasons=pack.get("reasons", []),
+                members=await _members(pack, viewer))
+
+
+@router.get("/pack/mine", response_model=list[Pack])
+async def my_packs(me: dict = Depends(current_member)):
+    docs = await db.packs.find({"member_ids": me["user_id"], "status": "approved"}, {"_id": 0}).sort("created_at", -1).to_list(24)
+    return [await _pack_out(d, me) for d in docs]
+
+
+async def _member_pack(pack_id: str, me: dict) -> dict:
+    p = await db.packs.find_one({"id": pack_id, "status": "approved", "member_ids": me["user_id"]}, {"_id": 0})
+    if not p:
+        raise HTTPException(404, "Pack not found")
+    return p
+
+
+@router.get("/packs/{pack_id}/messages", response_model=list[PackMessage])
+async def pack_messages(pack_id: str, me: dict = Depends(current_member)):
+    await _member_pack(pack_id, me)
+    docs = await db.pack_messages.find({"pack_id": pack_id, "is_deleted": False}, {"_id": 0}).sort("created_at", -1).to_list(200)
+    names = {}
+    for d in docs:
+        if d["user_id"] not in names:
+            u = await db.users.find_one({"user_id": d["user_id"]}, {"_id": 0, "first_name": 1}) or {}
+            names[d["user_id"]] = u.get("first_name") or "Member"
+    return [PackMessage(**d, author_name=names[d["user_id"]], is_me=d["user_id"] == me["user_id"]) for d in reversed(docs)]
+
+
+@router.post("/packs/{pack_id}/messages", response_model=PackMessage, status_code=201)
+async def post_pack_message(pack_id: str, body: PackMessageIn, me: dict = Depends(current_member)):
+    await _member_pack(pack_id, me)
+    doc = {"id": str(uuid.uuid4()), "pack_id": pack_id, "user_id": me["user_id"], "text": body.text.strip(),
+           "is_deleted": False, "created_at": now()}
+    await db.pack_messages.insert_one(doc.copy())
+    return PackMessage(**doc, author_name=me.get("first_name") or "Member", is_me=True)
+
+
+@router.post("/packs/{pack_id}/messages/{message_id}/report", status_code=201)
+async def report_pack_message(pack_id: str, message_id: str, body: ReportIn, me: dict = Depends(current_member)):
+    await _member_pack(pack_id, me)
+    if not await db.pack_messages.find_one({"id": message_id, "pack_id": pack_id}):
+        raise HTTPException(404, "Message not found")
+    await db.reports.insert_one({"id": str(uuid.uuid4()), "kind": "pack_message", "target_id": message_id, "pod_id": pack_id,
+                                 "reporter_id": me["user_id"], "reason": body.reason.strip(), "status": "open", "created_at": now()})
+    return {"ok": True}
+
+
+# ---------- matching ----------
+async def _candidates() -> list[dict]:
+    users = {u["user_id"]: u for u in await db.users.find({**IN_ENV, "deletion_scheduled_for": None}, {"_id": 0}).to_list(20000)}
+    out = []
+    for p in await db.pack_profiles.find({"opted_in": True}, {"_id": 0}).to_list(20000):
+        if p["user_id"] in users and area_of(p.get("postcode", "")) and await db.dogs.count_documents({"owner_id": p["user_id"]}):
+            out.append({**p, "area": area_of(p["postcode"]), "avail": set(p.get("availability", [])), "ints": set(p.get("interests", []))})
+    return sorted(out, key=lambda c: (c["area"], district_of(c["postcode"]), c["user_id"]))
+
+
+async def _recent_pairs() -> set[frozenset]:
+    pairs = set()
+    for p in await db.packs.find({"status": "approved", "created_at": {"$gte": now() - timedelta(days=90)}}, {"_id": 0, "member_ids": 1}).to_list(5000):
+        ids = p["member_ids"]
+        pairs |= {frozenset((a, b)) for i, a in enumerate(ids) for b in ids[i + 1:]}
+    return pairs
+
+
+def _safe_together(a: dict, b: dict) -> bool:
+    """Dog safety first: reactive dogs only join calm, dog-friendly dogs; never two reactive dogs."""
+    def easy(x):
+        return x.get("temperament") == "calm" and x.get("good_with_dogs", True)
+    if "reactive" in (a.get("temperament"), b.get("temperament")):
+        return easy(a) or easy(b) if a.get("temperament") != b.get("temperament") else False
+    if not a.get("good_with_dogs", True) and not b.get("good_with_dogs", True):
+        return False
+    return True
+
+
+def _fits(c: dict, group: list[dict], recent: set) -> bool:
+    return all(c["area"] == g["area"] and c["avail"] & g["avail"] and c["ints"] & g["ints"]
+               and _safe_together(c, g) and frozenset((c["user_id"], g["user_id"])) not in recent for g in group)
+
+
+async def run_matching(month: str) -> RunOut:
+    await db.packs.update_many({"month": month, "status": "draft"}, {"$set": {"status": "superseded"}})
+    already = {uid for p in await db.packs.find({"month": month, "status": "approved"}, {"_id": 0, "member_ids": 1}).to_list(5000)
+               for uid in p["member_ids"]}
+    pool = [c for c in await _candidates() if c["user_id"] not in already]
+    recent = await _recent_pairs()
+    used: set[str] = set()
+    drafts = matched = 0
+    for seed in pool:
+        if seed["user_id"] in used:
+            continue
+        group = [seed]
+        for c in pool:
+            if len(group) >= MAX_PACK:
+                break
+            if c["user_id"] not in used and c is not seed and _fits(c, group, recent):
+                group.append(c)
+        if len(group) < MIN_PACK:
+            continue
+        used |= {g["user_id"] for g in group}
+        avail = set.intersection(*[g["avail"] for g in group])
+        ints = set.intersection(*[g["ints"] for g in group])
+        reasons = [f"All in the {seed['area']} postcode area",
+                   "Can all walk " + (", ".join(LABEL[a] for a in sorted(avail)) or "at overlapping times"),
+                   "Shared interests: " + (", ".join(LABEL[i] for i in sorted(ints)) or "overlapping")]
+        if any(g.get("temperament") != "calm" for g in group):
+            reasons.append("Includes a dog that needs space — paired only with calm, dog-friendly dogs")
+        drafts += 1
+        matched += len(group)
+        await db.packs.insert_one({"id": str(uuid.uuid4()), "name": f"{seed['area']} Pack {drafts}", "month": month,
+                                   "status": "draft", "member_ids": [g["user_id"] for g in group], "reasons": reasons,
+                                   "created_at": now()})
+    await db.app_config.update_one({"key": "main"}, {"$set": {"last_pack_run": month}})
+    return RunOut(month=month, drafts=drafts, matched=matched, unmatched=len(pool) - matched)
+
+
+async def matching_loop() -> None:
+    """Drafts packs automatically on the 1st of each month (admins still approve before anyone is told)."""
+    while True:
+        try:
+            cfg = await db.app_config.find_one({"key": "main"}, {"_id": 0}) or {}
+            if now().day == 1 and cfg.get("last_pack_run") != month_key():
+                r = await run_matching(month_key())
+                logger.info("pack matching: %s", r)
+        except Exception as exc:
+            logger.error("matching_loop: %s", exc)
+        await asyncio.sleep(3 * 3600)
+
+
+# ---------- admin review ----------
+@router.post("/admin/packs/run", response_model=RunOut)
+async def admin_run(_: dict = Depends(require_role("admin"))):
+    return await run_matching(month_key())
+
+
+@router.get("/admin/packs", response_model=list[Pack])
+async def admin_packs(admin: dict = Depends(require_role("admin"))):
+    docs = await db.packs.find({"status": {"$in": ["draft", "approved", "rejected"]}}, {"_id": 0}).sort("created_at", -1).to_list(300)
+    return [await _pack_out(d, admin) for d in docs]
+
+
+@router.post("/admin/packs/{pack_id}/remove/{user_id}", response_model=Pack)
+async def admin_remove_member(pack_id: str, user_id: str, admin: dict = Depends(require_role("admin"))):
+    p = await db.packs.find_one({"id": pack_id, "status": "draft"}, {"_id": 0})
+    if not p or user_id not in p["member_ids"]:
+        raise HTTPException(404, "Draft pack or member not found")
+    ids = [u for u in p["member_ids"] if u != user_id]
+    await db.packs.update_one({"id": pack_id}, {"$set": {"member_ids": ids}})
+    return await _pack_out({**p, "member_ids": ids}, admin)
+
+
+@router.post("/admin/packs/{pack_id}/{decision}", response_model=Pack)
+async def admin_decide(pack_id: str, decision: str, admin: dict = Depends(require_role("admin"))):
+    if decision not in ("approve", "reject"):
+        raise HTTPException(404, "Unknown action")
+    p = await db.packs.find_one({"id": pack_id, "status": "draft"}, {"_id": 0})
+    if not p:
+        raise HTTPException(404, "Draft pack not found")
+    if decision == "approve" and len(p["member_ids"]) < MIN_PACK:
+        raise HTTPException(409, "A pack needs at least 2 members")
+    status = "approved" if decision == "approve" else "rejected"
+    await db.packs.update_one({"id": pack_id}, {"$set": {"status": status, "decided_by": admin["user_id"], "decided_at": now()}})
+    if status == "approved":
+        for uid in p["member_ids"]:
+            await db.notifications.insert_one({"id": str(uuid.uuid4()), "user_id": uid, "read": False, "created_at": now(),
+                                               "text": f"You've been matched with {p['name']}! Say hello in your pack chat.",
+                                               "link": "/connect/pack"})
+            for dog in await db.dogs.find({"owner_id": uid}, {"_id": 0}).to_list(10):
+                try:
+                    await db.achievements.insert_one({"id": str(uuid.uuid4()), "key": f"pack-starter:{dog['id']}", "badge": "pack-starter",
+                                                      "title": "Pack Starter", "detail": p["name"], "user_id": uid,
+                                                      "dog_id": dog["id"], "created_at": now()})
+                except Exception:
+                    pass
+    return await _pack_out({**p, "status": status}, admin)

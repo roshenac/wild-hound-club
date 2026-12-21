@@ -439,8 +439,9 @@ async def list_reports(_: dict = Depends(require_role("admin"))):
     docs = await db.reports.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)
     out = []
     for d in docs:
-        msg = await db.pod_messages.find_one({"id": d["target_id"]}, {"_id": 0}) or {}
-        pod = await db.pods.find_one({"id": d["pod_id"]}, {"_id": 0}) or {}
+        pack = d.get("kind") == "pack_message"
+        msg = await db[("pack_messages" if pack else "pod_messages")].find_one({"id": d["target_id"]}, {"_id": 0}) or {}
+        pod = await db[("packs" if pack else "pods")].find_one({"id": d["pod_id"]}, {"_id": 0}) or {}
         rep = await db.users.find_one({"user_id": d["reporter_id"]}, {"_id": 0}) or {}
         author = await db.users.find_one({"user_id": msg.get("user_id")}, {"_id": 0}) if msg else None
         out.append(Report(**d, pod_name=pod.get("name", ""), reporter_email=rep.get("email", ""),
@@ -455,6 +456,7 @@ async def resolve_report(report_id: str, body: ResolveIn, _: dict = Depends(requ
     if not rep:
         raise HTTPException(404, "Report not found")
     if body.action == "remove_message":
-        await db.pod_messages.update_one({"id": rep["target_id"]}, {"$set": {"is_deleted": True}})
+        coll = "pack_messages" if rep.get("kind") == "pack_message" else "pod_messages"
+        await db[coll].update_one({"id": rep["target_id"]}, {"$set": {"is_deleted": True}})
     await db.reports.update_one({"id": report_id}, {"$set": {"status": "removed" if body.action == "remove_message" else "dismissed"}})
     return Response(status_code=204)

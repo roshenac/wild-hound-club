@@ -1,0 +1,229 @@
+import { useEffect, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { format } from "date-fns";
+import { Clock, ExternalLink, Flag, MapPin, Mountain, Route, Send } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
+import { apiGet, apiPost, apiPut, errorMessage } from "@/lib/api";
+import { ProductImage } from "@/pages/Shop";
+import type { Adventure, Availability, Difficulty, Interest, Pack, PackMessage, PackProfile, Temperament } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+export const AVAIL: Record<Availability, string> = { weekday_mornings: "Weekday mornings", weekday_evenings: "Weekday evenings", weekends: "Weekends" };
+export const INTERESTS: Record<Interest, string> = { hill_walks: "Hill walks", woodland: "Woodland", beaches: "Beaches", mantrailing: "Mantrailing", training: "Training", social: "Social walks" };
+export const TEMPER: Record<Temperament, string> = { calm: "Calm around dogs", some_reactivity: "Some reactivity", reactive: "Reactive — needs space" };
+export const DIFF: Record<Difficulty, string> = { easy: "Easy", moderate: "Moderate", challenging: "Challenging" };
+const ALL = "__all__";
+
+// ---------------- Explore ----------------
+export function Explore() {
+  const [diff, setDiff] = useState<string>(ALL);
+  const [q, setQ] = useState("");
+  const { data, isError, isLoading } = useQuery({ queryKey: ["adventures"], queryFn: () => apiGet<Adventure[]>("/adventures") });
+  const shown = (data ?? []).filter((a) => (diff === ALL || a.difficulty === diff) && `${a.title} ${a.area} ${a.terrain}`.toLowerCase().includes(q.toLowerCase()));
+  return (
+    <div>
+      <PageHeader title="Adventures" intro="Dog-friendly routes and places picked by the Wild Hound team: hills, woodland, beaches and more." />
+      <div className="mb-4 flex flex-wrap gap-3">
+        <Input className="w-full sm:w-64" placeholder="Search area or terrain" value={q} onChange={(e) => setQ(e.target.value)} data-testid="explore-search" />
+        <Select value={diff} onValueChange={(v: string) => setDiff(v)}>
+          <SelectTrigger className="w-44" data-testid="explore-difficulty-select">
+            <SelectValue>{(v) => (v === ALL ? "Any difficulty" : DIFF[v as Difficulty])}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>Any difficulty</SelectItem>
+            {(Object.keys(DIFF) as Difficulty[]).map((d) => <SelectItem key={d} value={d}>{DIFF[d]}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
+      {isLoading && <div className="h-48 animate-pulse rounded-[14px] bg-cream" />}
+      {isError && <EmptyState>Adventures couldn't load.</EmptyState>}
+      {data && shown.length === 0 && <EmptyState testId="explore-empty">No adventures listed yet — check back soon.</EmptyState>}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="explore-list">
+        {shown.map((a, i) => (
+          <article key={a.id} style={{ animationDelay: `${i * 40}ms` }} className="flex animate-rise flex-col overflow-hidden rounded-[14px] border border-tan bg-white" data-testid={`adventure-${a.id}`}>
+            <ProductImage fileId={a.image_file_id} alt={a.title} className="aspect-[16/9] w-full" />
+            <div className="flex flex-1 flex-col p-4">
+              <div className="flex items-start justify-between gap-2">
+                <h3 className="text-lg font-semibold text-forest">{a.title}</h3>
+                <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", a.difficulty === "challenging" ? "bg-brick/10 text-brick" : "bg-cream text-forest")}>{DIFF[a.difficulty]}</span>
+              </div>
+              <ul className="mt-2 grid gap-1 text-sm text-sage">
+                {a.area && <li className="flex items-center gap-1.5"><MapPin className="size-3.5" /> {a.area}</li>}
+                {a.terrain && <li className="flex items-center gap-1.5"><Mountain className="size-3.5" /> {a.terrain}</li>}
+                {(a.distance_km > 0 || a.duration_hours > 0) && (
+                  <li className="flex items-center gap-1.5"><Route className="size-3.5" /> {a.distance_km > 0 && `${a.distance_km} km`}{a.distance_km > 0 && a.duration_hours > 0 && " · "}{a.duration_hours > 0 && <><Clock className="inline size-3.5" /> {a.duration_hours} h</>}</li>
+                )}
+              </ul>
+              {a.dog_suitability && <p className="mt-2 text-sm text-forest"><b>Dogs:</b> {a.dog_suitability}</p>}
+              {a.description && <p className="mt-2 text-sm text-sage">{a.description}</p>}
+              {a.map_url && (
+                <a href={a.map_url} target="_blank" rel="noreferrer" className="mt-auto inline-flex items-center gap-1.5 pt-3 text-sm font-semibold text-forest hover:underline" data-testid={`adventure-map-${a.id}`}>
+                  Open map <ExternalLink className="size-3.5" />
+                </a>
+              )}
+            </div>
+          </article>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ---------------- Find Your Pack ----------------
+function Chips<T extends string>({ all, value, onChange, testId }: { all: Record<T, string>; value: T[]; onChange: (v: T[]) => void; testId: string }) {
+  return (
+    <div className="flex flex-wrap gap-2" data-testid={testId}>
+      {(Object.keys(all) as T[]).map((k) => {
+        const on = value.includes(k);
+        return (
+          <button type="button" key={k} onClick={() => onChange(on ? value.filter((x) => x !== k) : [...value, k])}
+            className={cn("rounded-full border px-3 py-1 text-sm transition-colors", on ? "border-forest bg-forest text-cream" : "border-tan bg-white text-sage hover:text-forest")}
+            data-testid={`${testId}-${k}`} aria-pressed={on}>
+            {all[k]}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+const EMPTY: PackProfile = { opted_in: false, postcode: "", availability: [], interests: [], temperament: "calm", good_with_dogs: true, behaviour_notes: "", share_behaviour: false, bio: "" };
+
+function ProfileForm() {
+  const qc = useQueryClient();
+  const { data } = useQuery({ queryKey: ["pack-profile"], queryFn: () => apiGet<PackProfile>("/pack/profile") });
+  const [f, setF] = useState<PackProfile | null>(null);
+  useEffect(() => { if (data && !f) setF(data); }, [data, f]);
+  const save = useMutation({
+    mutationFn: () => apiPut<PackProfile>("/pack/profile", f),
+    onSuccess: (p) => { qc.setQueryData(["pack-profile"], p); setF(p); toast.success(p.opted_in ? "You're in next month's matching" : "Profile saved"); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  if (!f) return <div className="h-48 animate-pulse rounded-[14px] bg-cream" />;
+  return (
+    <Panel title="Your pack profile" testId="pack-profile-panel">
+      <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+        <label className="flex items-center gap-2 text-sm font-medium text-forest">
+          <Checkbox checked={f.opted_in} onCheckedChange={(c) => setF({ ...f, opted_in: !!c })} data-testid="pack-optin-checkbox" />
+          Include me in monthly pack matching
+        </label>
+        <div className="grid gap-1.5 sm:max-w-xs">
+          <Label htmlFor="pk-pc">Postcode (only the area, e.g. BB7, is shown to your pack)</Label>
+          <Input id="pk-pc" maxLength={8} value={f.postcode} onChange={(e) => setF({ ...f, postcode: e.target.value })} data-testid="pack-postcode-input" />
+        </div>
+        <div className="grid gap-1.5"><Label>When can you walk?</Label><Chips all={AVAIL} value={f.availability} onChange={(v) => setF({ ...f, availability: v })} testId="pack-availability" /></div>
+        <div className="grid gap-1.5"><Label>What do you enjoy?</Label><Chips all={INTERESTS} value={f.interests} onChange={(v) => setF({ ...f, interests: v })} testId="pack-interests" /></div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-1.5">
+            <Label>Your dog around other dogs</Label>
+            <Select value={f.temperament} onValueChange={(v: string) => setF({ ...f, temperament: v as Temperament })}>
+              <SelectTrigger className="w-full" data-testid="pack-temperament-select"><SelectValue>{(v) => TEMPER[v as Temperament]}</SelectValue></SelectTrigger>
+              <SelectContent>{(Object.keys(TEMPER) as Temperament[]).map((t) => <SelectItem key={t} value={t}>{TEMPER[t]}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          <label className="flex items-center gap-2 self-end pb-2 text-sm text-forest">
+            <Checkbox checked={f.good_with_dogs} onCheckedChange={(c) => setF({ ...f, good_with_dogs: !!c })} data-testid="pack-good-with-dogs-checkbox" /> Happy walking near other dogs
+          </label>
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="pk-notes">Behaviour notes (e.g. "needs space on narrow paths")</Label>
+          <Textarea id="pk-notes" maxLength={500} value={f.behaviour_notes} onChange={(e) => setF({ ...f, behaviour_notes: e.target.value })} data-testid="pack-notes-input" />
+          <label className="flex items-center gap-2 text-sm text-sage">
+            <Checkbox checked={f.share_behaviour} onCheckedChange={(c) => setF({ ...f, share_behaviour: !!c })} data-testid="pack-share-behaviour-checkbox" /> Show behaviour details to my pack (the Wild Hound team always sees them for safe matching)
+          </label>
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="pk-bio">A line about you</Label>
+          <Input id="pk-bio" maxLength={300} value={f.bio} onChange={(e) => setF({ ...f, bio: e.target.value })} data-testid="pack-bio-input" />
+        </div>
+        <Button type="submit" className="justify-self-start" disabled={save.isPending} data-testid="pack-profile-save-button">{save.isPending ? "Saving…" : "Save profile"}</Button>
+      </form>
+    </Panel>
+  );
+}
+
+function PackChat({ pack }: { pack: Pack }) {
+  const qc = useQueryClient();
+  const [text, setText] = useState("");
+  const end = useRef<HTMLDivElement>(null);
+  const { data: msgs } = useQuery({ queryKey: ["pack-messages", pack.id], queryFn: () => apiGet<PackMessage[]>(`/packs/${pack.id}/messages`), refetchInterval: 15000 });
+  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [msgs?.length]);
+  const send = useMutation({
+    mutationFn: () => apiPost<PackMessage>(`/packs/${pack.id}/messages`, { text }),
+    onSuccess: async () => { setText(""); await qc.invalidateQueries({ queryKey: ["pack-messages", pack.id] }); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const report = useMutation({
+    mutationFn: (id: string) => apiPost(`/packs/${pack.id}/messages/${id}/report`, { reason: "Reported by a pack member" }),
+    onSuccess: () => toast.success("Thanks — the Wild Hound team will review this message"),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <div className="mt-4" data-testid={`pack-chat-${pack.id}`}>
+      <h3 className="mb-2 text-sm font-semibold tracking-wide text-sage uppercase">Pack chat</h3>
+      <div className="grid max-h-80 gap-2 overflow-y-auto rounded-xl bg-cream/50 p-3">
+        {msgs?.length === 0 && <p className="text-sm text-sage">Say hello and suggest a first walk!</p>}
+        {msgs?.map((m) => (
+          <div key={m.id} className={cn("group max-w-[85%] rounded-xl px-3 py-2 text-sm", m.is_me ? "justify-self-end bg-forest text-cream" : "bg-white text-forest")} data-testid={`pack-message-${m.id}`}>
+            <div className="text-[11px] opacity-70">{m.author_name} · {format(new Date(m.created_at), "d MMM HH:mm")}</div>
+            <p className="whitespace-pre-line">{m.text}</p>
+            {!m.is_me && (
+              <button className="mt-1 inline-flex items-center gap-1 text-[11px] text-sage hover:text-brick" onClick={() => window.confirm("Report this message to the Wild Hound team?") && report.mutate(m.id)} data-testid={`pack-report-${m.id}`}>
+                <Flag className="size-3" /> Report
+              </button>
+            )}
+          </div>
+        ))}
+        <div ref={end} />
+      </div>
+      <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) send.mutate(); }}>
+        <Input value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} placeholder="Message your pack" data-testid={`pack-chat-input-${pack.id}`} />
+        <Button type="submit" size="icon" aria-label="Send" disabled={!text.trim() || send.isPending} data-testid={`pack-chat-send-${pack.id}`}><Send className="size-4" /></Button>
+      </form>
+    </div>
+  );
+}
+
+export function PackMembers({ pack }: { pack: Pack }) {
+  return (
+    <ul className="grid gap-2 sm:grid-cols-2">
+      {pack.members.map((m) => (
+        <li key={m.user_id} className="rounded-xl border border-tan p-3 text-sm" data-testid={`pack-member-${m.user_id}`}>
+          <div className="font-medium text-forest">{m.first_name}{m.is_me && " (you)"} <span className="text-xs text-sage">{m.area}</span></div>
+          <div className="text-xs text-sage">{m.dogs.map((d) => d.name + (d.breed ? ` (${d.breed})` : "")).join(", ")}</div>
+          {m.bio && <p className="mt-1 text-sage">{m.bio}</p>}
+          {m.temperament && <p className="mt-1 text-xs text-forest">{TEMPER[m.temperament]}{m.behaviour_notes ? ` — ${m.behaviour_notes}` : ""}</p>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function FindYourPack() {
+  const { data: packs, isError } = useQuery({ queryKey: ["my-packs"], queryFn: () => apiGet<Pack[]>("/pack/mine") });
+  return (
+    <div>
+      <PageHeader title="Find Your Pack" intro="Each month we match small groups of 2–5 nearby owners whose dogs are a good fit. The Wild Hound team reviews every pack before anyone is told — dog safety comes first." />
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="grid content-start gap-5">
+          {isError && <EmptyState>Your packs couldn't load.</EmptyState>}
+          {packs?.length === 0 && <EmptyState testId="pack-none">No pack yet. Fill in your profile and opt in — matches are drafted on the 1st of each month.</EmptyState>}
+          {packs?.map((p) => (
+            <Panel key={p.id} title={`${p.name} · ${p.month}`} testId={`pack-${p.id}`}>
+              <PackMembers pack={p} />
+              <PackChat pack={p} />
+            </Panel>
+          ))}
+        </div>
+        <ProfileForm />
+      </div>
+    </div>
+  );
+}

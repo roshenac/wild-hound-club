@@ -1,8 +1,7 @@
 """Members + dogs data access (PostgreSQL).
 
-Rows come back as plain dicts shaped like the old Mongo documents (dates of birth as ISO strings, a member's
-favourite skills as a list), so routers that still keep their own data in MongoDB can use them unchanged while the
-migration is in progress. Each function runs in its own short transaction unless a session is passed in."""
+Rows come back as plain dicts (dates of birth as ISO strings, a member's favourite skills as a list) in the shape the
+API models expect. Each function runs in its own short transaction unless a session is passed in."""
 import os
 import uuid
 from datetime import date, datetime, timezone

@@ -12,7 +12,6 @@ from starlette.middleware.cors import CORSMiddleware
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-from lib.db import client, ensure_indexes  # noqa: E402
 from lib.pg import engine, migrate_and_seed  # noqa: E402
 from clerk_auth import clerk_router  # noqa: E402
 from lib import ratelimit  # noqa: E402
@@ -30,7 +29,6 @@ async def lifespan(app: FastAPI):
         await migrate_and_seed()  # PostgreSQL schema + seed first: the background loops below query it
     except Exception as exc:  # never block boot; requests touching Postgres will fail loudly instead
         logger.error("postgres migrate/seed: %s", exc)
-    app.state.index_task = asyncio.create_task(ensure_indexes())
     app.state.purge_task = asyncio.create_task(purge_loop())
     app.state.reminder_task = asyncio.create_task(reminder_loop())
     app.state.matching_task = asyncio.create_task(community.matching_loop())
@@ -41,12 +39,11 @@ async def lifespan(app: FastAPI):
     except Exception as exc:  # never block boot on seeding
         logger.error("stripe catalog sync: %s", exc)
     yield
-    for task in (app.state.index_task, app.state.purge_task, app.state.reminder_task, app.state.matching_task,
+    for task in (app.state.purge_task, app.state.reminder_task, app.state.matching_task,
                  app.state.pod_task, app.state.fulfil_task):
         task.cancel()
         with suppress(asyncio.CancelledError):
             await task
-    client.close()
     await engine.dispose()
 
 

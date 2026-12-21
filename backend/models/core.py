@@ -6,7 +6,7 @@ from typing import Annotated
 
 from pydantic import computed_field, AfterValidator, BaseModel, Field, field_validator
 
-# Mongo returns naive UTC datetimes; tag them so JSON carries the offset.
+# Datetimes are stored as UTC; tag any naive value so JSON always carries the offset.
 UTCDateTime = Annotated[datetime, AfterValidator(lambda d: d if d.tzinfo else d.replace(tzinfo=timezone.utc))]
 
 MembershipStatus = Literal["none", "active", "past_due", "cancelled", "expired"]

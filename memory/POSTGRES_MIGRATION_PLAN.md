@@ -215,3 +215,22 @@
   sync keeps other plan fields, other owner 404, waiting list join/again/admin list/map/remove/rejoin/429, read-all,
   export sections with Postgres data), tests/test_pg_stage6_rest.py (3) and all 18 stage 1–6 tests pass together,
   browser: Explore favourite, Packing page emergency plan.
+
+## Stage 7 — DONE (MongoDB removed, self-hosting guide, regression)
+- Deleted backend/lib/db.py and its ensure_indexes() startup task + client.close() in server.py; motor and pymongo
+  uninstalled and removed from requirements.txt (`pip check` clean). Removed dead lib/progress.backfill_log_points.
+- tests/test_tscheck_pod_delete.py now sets up/cleans up through SQL on Postgres (was pymongo).
+- backend/.env.example lists every setting; /app/SELF_HOSTING.md = Postgres + uvicorn (systemd, ONE process) + nginx
+  (static frontend/dist + /api proxy, 25m uploads) + Stripe products/webhook/portal + Clerk + backups + updates.
+  It flags that file storage (storage.py) and email (emailer.py) use Emergent-managed keys that need replacing.
+- Verified: fresh empty DB → `alembic upgrade head` (7 migrations) + seed twice (idempotent) + `alembic check` clean;
+  `sync_catalog` one-liner from the guide works; `supervisorctl restart postgres` → next requests 200 with no backend
+  restart (pool_pre_ping); cold backend restart with the mongodb program STOPPED → boots, 5b smoke 34/34, stage-6 smoke
+  50/50, all 18 Postgres tests + 18 tscheck tests pass.
+- Test-suite notes: run tests/test_tscheck_*.py with `-n 0` (in parallel they trip the 120 writes/min per-IP limit),
+  and test_tscheck_training_rewards / undo_stage assume NON-member accounts — member and member2 are active members
+  (pack-matching test data), so set membership_status='none' for the run and restore 'active' afterwards.
+- Testing agent regression (iteration_13): 8/8 browser criteria pass on Postgres. Fixed the one bug found, which also
+  existed before the migration: PUT /guide/medical-card/{dog} returned 500 when vet_name/vet_phone were left out
+  (None.strip()). Now 200, and the plan's vet is kept. Its new backend tests live in tests/test_tscheck_*_pg.py
+  (7 tests, all pass with -n 0).

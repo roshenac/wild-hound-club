@@ -194,7 +194,7 @@ Unlock purchases, Stripe, membership codes, bookings, assessments, merch shop, c
 - Waitlist welcome email: new entries only (not updates) get "You're on the Wild Hound Club waiting list" (lib/mailers.send_waitlist_welcome, background, idempotency whc-waitlist-<id>, sets welcome_sent_at).
 - Waitlist map: GET /api/admin/waitlist/map → areas by postcode district (postcodes.io via community.postcode_point, cached) with count, nearby (within 15 km) and pack_ready (≥ MIN_PACK 2); unplaced count. components/WaitlistMap.tsx in the Admin "New sign-ups" panel (gold = could form a pack), auto-fits to markers.
 
-## Database (PostgreSQL migration in progress — see memory/POSTGRES_MIGRATION_PLAN.md)
+## Database (PostgreSQL — migration complete; history in memory/POSTGRES_MIGRATION_PLAN.md, hosting in /app/SELF_HOSTING.md)
 - Stage 1 done: SQLAlchemy 2.0 async models in backend/orm/, Alembic in backend/alembic/, seed via `python seed.py`.
 - Stage 2 done: members, sign-up gate, dogs and photos read/write Postgres via backend/lib/members.py.
 - Stage 3 done: skills/milestones/settings (backend/lib/catalogue.py) and all training progress — levels, logs + media,
@@ -210,6 +210,7 @@ Unlock purchases, Stripe, membership codes, bookings, assessments, merch shop, c
   joined live), emergency plan, medical cards, packing checklist, contact messages and the waiting list + its per-IP
   rate limit (backend/lib/ops_repo.py), and the data export (routers/me.py) all read Postgres. Account purge relies on
   ON DELETE CASCADE from users/dogs (payments + shop orders kept with no member).
-- No app data is read from or written to MongoDB any more. Left for stage 7: delete backend/lib/db.py (Mongo client +
-  ensure_indexes task in server.py), uninstall motor/pymongo, deployment guide.
+- Stage 7 done: MongoDB removed entirely (lib/db.py deleted, motor/pymongo uninstalled and out of requirements.txt;
+  MONGO_URL/DB_NAME in backend/.env are unused leftovers). Settings documented in backend/.env.example; self-hosting
+  guide in /app/SELF_HOSTING.md. The app boots and passes its tests with the preview's mongodb program stopped.
 - Backend startup runs Alembic migrations + the idempotent seed automatically (DB_AUTO_MIGRATE=false to disable).

@@ -144,7 +144,8 @@ async def get_card(dog_id: str, me: dict = Depends(current_member)):
 async def save_card(dog_id: str, body: MedicalCardIn, me: dict = Depends(current_member)):
     dog = await _own_dog(dog_id, me)
     raw = body.model_dump()
-    vet = {k: raw.pop(k).strip() for k in ("vet_name", "vet_phone") if raw.get(k) is not None}
+    sent = {k: raw.pop(k, None) for k in ("vet_name", "vet_phone")}  # optional: left out = keep the plan's vet
+    vet = {k: v.strip() for k, v in sent.items() if v is not None}
     if vet:
         await ops_repo.save_emergency_plan(me["user_id"], vet)  # only the vet fields change
     data = {k: v.strip() for k, v in raw.items()}

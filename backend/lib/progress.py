@@ -1,6 +1,6 @@
 """Training progress data (PostgreSQL): unlocks, level progress, skill passes, practice logs + media, points,
 achievements and reward claims. Points come only from the points ledger (unique source_key), so the same event can
-never award twice. Rows come back as Mongo-shaped dicts (log dates as ISO strings, log["media"] = [{id, content_type}])."""
+never award twice. Rows come back as plain dicts (log dates as ISO strings, log["media"] = [{id, content_type}])."""
 from datetime import date
 from typing import Any, Iterable, Optional
 
@@ -380,7 +380,3 @@ async def master_requirements(dog_id: str) -> tuple[bool, str]:
     ok = unlocked >= len(skills) and walks >= 5
     return ok, f"{unlocked}/{len(skills)} skills unlocked · {min(walks, 5)}/5 walks attended"
 
-
-async def backfill_log_points() -> None:
-    """Legacy Mongo catch-up; a Postgres database starts with the flag set, so there is nothing to backfill."""
-    return None

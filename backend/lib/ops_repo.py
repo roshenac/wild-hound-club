@@ -61,7 +61,7 @@ async def mark_contact_sent(message_id: str) -> None:
 # ---------- waiting list ----------
 async def record_attempt(ip: str, per_hour: int) -> bool:
     """Log one waiting-list attempt for this IP. False (nothing logged) once the hourly limit is reached.
-    Rows older than 24h are cleared here (the Mongo TTL index's job)."""
+    Rows older than 24h are cleared here."""
     now = utcnow()
     async with session_scope() as s:
         await s.execute(delete(WaitlistAttempt).where(WaitlistAttempt.at < now - timedelta(hours=24)))

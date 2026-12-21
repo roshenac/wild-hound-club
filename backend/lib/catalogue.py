@@ -1,4 +1,4 @@
-"""Skills catalogue, milestones and app settings (PostgreSQL). Rows come back as Mongo-shaped dicts."""
+"""Skills catalogue, milestones and app settings (PostgreSQL). Rows come back as plain dicts."""
 from datetime import date, datetime
 from typing import Any, Optional
 

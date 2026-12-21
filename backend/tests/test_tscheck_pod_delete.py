@@ -1,12 +1,20 @@
-import uuid, datetime as dt, httpx, os
-from pymongo import MongoClient
+import asyncio, uuid, datetime as dt, httpx, sys
+sys.path.insert(0, "/app/backend")
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+from lib.pg import database_url
 B = "http://localhost:8001/api"
 def H(n): return {"Authorization": "Bearer " + open(f"/tmp/tok_{n}").read().strip()}
-def _env(k):
-    if os.environ.get(k): return os.environ[k]
-    for l in open("/app/backend/.env"):
-        if l.startswith(k + "="): return l.split("=", 1)[1].strip().strip('"')
-db = MongoClient(_env("MONGO_URL"))[_env("DB_NAME")]
+def sql(stmt, **params):
+    """Run one statement against the app's PostgreSQL database (test setup / cleanup only)."""
+    async def go():
+        eng = create_async_engine(database_url())
+        try:
+            async with eng.begin() as c:
+                await c.execute(text(stmt), params)
+        finally:
+            await eng.dispose()
+    asyncio.run(go())
 
 def mk(c, start, s):
     body = {"name": f"TEST_tscheck-del-{s}", "objective": "tscheck delete objective", "category": c.get("/pods/categories", headers=H("member")).json()[0],
@@ -41,8 +49,8 @@ def test_pod_delete_rules():
         assert c.delete(f"/admin/pods/{upcoming}", headers=H("admin")).status_code == 404
         # completed w/ graduate keeps certificate
         assert c.post(f"/pods/{grad}/join", json={"dog_id": dog["id"]}, headers=H("member")).status_code == 200
-        db.pods.update_one({"id": grad}, {"$set": {"start_date": (today - dt.timedelta(days=20)).isoformat()}})
-        db.pod_members.update_one({"pod_id": grad, "user_id": uid}, {"$set": {"completed_at": dt.datetime.now(dt.timezone.utc)}})
+        sql("UPDATE pods SET start_date = :d WHERE id = :id", d=today - dt.timedelta(days=20), id=grad)
+        sql("UPDATE pod_members SET completed_at = now() WHERE pod_id = :id AND user_id = :uid", id=grad, uid=uid)
         assert c.get(f"/pods/{grad}/certificate", headers=H("member")).status_code == 200
         assert c.delete(f"/admin/pods/{grad}", headers=H("admin")).status_code == 204
         assert grad not in [p["id"] for p in c.get("/admin/pods", headers=H("admin")).json()]
@@ -51,5 +59,5 @@ def test_pod_delete_rules():
         assert r.status_code == 200 and r.content[:4] == b"%PDF", r.status_code
     finally:
         for p in (running, upcoming, grad):
-            db.pods.delete_one({"id": p}); db.pod_members.delete_many({"pod_id": p})
+            sql("DELETE FROM pods WHERE id = :id", id=p)  # members, check-ins and messages cascade
         c.delete(f"/dogs/{dog['id']}", headers=H("member"))

@@ -1,14 +1,17 @@
 import { useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiGet, apiPost } from "@/lib/api";
+import { confirmTerms } from "@/components/TermsDialog";
+import { TERMS_VERSION } from "@/pages/Legal";
 import type { CartItem, CheckoutIn, CheckoutOut, PortalOut, Pricing } from "@/lib/types";
 
 export const usePricing = () =>
   useQuery({ queryKey: ["pricing"], queryFn: () => apiGet<Pricing>("/payments/pricing"), staleTime: 5 * 60_000 });
 
 /** Starts Stripe's hosted checkout. The server decides every amount; we only say what is being bought. */
-export async function startCheckout(body: Omit<CheckoutIn, "origin_url">): Promise<void> {
-  const res = await apiPost<CheckoutOut>("/payments/checkout", { ...body, origin_url: window.location.origin });
+export async function startCheckout(body: Omit<CheckoutIn, "origin_url" | "terms_version">): Promise<void> {
+  if (!(await confirmTerms())) return;
+  const res = await apiPost<CheckoutOut>("/payments/checkout", { ...body, origin_url: window.location.origin, terms_version: TERMS_VERSION });
   window.location.href = res.checkout_url;
 }
 

@@ -1,6 +1,7 @@
 import { SignIn, SignUp } from "@clerk/react";
 import { BrandMark } from "@/components/BrandMark";
 import { CLUB_DOG } from "@/lib/photos";
+import { LegalLinks } from "@/pages/Legal";
 
 function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -26,6 +27,10 @@ function AuthLayout({ children }: { children: React.ReactNode }) {
           <span className="font-heading text-xl text-forest">Wild Hound Club</span>
         </div>
         {children}
+        <p className="max-w-sm text-center text-xs text-sage" data-testid="auth-legal-note">
+          By creating an account you agree to our Terms and Privacy Policy.
+        </p>
+        <LegalLinks className="text-xs text-sage" />
       </main>
     </div>
   );

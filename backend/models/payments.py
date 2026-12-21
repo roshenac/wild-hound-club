@@ -20,6 +20,7 @@ class CheckoutIn(BaseModel):
     dog_id: Optional[str] = None
     skill_slug: Optional[str] = None
     items: list[CartItem] = Field(default_factory=list, max_length=30)
+    terms_version: str = Field("", max_length=20)
 
 
 class CheckoutOut(BaseModel):

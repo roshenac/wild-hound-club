@@ -12,6 +12,8 @@ import { gbp, useActiveDog, useConfig, useMe } from "@/lib/hooks";
 import type { BookOut, Booking as BookingRow, CancelOut, EventKind, WhcEvent } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { WeatherChip } from "@/components/WeatherChip";
+import { confirmTerms } from "@/components/TermsDialog";
+import { TERMS_VERSION } from "@/pages/Legal";
 
 const KIND: Record<EventKind, string> = { walk: "Hill walk", assessment: "Assessment day" };
 const ALL = "__all__";
@@ -22,8 +24,11 @@ function EventCard({ ev, memberActive }: { ev: WhcEvent; memberActive: boolean }
   const [dogId, setDogId] = useState(activeDog?.id ?? "");
   const free = ev.member_free && memberActive;
   const book = useMutation({
-    mutationFn: () => apiPost<BookOut>(`/events/${ev.id}/book`, { dog_id: dogId, origin_url: window.location.origin }),
+    mutationFn: async () => ((await confirmTerms())
+      ? apiPost<BookOut>(`/events/${ev.id}/book`, { dog_id: dogId, origin_url: window.location.origin, terms_version: TERMS_VERSION })
+      : null),
     onSuccess: async (r) => {
+      if (!r) return;
       if (r.status === "checkout" && r.checkout_url) {
         window.location.href = r.checkout_url;
         return;

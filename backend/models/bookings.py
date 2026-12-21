@@ -47,6 +47,7 @@ class Event(BaseModel):
 class BookIn(BaseModel):
     dog_id: str
     origin_url: str = Field(max_length=300)
+    terms_version: str = Field("", max_length=20)
 
 
 class BookOut(BaseModel):

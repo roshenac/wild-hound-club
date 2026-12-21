@@ -445,6 +445,7 @@ export interface CheckoutIn {
   dog_id?: string | null;
   skill_slug?: string | null;
   items?: CartItem[];
+  terms_version: string;
 }
 
 export interface CheckoutOut {

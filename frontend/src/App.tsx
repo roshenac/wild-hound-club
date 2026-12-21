@@ -23,6 +23,8 @@ import Passport from "@/pages/Passport";
 import Packing from "@/pages/Packing";
 import Shop, { MyOrders } from "@/pages/Shop";
 import { PaymentCancel, PaymentSuccess } from "@/pages/Payment";
+import Legal from "@/pages/Legal";
+import { TermsDialogHost } from "@/components/TermsDialog";
 
 function Protected({ children }: { children: React.ReactNode }) {
   if (OFFLINE_BOOT) return <ActiveDogProvider>{children}</ActiveDogProvider>;
@@ -52,6 +54,7 @@ export default function App() {
       <Routes>
         <Route path="/sign-in/*" element={OFFLINE_BOOT ? <OfflineNotice /> : <SignInPage />} />
         <Route path="/sign-up/*" element={OFFLINE_BOOT ? <OfflineNotice /> : <SignUpPage />} />
+        <Route path="/legal/:doc" element={<Legal />} />
         <Route path="/payment/success" element={<PaymentSuccess />} />
         <Route path="/payment/cancel" element={<PaymentCancel />} />
         <Route
@@ -91,6 +94,7 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <Toaster richColors />
+      <TermsDialogHost />
     </ClerkAuthProvider>
   );
 }

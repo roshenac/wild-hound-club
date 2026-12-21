@@ -3,6 +3,7 @@ import { Compass, Info, Mountain, Plus, Settings, Shield, LogOut, Dog as DogIcon
 import { NotificationBell } from "@/components/NotificationBell";
 import { DeletionPending, OfflineSync } from "@/components/OfflineSync";
 import { BrandMark } from "@/components/BrandMark";
+import { LegalLinks } from "@/pages/Legal";
 import { DogAvatar } from "@/components/DogAvatar";
 import {
   DropdownMenu,
@@ -32,7 +33,7 @@ export const SECTIONS = [
   {
     key: "explore", label: "Explore", icon: Mountain, to: "/booking",
     match: (p: string) => p.startsWith("/booking") || p.startsWith("/explore") || p.startsWith("/shop"),
-    tabs: [{ to: "/booking", label: "Walks & Assessments" }, { to: "/explore", label: "Adventures", end: true }, { to: "/explore/packing", label: "Packing List" }, { to: "/shop", label: "Shop", end: true }],
+    tabs: [{ to: "/booking", label: "Walks & Assessments", short: "Walks" }, { to: "/explore", label: "Adventures", end: true }, { to: "/explore/packing", label: "Packing List", short: "Packing" }, { to: "/shop", label: "Shop", end: true }],
   },
   {
     key: "progress", label: "Progress", icon: Award, to: "/rewards",
@@ -56,10 +57,10 @@ function SectionTabs() {
             end={"end" in t ? t.end : false}
             data-testid={`section-tab-${t.to.replace(/\//g, "-").replace(/^-$/, "-dashboard")}`}
             className={({ isActive }) =>
-              cn("rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap text-sage transition-colors hover:text-forest", isActive && "bg-forest text-cream hover:text-cream")
+              cn("rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap sm:px-3.5 text-sage transition-colors hover:text-forest", isActive && "bg-forest text-cream hover:text-cream")
             }
           >
-            {t.label}
+            {"short" in t && t.short ? (<><span className="sm:hidden">{t.short}</span><span className="hidden sm:inline">{t.label}</span></>) : t.label}
           </NavLink>
         ))}
       </div>
@@ -181,6 +182,10 @@ export default function AppShell() {
             <Outlet />
           </>
         )}
+        <footer className="mt-12 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-tan/70 pt-4 pb-20 text-xs text-sage lg:pb-4" data-testid="app-footer">
+          <span>© {new Date().getFullYear()} Wild Hound Club</span>
+          <LegalLinks className="ml-auto" />
+        </footer>
       </main>
 
       <nav

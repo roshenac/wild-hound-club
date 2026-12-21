@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pymongo.errors import DuplicateKeyError
 from starlette.concurrency import run_in_threadpool
 
+from lib.terms import require_terms
 from lib.auth import current_member
 from lib.db import db
 from lib.progress import active_skills, unlocked_slugs
@@ -254,6 +255,7 @@ def _check_origin(origin_url: str, request: Request) -> str:
 @router.post("/payments/checkout", response_model=CheckoutOut)
 async def checkout(body: CheckoutIn, request: Request, me: dict = Depends(current_member)):
     origin = _check_origin(body.origin_url, request)
+    await require_terms(me, body.terms_version)
     stripe_ready()
     uid = me["user_id"]
     meta = {"user_id": uid, "kind": body.kind}

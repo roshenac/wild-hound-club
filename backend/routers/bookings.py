@@ -10,6 +10,7 @@ from pymongo.errors import DuplicateKeyError
 from fastapi import APIRouter, Depends, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
+from lib.terms import require_terms
 from lib.auth import current_member, require_role
 from lib.db import db
 from models.bookings import (AttendanceIn, BookIn, BookOut, Booking, CancelOut, Event, EventIn)
@@ -153,6 +154,7 @@ async def upcoming(me: dict = Depends(current_member)):
 @router.post("/events/{event_id}/book", response_model=BookOut)
 async def book(event_id: str, body: BookIn, request: Request, me: dict = Depends(current_member)):
     origin = _check_origin(body.origin_url, request)
+    await require_terms(me, body.terms_version)
     ev = await _get_event(event_id)
     if ev.get("cancelled") or _aware(ev["start_at"]) <= now():
         raise HTTPException(409, "This event is no longer open for booking")

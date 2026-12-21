@@ -33,12 +33,10 @@ async def purge_member(uid: str) -> None:
     by_dog = {"dog_id": {"$in": dog_ids}}
     for coll in ("walk_bookings", "assessment_bookings"):
         await db[coll].delete_many(by_dog)
-    for coll, field in (("pod_members", "user_id"), ("pod_checkins", "user_id"),
-                        ("notifications", "user_id"), ("pod_messages", "user_id"), ("reports", "reporter_id"),
-                        ("pack_messages", "user_id"), ("pack_profiles", "user_id"), ("adventure_favourites", "user_id"), ("adventure_reviews", "user_id"), ("contact_messages", "user_id"),
-                        ("pack_walks", "created_by"), ("packing_checklists", "user_id"), ("emergency_plans", "user_id"), ("medical_cards", "user_id")):
+    for coll, field in (("notifications", "user_id"),
+                        ("adventure_favourites", "user_id"), ("adventure_reviews", "user_id"), ("contact_messages", "user_id"),
+                        ("packing_checklists", "user_id"), ("emergency_plans", "user_id"), ("medical_cards", "user_id")):
         await db[coll].delete_many({field: uid})
-    await db.files.update_many({"owner_id": uid}, {"$set": {"is_deleted": True, "purged": True}})  # log + pod media (Mongo for now)
     try:
         await run_in_threadpool(_delete_clerk_user, uid)
     except Exception as exc:  # keep the app-side purge; log so the sign-in account can be removed by hand

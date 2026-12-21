@@ -199,5 +199,7 @@ Unlock purchases, Stripe, membership codes, bookings, assessments, merch shop, c
 - Stage 2 done: members, sign-up gate, dogs and photos read/write Postgres via backend/lib/members.py.
 - Stage 3 done: skills/milestones/settings (backend/lib/catalogue.py) and all training progress — levels, logs + media,
   points, passes, achievements, certificates, reward claims (backend/lib/progress.py) — are on Postgres.
-- Pods, packs, bookings, payments, shop, reviews, notifications and the rest still use MongoDB until stages 4–6.
+- Stage 4 done: training pods (backend/lib/pods_repo.py) and Find Your Pack (backend/lib/packs_repo.py), chat
+  moderation reports and the geo/weather caches are on Postgres.
+- Bookings, payments, shop, adventures, reviews, notifications and the rest still use MongoDB until stages 5–6.
 - Backend startup runs Alembic migrations + the idempotent seed automatically (DB_AUTO_MIGRATE=false to disable).

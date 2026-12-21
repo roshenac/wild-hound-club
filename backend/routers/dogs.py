@@ -9,6 +9,7 @@ from lib import members
 from lib.auth import current_member
 from lib import catalogue
 from lib import progress
+from lib import pods_repo
 from lib.db import db
 from lib.progress import active_skills, dog_points, master_requirements, rank_milestones, unlocked_slugs
 from models.core import (Activity, Dog, DogIn, NextRank, Overview, RankInfo, SkillCard, SkillRef)
@@ -113,9 +114,7 @@ async def get_photo(dog_id: str, member: dict = Depends(current_member)):
     doc = await members.get_dog(dog_id, owner_id=_scope(member))
     if not doc:
         # pod co-members may see each other's dog photos (name/photo only; nothing else is exposed)
-        theirs = await db.pod_members.find({"dog_id": dog_id, "status": "active"}, {"_id": 0, "pod_id": 1}).to_list(50)
-        shared = await db.pod_members.find_one({"pod_id": {"$in": [t["pod_id"] for t in theirs]},
-                                                "user_id": member["user_id"], "status": "active"})
+        shared = await pods_repo.shares_pod(member["user_id"], dog_id)
         doc = await members.get_dog(dog_id) if shared else None
     if not doc:
         raise HTTPException(404, "Dog not found")

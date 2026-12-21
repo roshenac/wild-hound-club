@@ -131,3 +131,27 @@
   rewards incl. claim + 409 repeat + admin update, reports summary + CSV, export), tests/test_pg_stage3_progress.py
   (3) + stages 1–2 (6) pass together, browser: log a session (+2 pts) and skill page.
 
+
+## Stage 4 — DONE (pods, packs, chat, walks, moderation, geo/weather caches)
+- `backend/lib/pods_repo.py`: pods, pod_members (one row per pod+member; `join` upserts so rejoining reuses it),
+  pod_checkins (unique pod+member+week), pod_messages, pod-chat media (PG `files.pod_id`), and moderation `reports`
+  for BOTH pod and pack chat (add_report/reports/get_report/set_report_status).
+- `backend/lib/packs_repo.py`: pack_profiles, packs (+ ordered `pack_members`; dicts keep `member_ids`), pack_messages
+  (+ `pack_message_photos`; dicts keep `photos`), pack_walks (+ `pack_walk_responses`; dicts keep `responses`),
+  geo_cache (postcodes + place names, NULL lat/lng = negative cache) and weather_cache (stored with model_dump(mode="json")).
+- Rewritten: routers/pods.py, routers/community.py (pack part), routers/weather.py; cross-refs in dogs.py
+  (shared pod photo = pods_repo.shares_pod), me.py (leave pods on deletion request). lib/purge.py no longer touches
+  any pod/pack collection (Postgres cascades from users/dogs).
+- Alembic 0003 restored FK training_logs.pod_id → pods (orphan Mongo pod ids nulled first). Alembic 0004 dropped FK
+  pack_walks.adventure_id → adventures because Explore adventures are still in MongoDB. **Stage 6 must add a migration
+  that nulls orphan adventure ids and re-creates `fk_pack_walks_adventure_id_adventures` (ON DELETE SET NULL), and
+  restore the ForeignKey in orm/community.py.**
+- Fixed two stage-2 regressions in pods.py (`members.` used where the module is `member_repo`, shadowed by local
+  lists): joining a pod / admin-assign and the pods list (`_unlocked_by_dog`) were raising NameError/AttributeError.
+- Still Mongo until stage 6: notifications (pods.notify, pack notifications), adventures/favourites/reviews.
+- Verified: 55-check API smoke (pod create/list/join/409s/busy dog, detail, shared dog photo, sessions, chat + media,
+  report → admin resolve hides it, check-in + weekly 409, graduation certificate, share toggle, leave; pack profiles,
+  matching run, remove/available/add-back, approve, my packs, chat, walk propose/respond/upsert, calendar.ics,
+  photos + photo get, pack report in admin list, cancel rules, outsider 404, weather + geo cache), housekeeping loop
+  cancelled an under-filled pod and moved its member to an auto-created pod, tests/test_pg_stage4_pods_packs.py (2) +
+  stages 1–3 (9) pass together, browser: Connect → pod page, Find Your Pack page with meet-up, chat and photos.

@@ -108,8 +108,7 @@ class TrainingLog(Base):
     id: Mapped[str] = uuid_pk()
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False)
     dog_id: Mapped[str] = mapped_column(ForeignKey("dogs.id", ondelete="CASCADE"), nullable=False)
-    # FK to pods.id is re-added in stage 4 (pod sessions carry MongoDB pod ids until then) — see alembic 0002
-    pod_id: Mapped[Optional[str]] = mapped_column(UUIDStr)
+    pod_id: Mapped[Optional[str]] = mapped_column(ForeignKey("pods.id", ondelete="SET NULL"))
     skill_slug: Mapped[Optional[str]] = mapped_column(ForeignKey("skills.slug", ondelete="SET NULL", onupdate="CASCADE"))
     stage: Mapped[Optional[int]] = mapped_column(SmallInteger)
     owner_name: Mapped[str] = txt()  # display snapshot

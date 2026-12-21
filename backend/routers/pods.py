@@ -8,7 +8,6 @@ from datetime import date, datetime, timedelta, timezone
 
 import requests
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
-from pymongo.errors import DuplicateKeyError
 from starlette.concurrency import run_in_threadpool
 
 from lib.auth import current_member, require_role
@@ -17,6 +16,7 @@ from lib.dates import today_iso
 from lib import members as member_repo
 from lib import catalogue
 from lib import progress as progress_repo
+from lib import packs_repo, pods_repo
 from lib.db import db
 from models.pods import (POD_CATEGORIES, AssignIn, CheckIn, CheckInIn, JoinIn, MessageIn, Notification,
                          PodDetail, PodIn, PodMemberDog, PodMemberView, PodMessage, PodSummary, Report,
@@ -60,13 +60,13 @@ async def notify(user_id: str, text: str, link: str = "") -> None:
 
 
 async def _members(pod_id: str) -> list[dict]:
-    return await db.pod_members.find({"pod_id": pod_id, "status": "active"}, {"_id": 0}).to_list(10)
+    return await pods_repo.active_members(pod_id)
 
 
 async def _participation(pod: dict, members: list[dict], week: int) -> int:
     if not members or week == 0:
         return 0
-    done = await db.pod_checkins.count_documents({"pod_id": pod["id"], "user_id": {"$in": [m["user_id"] for m in members]}})
+    done = await pods_repo.count_checkins(pod["id"], [m["user_id"] for m in members])
     return min(100, int(100 * done / (len(members) * week)))
 
 
@@ -74,7 +74,7 @@ async def _unlocked_by_dog(user_id: str) -> dict[str, set[str]]:
     from lib.progress import active_skills, unlocked_slugs
     skills = await active_skills()
     return {d["id"]: await unlocked_slugs(d["id"], skills)
-            for d in await members.dogs_of(user_id)}
+            for d in await member_repo.dogs_of(user_id)}
 
 
 def _eligible(pod: dict, unlocked: dict[str, set[str]]) -> list[str]:
@@ -101,7 +101,7 @@ async def _summary(pod: dict, me: dict, members: list[dict] | None = None, unloc
 
 async def _pod_for_member(pod_id: str, me: dict) -> tuple[dict, list[dict]]:
     """The pod if the caller is an active member (or admin); 404 otherwise."""
-    pod = await db.pods.find_one({"id": pod_id, "is_deleted": {"$ne": True}}, {"_id": 0})
+    pod = await pods_repo.get_pod(pod_id)
     if not pod:
         raise HTTPException(404, "Pod not found")
     members = await _members(pod_id)
@@ -118,10 +118,10 @@ def _first_name(u: dict | None) -> str:
 
 async def _dog_busy(dog_id: str, exclude_pod: str | None = None) -> bool:
     """A dog may be in only one unfinished pod at a time."""
-    for m in await db.pod_members.find({"dog_id": dog_id, "status": "active", "completed_at": None}, {"_id": 0}).to_list(20):
+    for m in await pods_repo.memberships(dog_id=dog_id, unfinished=True):
         if m["pod_id"] == exclude_pod:
             continue
-        pod = await db.pods.find_one({"id": m["pod_id"], "is_deleted": {"$ne": True}}, {"_id": 0})
+        pod = await pods_repo.get_pod(m["pod_id"])
         if pod and _timing(pod)[0] in ("open", "active"):
             return True
     return False
@@ -136,16 +136,11 @@ async def _add_member(pod: dict, user_id: str, dog_id: str) -> None:
         raise HTTPException(409, "Already in this pod")
     if len(members) >= pod["capacity"]:
         raise HTTPException(409, "This pod is full")
-    if not await members.get_dog(dog_id, owner_id=user_id):
+    if not await member_repo.get_dog(dog_id, owner_id=user_id):
         raise HTTPException(404, "Dog not found")
     if await _dog_busy(dog_id):
         raise HTTPException(409, "This dog is already in an active pod. Finish that challenge first.")
-    await db.pod_members.update_one(
-        {"pod_id": pod["id"], "user_id": user_id},
-        {"$set": {"pod_id": pod["id"], "user_id": user_id, "dog_id": dog_id, "status": "active",
-                  "share_progress": True, "completed_at": None, "joined_at": datetime.now(timezone.utc)},
-         "$setOnInsert": {"id": str(uuid.uuid4())}},
-        upsert=True)
+    await pods_repo.join(pod["id"], user_id, dog_id)
 
 
 # ---------- member routes ----------
@@ -157,8 +152,8 @@ async def pod_categories():
 @router.get("/pods", response_model=list[PodSummary])
 async def list_pods(me: dict = Depends(current_member)):
     """My pods plus pods still open to join."""
-    my_ids = [m["pod_id"] for m in await db.pod_members.find({"user_id": me["user_id"], "status": "active"}, {"_id": 0}).to_list(100)]
-    pods = await db.pods.find({"is_deleted": {"$ne": True}, "$or": [{"id": {"$in": my_ids}}, {"cancelled": {"$ne": True}}]}, {"_id": 0}).sort("start_date", 1).to_list(200)
+    my_ids = [m["pod_id"] for m in await pods_repo.memberships(user_id=me["user_id"])]
+    pods = await pods_repo.pods_for_listing(my_ids)
     out = []
     unlocked = await _unlocked_by_dog(me["user_id"])
     for p in pods:
@@ -184,12 +179,12 @@ async def get_pod(pod_id: str, me: dict = Depends(current_member)):
             user_id=m["user_id"], first_name=_first_name(users.get(m["user_id"])), is_me=is_me,
             dog=PodMemberDog(id=d["id"], name=d["name"], breed=d.get("breed", ""), has_photo=bool(d.get("photo_path"))) if d else None,
             share_progress=m.get("share_progress", True), progress_visible=visible,
-            checkins_done=await db.pod_checkins.count_documents({"pod_id": pod_id, "user_id": m["user_id"]}) if visible else None,
+            checkins_done=await pods_repo.count_checkins(pod_id, [m["user_id"]]) if visible else None,
             sessions_logged=await progress_repo.count_logs(pod_id=pod_id, owner_id=m["user_id"]) if visible else None,
             completed=bool(m.get("completed_at")) if visible else None,
         ))
     mine = next((m for m in members if m["user_id"] == me["user_id"]), None)
-    my_checkins = await db.pod_checkins.find({"pod_id": pod_id, "user_id": me["user_id"]}, {"_id": 0}).sort("week", 1).to_list(20)
+    my_checkins = await pods_repo.checkins(pod_id, me["user_id"])
     return PodDetail(**summary.model_dump(), members=views,
                      my_share_progress=mine.get("share_progress", True) if mine else True,
                      my_checkins=[CheckIn(**c) for c in my_checkins],
@@ -198,7 +193,7 @@ async def get_pod(pod_id: str, me: dict = Depends(current_member)):
 
 @router.post("/pods/{pod_id}/join", response_model=PodSummary)
 async def join_pod(pod_id: str, body: JoinIn, me: dict = Depends(current_member)):
-    pod = await db.pods.find_one({"id": pod_id, "is_deleted": {"$ne": True}}, {"_id": 0})
+    pod = await pods_repo.get_pod(pod_id)
     if not pod:
         raise HTTPException(404, "Pod not found")
     if body.dog_id not in _eligible(pod, await _unlocked_by_dog(me["user_id"])):
@@ -209,25 +204,21 @@ async def join_pod(pod_id: str, body: JoinIn, me: dict = Depends(current_member)
 
 @router.post("/pods/{pod_id}/leave", status_code=204)
 async def leave_pod(pod_id: str, me: dict = Depends(current_member)):
-    res = await db.pod_members.update_one({"pod_id": pod_id, "user_id": me["user_id"], "status": "active"},
-                                          {"$set": {"status": "left", "left_at": datetime.now(timezone.utc)}})
-    if res.matched_count == 0:
+    if not await pods_repo.set_membership(pod_id, me["user_id"], status="left", left_at=datetime.now(timezone.utc)):
         raise HTTPException(404, "You are not in this pod")
     return Response(status_code=204)
 
 
 @router.patch("/pods/{pod_id}/me", status_code=204)
 async def set_share(pod_id: str, body: ShareIn, me: dict = Depends(current_member)):
-    res = await db.pod_members.update_one({"pod_id": pod_id, "user_id": me["user_id"], "status": "active"},
-                                          {"$set": {"share_progress": body.share_progress}})
-    if res.matched_count == 0:
+    if not await pods_repo.set_membership(pod_id, me["user_id"], share_progress=body.share_progress):
         raise HTTPException(404, "You are not in this pod")
     return Response(status_code=204)
 
 
 async def _require_my_membership(pod_id: str, me: dict) -> tuple[dict, dict]:
-    pod = await db.pods.find_one({"id": pod_id, "is_deleted": {"$ne": True}}, {"_id": 0})
-    mine = await db.pod_members.find_one({"pod_id": pod_id, "user_id": me["user_id"], "status": "active"}, {"_id": 0})
+    pod = await pods_repo.get_pod(pod_id)
+    mine = await pods_repo.get_membership(pod_id, me["user_id"])
     if not pod or not mine:
         raise HTTPException(404, "Pod not found")
     return pod, mine
@@ -241,13 +232,11 @@ async def check_in(pod_id: str, body: CheckInIn, me: dict = Depends(current_memb
         raise HTTPException(400, "Check-ins open once the challenge has started")
     doc = {"id": str(uuid.uuid4()), "pod_id": pod_id, "user_id": me["user_id"], "dog_id": mine["dog_id"],
            "week": week, **body.model_dump(), "created_at": datetime.now(timezone.utc)}
-    try:
-        await db.pod_checkins.insert_one(doc.copy())
-    except DuplicateKeyError:
+    if not await pods_repo.add_checkin(doc):
         raise HTTPException(409, f"You've already checked in for week {week}")
-    done = await db.pod_checkins.count_documents({"pod_id": pod_id, "user_id": me["user_id"]})
+    done = await pods_repo.count_checkins(pod_id, [me["user_id"]])
     if done >= pod["duration_weeks"] and not mine.get("completed_at"):
-        await db.pod_members.update_one({"id": mine["id"]}, {"$set": {"completed_at": datetime.now(timezone.utc)}})
+        await pods_repo.set_membership_by_id(mine["id"], completed_at=datetime.now(timezone.utc))
         # completion recognition, once per dog per pod (feeds the Adventure Passport later)
         await progress_repo.achieve(me["user_id"], mine["dog_id"], f"pod-graduate:{pod_id}:{mine['dog_id']}",
                                     "wild-hound-graduate", "Wild Hound Graduate", pod["name"])
@@ -285,8 +274,8 @@ async def log_pod_session(pod_id: str, body: TrainingLogIn, me: dict = Depends(c
 @router.get("/pods/{pod_id}/certificate")
 async def pod_certificate(pod_id: str, me: dict = Depends(current_member)):
     """Graduation certificate for the caller's own completed membership of this pod."""
-    pod = await db.pods.find_one({"id": pod_id}, {"_id": 0})
-    mine = await db.pod_members.find_one({"pod_id": pod_id, "user_id": me["user_id"]}, {"_id": 0})
+    pod = await pods_repo.get_pod(pod_id, include_deleted=True)
+    mine = await pods_repo.get_membership(pod_id, me["user_id"], active_only=False)
     if not pod or not mine:
         raise HTTPException(404, "Pod not found")
     if not mine.get("completed_at"):
@@ -313,8 +302,7 @@ async def _message_view(docs: list[dict], me: dict) -> list[PodMessage]:
 @router.get("/pods/{pod_id}/messages", response_model=list[PodMessage])
 async def list_messages(pod_id: str, me: dict = Depends(current_member)):
     await _pod_for_member(pod_id, me)
-    docs = await db.pod_messages.find({"pod_id": pod_id, "is_deleted": False}, {"_id": 0}).sort("created_at", -1).to_list(200)
-    return await _message_view(list(reversed(docs)), me)
+    return await _message_view(await pods_repo.messages(pod_id), me)
 
 
 @router.post("/pods/{pod_id}/messages", response_model=PodMessage, status_code=201)
@@ -322,7 +310,7 @@ async def post_message(pod_id: str, body: MessageIn, me: dict = Depends(current_
     await _require_my_membership(pod_id, me)
     doc = {"id": str(uuid.uuid4()), "pod_id": pod_id, "user_id": me["user_id"], "text": body.text.strip(),
            "media_id": None, "media_type": None, "is_deleted": False, "created_at": datetime.now(timezone.utc)}
-    await db.pod_messages.insert_one(doc.copy())
+    await pods_repo.add_message(doc)
     return (await _message_view([doc], me))[0]
 
 
@@ -340,21 +328,18 @@ async def post_media(pod_id: str, file: UploadFile = File(...), text: str = Form
         result = await run_in_threadpool(put_object, path, data, MEDIA_TYPES[ext])
     except requests.RequestException:
         raise HTTPException(502, "Upload failed. Please try again shortly.")
-    file_id = str(uuid.uuid4())
-    await db.files.insert_one({"id": file_id, "owner_id": me["user_id"], "pod_id": pod_id, "storage_path": result["path"],
-                               "original_filename": file.filename, "content_type": MEDIA_TYPES[ext],
-                               "size": result.get("size", len(data)), "is_deleted": False,
-                               "created_at": datetime.now(timezone.utc)})
+    file_id = await pods_repo.add_media(pod_id, me["user_id"], result["path"], file.filename or "", MEDIA_TYPES[ext],
+                                        result.get("size", len(data)))
     doc = {"id": str(uuid.uuid4()), "pod_id": pod_id, "user_id": me["user_id"], "text": text.strip()[:2000],
            "media_id": file_id, "media_type": MEDIA_TYPES[ext], "is_deleted": False, "created_at": datetime.now(timezone.utc)}
-    await db.pod_messages.insert_one(doc.copy())
+    await pods_repo.add_message(doc)
     return (await _message_view([doc], me))[0]
 
 
 @router.get("/pods/{pod_id}/media/{file_id}")
 async def get_media(pod_id: str, file_id: str, me: dict = Depends(current_member)):
     await _pod_for_member(pod_id, me)
-    rec = await db.files.find_one({"id": file_id, "pod_id": pod_id, "is_deleted": False}, {"_id": 0})
+    rec = await pods_repo.get_media(pod_id, file_id)
     if not rec:
         raise HTTPException(404, "File not found")
     try:
@@ -367,12 +352,9 @@ async def get_media(pod_id: str, file_id: str, me: dict = Depends(current_member
 @router.post("/pods/{pod_id}/messages/{message_id}/report", status_code=201)
 async def report_message(pod_id: str, message_id: str, body: ReportIn, me: dict = Depends(current_member)):
     pod, _ = await _pod_for_member(pod_id, me)
-    msg = await db.pod_messages.find_one({"id": message_id, "pod_id": pod_id, "is_deleted": False}, {"_id": 0})
-    if not msg:
+    if not await pods_repo.get_message(message_id, pod_id):
         raise HTTPException(404, "Message not found")
-    await db.reports.insert_one({"id": str(uuid.uuid4()), "kind": "pod_message", "target_id": message_id, "pod_id": pod_id,
-                                 "reporter_id": me["user_id"], "reason": body.reason.strip(), "status": "open",
-                                 "created_at": datetime.now(timezone.utc)})
+    await pods_repo.add_report("pod_message", message_id, pod_id, me["user_id"], body.reason.strip())
     return {"ok": True}
 
 
@@ -392,7 +374,7 @@ async def read_all(me: dict = Depends(current_member)):
 # ---------- admin ----------
 @router.get("/admin/pods", response_model=list[PodDetail])
 async def admin_pods(admin: dict = Depends(require_role("admin"))):
-    pods = await db.pods.find({"is_deleted": {"$ne": True}}, {"_id": 0}).sort("start_date", -1).to_list(500)
+    pods = await pods_repo.all_pods()
     return [await get_pod(p["id"], admin) for p in pods]
 
 
@@ -402,28 +384,28 @@ async def create_pod(body: PodIn, admin: dict = Depends(require_role("admin"))):
         raise HTTPException(404, "Skill not found")
     doc = {"id": str(uuid.uuid4()), **body.model_dump(), "start_date": body.start_date.isoformat(),
            "cancelled": False, "created_by": admin["user_id"], "created_at": datetime.now(timezone.utc)}
-    await db.pods.insert_one(doc.copy())
+    await pods_repo.create_pod(doc)
     return await _summary(doc, admin, [])
 
 
 @router.put("/admin/pods/{pod_id}", response_model=PodSummary)
 async def update_pod(pod_id: str, body: PodIn, admin: dict = Depends(require_role("admin"))):
-    pod = await db.pods.find_one({"id": pod_id, "is_deleted": {"$ne": True}}, {"_id": 0})
+    pod = await pods_repo.get_pod(pod_id)
     if not pod:
         raise HTTPException(404, "Pod not found")
     if body.capacity < len(await _members(pod_id)):
         raise HTTPException(400, "Capacity can't be below the current number of members")
     changes = {**body.model_dump(), "start_date": body.start_date.isoformat()}
-    await db.pods.update_one({"id": pod_id}, {"$set": changes})
+    await pods_repo.update_pod(pod_id, **changes)
     return await _summary({**pod, **changes}, admin)
 
 
 @router.post("/admin/pods/{pod_id}/cancel", status_code=204)
 async def cancel_pod(pod_id: str, _: dict = Depends(require_role("admin"))):
-    pod = await db.pods.find_one({"id": pod_id, "is_deleted": {"$ne": True}}, {"_id": 0})
+    pod = await pods_repo.get_pod(pod_id)
     if not pod:
         raise HTTPException(404, "Pod not found")
-    await db.pods.update_one({"id": pod_id}, {"$set": {"cancelled": True}})
+    await pods_repo.update_pod(pod_id, cancelled=True)
     for m in await _members(pod_id):
         await notify(m["user_id"], f"The training pod “{pod['name']}” has been cancelled.", "/connect")
     return Response(status_code=204)
@@ -432,7 +414,7 @@ async def cancel_pod(pod_id: str, _: dict = Depends(require_role("admin"))):
 @router.delete("/admin/pods/{pod_id}", status_code=204)
 async def delete_pod(pod_id: str, _: dict = Depends(require_role("admin"))):
     """Remove a pod that isn't running (upcoming, cancelled or finished). Graduates keep their certificates."""
-    pod = await db.pods.find_one({"id": pod_id, "is_deleted": {"$ne": True}}, {"_id": 0})
+    pod = await pods_repo.get_pod(pod_id)
     if not pod:
         raise HTTPException(404, "Pod not found")
     status, _w, _e = _timing(pod)
@@ -441,14 +423,14 @@ async def delete_pod(pod_id: str, _: dict = Depends(require_role("admin"))):
     for m in await _members(pod_id):
         if status != "completed":
             await notify(m["user_id"], f"The training pod “{pod['name']}” has been removed.", "/connect")
-    await db.pod_members.update_many({"pod_id": pod_id, "status": "active", "completed_at": None}, {"$set": {"status": "removed"}})
-    await db.pods.update_one({"id": pod_id}, {"$set": {"is_deleted": True, "deleted_at": datetime.now(timezone.utc)}})
+    await pods_repo.remove_unfinished(pod_id)
+    await pods_repo.update_pod(pod_id, is_deleted=True, deleted_at=datetime.now(timezone.utc))
     return Response(status_code=204)
 
 
 @router.post("/admin/pods/{pod_id}/members", status_code=201)
 async def assign_member(pod_id: str, body: AssignIn, _: dict = Depends(require_role("admin"))):
-    pod = await db.pods.find_one({"id": pod_id, "is_deleted": {"$ne": True}}, {"_id": 0})
+    pod = await pods_repo.get_pod(pod_id)
     if not pod:
         raise HTTPException(404, "Pod not found")
     await _add_member(pod, body.user_id, body.dog_id)
@@ -458,21 +440,31 @@ async def assign_member(pod_id: str, body: AssignIn, _: dict = Depends(require_r
 
 @router.delete("/admin/pods/{pod_id}/members/{user_id}", status_code=204)
 async def remove_member(pod_id: str, user_id: str, _: dict = Depends(require_role("admin"))):
-    res = await db.pod_members.update_one({"pod_id": pod_id, "user_id": user_id, "status": "active"},
-                                          {"$set": {"status": "removed", "left_at": datetime.now(timezone.utc)}})
-    if res.matched_count == 0:
+    if not await pods_repo.set_membership(pod_id, user_id, status="removed", left_at=datetime.now(timezone.utc)):
         raise HTTPException(404, "Member not in pod")
     return Response(status_code=204)
 
 
+async def _report_target(rep: dict) -> tuple[dict, dict]:
+    """(message, pod-or-pack) a report points at."""
+    if rep.get("kind") == "pack_message":
+        return await packs_repo.get_message(rep["target_id"]) or {}, await packs_repo.get_pack(rep["pod_id"]) or {}
+    return await pods_repo.get_message(rep["target_id"], live_only=False) or {}, await pods_repo.get_pod(rep["pod_id"], include_deleted=True) or {}
+
+
+async def _hide_reported(rep: dict) -> None:
+    if rep.get("kind") == "pack_message":
+        await packs_repo.hide_message(rep["target_id"])
+    else:
+        await pods_repo.hide_message(rep["target_id"])
+
+
 @router.get("/admin/reports", response_model=list[Report])
 async def list_reports(_: dict = Depends(require_role("admin"))):
-    docs = await db.reports.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)
+    docs = await pods_repo.reports()
     out = []
     for d in docs:
-        pack = d.get("kind") == "pack_message"
-        msg = await db[("pack_messages" if pack else "pod_messages")].find_one({"id": d["target_id"]}, {"_id": 0}) or {}
-        pod = await db[("packs" if pack else "pods")].find_one({"id": d["pod_id"]}, {"_id": 0}) or {}
+        msg, pod = await _report_target(d)
         rep = await member_repo.get_user(d["reporter_id"]) or {}
         author = await member_repo.get_user(msg.get("user_id")) if msg else None
         out.append(Report(**d, pod_name=pod.get("name", ""), reporter_email=rep.get("email", ""),
@@ -483,13 +475,12 @@ async def list_reports(_: dict = Depends(require_role("admin"))):
 
 @router.post("/admin/reports/{report_id}/resolve", status_code=204)
 async def resolve_report(report_id: str, body: ResolveIn, _: dict = Depends(require_role("admin"))):
-    rep = await db.reports.find_one({"id": report_id}, {"_id": 0})
+    rep = await pods_repo.get_report(report_id)
     if not rep:
         raise HTTPException(404, "Report not found")
     if body.action == "remove_message":
-        coll = "pack_messages" if rep.get("kind") == "pack_message" else "pod_messages"
-        await db[coll].update_one({"id": rep["target_id"]}, {"$set": {"is_deleted": True}})
-    await db.reports.update_one({"id": report_id}, {"$set": {"status": "removed" if body.action == "remove_message" else "dismissed"}})
+        await _hide_reported(rep)
+    await pods_repo.set_report_status(report_id, "removed" if body.action == "remove_message" else "dismissed")
     return Response(status_code=204)
 
 
@@ -515,12 +506,10 @@ def _next_start(after: date) -> date:
 async def _open_pod_for(skill: dict, exclude: str = "") -> dict:
     """An upcoming pod for this skill with a free place; creates one if needed."""
     today = _today()
-    for pod in await db.pods.find({"skill_slug": skill["slug"], "cancelled": {"$ne": True}, "is_deleted": {"$ne": True},
-                                   "id": {"$ne": exclude}}, {"_id": 0}).sort("start_date", 1).to_list(50):
+    for pod in await pods_repo.skill_pods(skill["slug"], exclude=exclude):
         if _d(pod["start_date"]) > today and len(await _members(pod["id"])) < pod["capacity"]:
             return pod
-    starts = [_d(p["start_date"]) for p in await db.pods.find(
-        {"skill_slug": skill["slug"], "cancelled": {"$ne": True}, "is_deleted": {"$ne": True}}, {"_id": 0, "start_date": 1}).to_list(50)]
+    starts = [_d(p["start_date"]) for p in await pods_repo.skill_pods(skill["slug"])]
     start = _next_start(max([today, *[s for s in starts if s > today]]))
     doc = {"id": str(uuid.uuid4()), "name": f"{skill['name']} Pod — {start.strftime('%-d %b')}",
            "objective": f"Work through {skill['name']} together: {skill.get('description', '')}".strip()[:600],
@@ -528,7 +517,7 @@ async def _open_pod_for(skill: dict, exclude: str = "") -> dict:
            "start_date": start.isoformat(), "duration_weeks": AUTO_WEEKS, "capacity": AUTO_CAPACITY,
            "weekly_target_sessions": AUTO_TARGET, "cancelled": False, "auto_created": True,
            "created_by": "system", "created_at": datetime.now(timezone.utc)}
-    await db.pods.insert_one(doc.copy())
+    await pods_repo.create_pod(doc)
     return doc
 
 
@@ -536,17 +525,15 @@ async def pod_housekeeping() -> None:
     today = _today()
     skills = {s["slug"]: s for s in await catalogue.list_skills()}
     # 1) pods that have reached their start date with fewer than 2 members: move everyone to the next pod for that skill
-    for pod in await db.pods.find({"cancelled": {"$ne": True}, "is_deleted": {"$ne": True}, "min_checked": {"$ne": True},
-                                   # only pods starting now (today, or yesterday if a run was missed) — pods already under way keep running
-                                   "start_date": {"$lte": today.isoformat(), "$gte": (today - timedelta(days=1)).isoformat()}},
-                                  {"_id": 0}).to_list(500):
+    # only pods starting now (today, or yesterday if a run was missed) — pods already under way keep running
+    for pod in await pods_repo.pods_starting(today - timedelta(days=1), today):
         members = await _members(pod["id"])
         if len(members) >= MIN_POD or pod.get("skill_slug") not in skills:
-            await db.pods.update_one({"id": pod["id"]}, {"$set": {"min_checked": True}})
+            await pods_repo.update_pod(pod["id"], min_checked=True)
             continue
-        await db.pods.update_one({"id": pod["id"]}, {"$set": {"cancelled": True, "min_checked": True, "cancel_reason": "not_enough_members"}})
+        await pods_repo.update_pod(pod["id"], cancelled=True, min_checked=True, cancel_reason="not_enough_members")
         for m in members:
-            await db.pod_members.update_one({"pod_id": pod["id"], "user_id": m["user_id"]}, {"$set": {"status": "moved"}})
+            await pods_repo.set_membership(pod["id"], m["user_id"], active_only=False, status="moved")
             target = await _open_pod_for(skills[pod["skill_slug"]], exclude=pod["id"])
             try:
                 await _add_member(target, m["user_id"], m["dog_id"])

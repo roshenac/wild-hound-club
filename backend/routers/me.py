@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from lib import members
 from lib.auth import current_member, effective_role
 from lib import progress
+from lib import pods_repo
 from lib.db import db
 from lib.members import User
 from models.core import Dog, Profile, ProfileUpdate
@@ -120,8 +121,7 @@ async def request_deletion(_: DeletionIn, member: dict = Depends(current_member)
     now = datetime.now(timezone.utc)
     changes = {"deletion_requested_at": now, "deletion_scheduled_for": now + timedelta(days=GRACE_DAYS)}
     await members.update_user(member["user_id"], **changes)
-    await db.pod_members.update_many({"user_id": member["user_id"], "status": "active"},
-                                     {"$set": {"status": "left", "left_at": now, "left_reason": "account_deletion"}})
+    await pods_repo.leave_all(member["user_id"], status="left", left_at=now, left_reason="account_deletion")
     return Profile(**{**member, **changes, "role": effective_role(member["role"])})
 
 

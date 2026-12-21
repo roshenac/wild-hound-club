@@ -252,7 +252,8 @@ class PackWalk(Base):
     title: Mapped[str] = mapped_column(Text, nullable=False)
     start_at: Mapped[datetime] = ts(nullable=False)
     meeting_point: Mapped[str] = txt()
-    adventure_id: Mapped[Optional[str]] = mapped_column(ForeignKey("adventures.id", ondelete="SET NULL"))
+    # FK to adventures.id returns in stage 6 (Explore adventures are still in MongoDB) — see alembic 0004
+    adventure_id: Mapped[Optional[str]] = mapped_column(UUIDStr)
     note: Mapped[str] = txt()
     created_by: Mapped[str] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False)
     cancelled: Mapped[bool] = flag()

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from lib.auth import current_member, require_role
-from lib.db import db
+from lib import packs_repo
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -56,7 +56,7 @@ async def geocode(q: str) -> Optional[Place]:
         if len(t) < 3 or t.lower() in seen or t.lower() in ("car", "park", "the", "near"):
             continue
         seen.add(t.lower())
-        cached = await db.geo_cache.find_one({"q": t.lower()}, {"_id": 0})
+        cached = await packs_repo.geo_get(t.lower())
         if cached:
             if cached.get("lat") is not None:
                 return Place(name=cached["name"], lat=cached["lat"], lng=cached["lng"])
@@ -69,7 +69,7 @@ async def geocode(q: str) -> Optional[Place]:
         hit = (data.get("results") or [None])[0]
         doc = {"q": t.lower(), "name": hit and f"{hit['name']}, {hit.get('admin1', '')}".strip(", "),
                "lat": hit and hit["latitude"], "lng": hit and hit["longitude"]}
-        await db.geo_cache.update_one({"q": t.lower()}, {"$set": doc}, upsert=True)
+        await packs_repo.geo_put(t.lower(), doc["lat"], doc["lng"], doc["name"] or "")
         if hit:
             return Place(name=doc["name"], lat=doc["lat"], lng=doc["lng"])
     return None
@@ -110,8 +110,8 @@ async def weather(at: datetime, place: str = Query("", max_length=200), lat: Opt
         lat, lng, name = p.lat, p.lng, p.name
     hour = at.replace(minute=0, second=0, microsecond=0)
     key = f"{round(lat, 2)}:{round(lng, 2)}:{hour.isoformat()}"
-    cached = await db.weather_cache.find_one({"key": key}, {"_id": 0})
-    if cached and datetime.now(timezone.utc) - cached["fetched_at"].replace(tzinfo=timezone.utc) < CACHE_TTL:
+    cached = await packs_repo.weather_get(key)
+    if cached and datetime.now(timezone.utc) - cached["fetched_at"] < CACHE_TTL:
         return Weather(**cached["data"])
     try:
         data = await _get(FORECAST, {"latitude": lat, "longitude": lng, "timezone": "UTC", "forecast_days": 16, "wind_speed_unit": "kmh",
@@ -128,7 +128,7 @@ async def weather(at: datetime, place: str = Query("", max_length=200), lat: Opt
     rain, wind, code = int(h["precipitation_probability"][i] or 0), h["wind_speed_10m"][i], int(h["weather_code"][i])
     out = Weather(available=True, place=name, summary=CODES.get(code, "Mixed"), temp_c=round(temp), feels_c=round(feels),
                   rain_chance=rain, wind_kmh=round(wind), tips=_tips(temp, rain, wind, code))
-    await db.weather_cache.update_one({"key": key}, {"$set": {"key": key, "data": out.model_dump(), "fetched_at": datetime.now(timezone.utc)}}, upsert=True)
+    await packs_repo.weather_put(key, out.model_dump(mode="json"))
     return out
 
 

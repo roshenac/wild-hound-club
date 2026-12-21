@@ -619,6 +619,39 @@ def pods_flows(base) -> list:
     return out
 
 
+def packs_cases(ctx):
+    J, pk = {"Content-Type": "application/json"}, ctx["pack"]
+    out = []
+    for who in ("member", "member2", "parity", "admin", None):
+        out += [(f"pack profile {who}", "GET", "/api/pack/profile", who, {}, None),
+                (f"my packs {who}", "GET", "/api/pack/mine", who, {}, None),
+                (f"pack messages {who}", "GET", f"/api/packs/{pk}/messages", who, {}, None)]
+    out += [("pack messages bad id", "GET", "/api/packs/x/messages", "member", {}, None),
+            ("post pack message not member", "POST", f"/api/packs/{pk}/messages", "parity", J, {"text": "hi"}),
+            ("post pack message empty", "POST", f"/api/packs/{pk}/messages", "member", J, {"text": ""}),
+            ("report unknown pack message", "POST", f"/api/packs/{pk}/messages/x/report", "member", J, {"reason": "rude words"}),
+            ("report not member", "POST", f"/api/packs/{pk}/messages/x/report", "parity", J, {"reason": "rude words"}),
+            ("profile bad body", "PUT", "/api/pack/profile", "parity", J, {"availability": ["never"], "postcode": "X" * 9}),
+            ("profile opt in incomplete", "PUT", "/api/pack/profile", "parity", J, {"opted_in": True}),
+            ("profile opt in not paid", "PUT", "/api/pack/profile", "parity", J, {"opted_in": True, "postcode": "BB7 1AA",
+             "availability": ["weekends"], "interests": ["woodland"]})]
+    return out
+
+
+def packs_flows(base) -> list:
+    P, J = tok("parity"), {"Content-Type": "application/json"}
+    out = []
+    req = lambda m, path, headers=None, **kw: httpx.request(m, base + path, timeout=60, headers={**RUN_IP, **(headers or {})}, **kw)  # noqa: E731
+    for name, body in (("save profile", {"postcode": "bb7 1aa", "availability": ["weekends"], "interests": ["woodland"],
+                                         "temperament": "calm", "bio": " Parity "}),
+                       ("save profile opted out", {"opted_in": False})):
+        r = req("PUT", "/api/pack/profile", headers={**P, **J}, json=body)
+        out.append((name, r.status_code, norm(r.json()), r.headers.get("content-type")))
+        r = req("GET", "/api/pack/profile", headers=P)
+        out.append((name + " read back", r.status_code, norm(r.json()), None))
+    return out
+
+
 def pdf_summary(content: bytes):
     """A PDF embeds its creation time and id: compare its text (certificate ids masked), pages, title and images."""
     import io
@@ -687,6 +720,9 @@ def main():
     ctx = {"slug": skills[0]["slug"], "monthly": httpx.get(a.fastapi + "/api/config", timeout=30).json().get("monthly_skill_slug") or skills[0]["slug"]}
     from dotenv import dotenv_values
     ctx["origin"] = (dotenv_values("/app/backend/.env").get("CORS_ORIGINS") or "*").split(",")[0].strip()
+    if a.group == "packs":
+        ctx["pack"] = __import__("subprocess").run(["sudo", "-u", "postgres", "psql", "-d", "wildhound", "-Atc",
+            "select id from packs where status='approved' order by created_at desc limit 1"], capture_output=True, text=True).stdout.strip()
     if a.group == "pods":
         ctx["mdogs"] = [d["id"] for d in httpx.get(a.fastapi + "/api/dogs", headers=tok("member"), timeout=30).json()]
     if a.group == "training":
@@ -703,7 +739,7 @@ def main():
         ctx.update(dog=mdogs[0]["id"], m2dog=m2dogs[0]["id"] if m2dogs else "7f0c6a2e-0000-4c39-9b1a-1a2b3c4d5e6f",
                    uid=httpx.get(a.fastapi + "/api/me", headers=tok("member"), timeout=30).json()["user_id"],
                    m2=httpx.get(a.fastapi + "/api/me", headers=tok("member2"), timeout=30).json()["user_id"])
-    cases = {"core": core_cases, "members": members_cases, "training": training_cases, "pods": pods_cases}[a.group](ctx)
+    cases = {"core": core_cases, "members": members_cases, "training": training_cases, "pods": pods_cases, "packs": packs_cases}[a.group](ctx)
     failures = 0
     for name, method, path, who, headers, body in cases:
         f, d = call(a.fastapi, method, path, who, headers, body), call(a.django, method, path, who, headers, body)
@@ -716,7 +752,7 @@ def main():
             diffs.append(f"body {str(f[1])[:300]} vs {str(d[1])[:300]}")
         diffs += [f"header {k}: {f[2].get(k)!r} vs {d[2].get(k)!r}" for k in sorted(set(f[2]) | set(d[2])) if f[2].get(k) != d[2].get(k)]
         print(f"DIFF  {name}: " + " | ".join(diffs))
-    flows = {"core": core_flows, "members": members_flows, "training": training_flows, "pods": pods_flows}[a.group]
+    flows = {"core": core_flows, "members": members_flows, "training": training_flows, "pods": pods_flows, "packs": packs_flows}[a.group]
     if True:
         for (name, *fv), (_, *dv) in zip(flows(a.fastapi), flows(a.django)):
             cases.append(name)

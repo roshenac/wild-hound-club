@@ -31,5 +31,7 @@
   "/api/pods/[^/?]+/(messages(/media|/[^/?]+/report)?|media/[^/?]+)(\\?|$)",
   "/api/notifications(/read-all)?(\\?|$)",
   "/api/admin/pods(/[^/?]+(/(cancel|members(/[^/?]+)?))?)?(\\?|$)",
-  "/api/admin/reports(/[^/?]+/resolve)?(\\?|$)"
+  "/api/admin/reports(/[^/?]+/resolve)?(\\?|$)",
+  "/api/pack/(profile|mine)(\\?|$)",
+  "/api/packs/[^/?]+/messages(/[^/?]+/report)?(\\?|$)"
 ]

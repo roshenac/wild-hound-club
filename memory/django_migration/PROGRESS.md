@@ -387,4 +387,15 @@ served the browser calls. Earlier stages were confirmed this way.
 - Preview data: removed 3 leftover `TEST_tscheck-del-*` pods from earlier testing-agent runs. A browser-script slip also
   soft-deleted 3 cancelled `tscheck-pod-*` leftovers; restored at once (is_deleted=false).
 
-### Next: slice D (packs: 19), E (weather + geocode: 2).
+### Slice D1: Find Your Pack for members (6 endpoints, 91/158 total)
+- `apps/community/packs.py`: `GET/PUT /api/pack/profile`, `GET /api/pack/mine` (with the cached halfway meeting point:
+  postcodes.io lookups cached in `geo_cache`, nearest listed adventure within 12 km else the named area),
+  `GET/POST /api/packs/{id}/messages`, `POST /api/packs/{id}/messages/{message_id}/report`.
+- Shared helpers for D2/D3: `get_pack`, `with_members`, `profiles`, `with_photos`, `postcode_point`, `km`,
+  `meeting_point`, `pack_out`, `member_pack`, `area_of`, `district_of`.
+- Parity group `packs`: 27/27 (profiles, my packs, pack chat for members/non-members/admin, opt-in refusals, profile
+  journey). pytest 50 passed. React Find Your Pack page (pack, meeting point, chat, profile) served by Django.
+
+### Next: D2 = matching + admin packs (routers/community.py lines 235-475: run, list, remove, available, add,
+approve/reject `{decision}`), D3 = pack walks + photos + calendar.ics (lines 475-593), then slice E = weather +
+geocode (routers/weather.py). Pack matching is also a monthly job: port with the Stage 6 job cut-over.

@@ -1,11 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Backpack, Check, Download, Lock, RotateCcw } from "lucide-react";
+import { Backpack, Check, Download, Lock, Printer, RotateCcw } from "lucide-react";
+import { format } from "date-fns";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
 import { apiBlob, apiGet, apiPut, errorMessage } from "@/lib/api";
-import { useMe } from "@/lib/hooks";
+import { useActiveDog, useMe } from "@/lib/hooks";
+import { EMERGENCY_STEPS, EmergencyPlanCard, useEmergencyPlan } from "@/components/EmergencyPlanCard";
 import { startCheckout } from "@/lib/payments";
 import type { PackingChecklist } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -67,9 +70,13 @@ function Checklist() {
   const toggle = (id: string) => save.mutate(done.has(id) ? data.checked.filter((x) => x !== id) : [...data.checked, id]);
   return (
     <div className="grid gap-5">
+      <PrintSheet data={data} />
       <div className="flex flex-wrap items-center gap-3">
         <p className="text-sm text-sage">Ticks are saved to your account, so they follow you from laptop to phone.</p>
-        <Button variant="outline" size="sm" className="ml-auto" disabled={!data.checked.length || save.isPending}
+        <Button variant="outline" size="sm" className="ml-auto" onClick={() => window.print()} data-testid="packing-print-button">
+          <Printer className="size-4" /> Print one-page sheet
+        </Button>
+        <Button variant="outline" size="sm" disabled={!data.checked.length || save.isPending}
           onClick={() => window.confirm("Untick everything for your next walk?") && save.mutate([])} data-testid="packing-reset-button">
           <RotateCcw className="size-4" /> Start a fresh walk
         </Button>
@@ -114,14 +121,67 @@ function Checklist() {
   );
 }
 
+function PrintSheet({ data }: { data: PackingChecklist }) {
+  const { activeDog } = useActiveDog();
+  const { data: plan } = useEmergencyPlan();
+  const done = new Set(data.checked);
+  const row = (k: string, v?: string) => (
+    <div style={{ display: "flex", gap: 4, borderBottom: "1px solid #D9CEB4", padding: "3px 0" }}>
+      <b style={{ minWidth: 110 }}>{k}</b><span>{v || ""}</span>
+    </div>
+  );
+  return createPortal(
+    <div id="print-sheet" className="hidden" style={{ fontFamily: "Arial, sans-serif", color: "#1D3525", fontSize: "8.5pt", lineHeight: 1.3 }} data-testid="packing-print-sheet">
+      <div style={{ display: "flex", alignItems: "center", gap: 12, borderBottom: "2px solid #1D3525", paddingBottom: 6, marginBottom: 8 }}>
+        <img src="/api/brand/logo-192.png" alt="" style={{ width: 52, height: 52, borderRadius: 8 }} />
+        <div style={{ flex: 1 }}>
+          <div style={{ fontSize: "15pt", fontWeight: 700 }}>Trail-Ready Kit Checklist{activeDog ? ` — ${activeDog.name}` : ""}</div>
+          <div style={{ color: "#5A675C" }}>Wild Hound Club · printed {format(new Date(), "d MMM yyyy")} · {data.checked.length} items ticked</div>
+        </div>
+      </div>
+      <div style={{ columnCount: 3, columnGap: 14 }}>
+        {data.sections.map((s) => (
+          <div key={s.key}>
+            <div style={{ fontSize: "10.5pt", fontWeight: 700, background: "#1D3525", color: "#EFE8D3", padding: "2px 6px", borderRadius: 3, margin: "0 0 4px", breakAfter: "avoid" }}>{s.title}</div>
+            {s.groups.map((g) => (
+              <div key={g.title} style={{ breakInside: "avoid", marginBottom: 5 }}>
+                <div style={{ fontWeight: 700, textTransform: "uppercase", fontSize: "7.5pt", color: "#5A675C" }}>{g.title}</div>
+                {g.items.map((i) => (
+                  <div key={i.id} style={{ display: "flex", gap: 5 }}>
+                    <span style={{ fontSize: "10pt", lineHeight: 1 }}>{done.has(i.id) ? "☑" : "☐"}</span><span>{i.label}</span>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div style={{ marginTop: 8, border: "1.5px solid #9C2A2A", borderRadius: 6, padding: "6px 8px", breakInside: "avoid" }}>
+        <div style={{ fontSize: "10.5pt", fontWeight: 700, color: "#9C2A2A", marginBottom: 3 }}>Emergency plan · 999 / 112 → Police → Mountain Rescue</div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", columnGap: 16 }}>
+          {row("Local vet & phone", [plan?.vet_name, plan?.vet_phone].filter(Boolean).join(" · "))}
+          {row("ICE contact", [plan?.ice_name, plan?.ice_phone].filter(Boolean).join(" · "))}
+          {row("Planned route", plan?.route)}
+          {row("Parking", plan?.parking)}
+          {row("OS grid / lat-long", plan?.grid_ref)}
+          {row("Dog notes", plan?.dog_notes)}
+        </div>
+        <div style={{ marginTop: 4, color: "#5A675C" }}>{EMERGENCY_STEPS.map((x, i) => `${i + 1}. ${x}`).join("  ")}</div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 export default function Packing() {
   const { data: me } = useMe();
   const member = me?.membership_status === "active" || me?.membership_status === "past_due" || me?.role === "admin";
   return (
     <div>
-      <PageHeader title="Packing List" intro="Everything from the Trail-Ready Dog Starter Guide, ready to tick off before you head out." />
+      <PageHeader title="Packing List" intro="Everything from the Trail-Ready Dog Starter Guide, ready to tick off the night before you head out." />
       <div className="grid gap-5">
         {me && <GuideCard member={member} />}
+        {me && member && <EmergencyPlanCard />}
         {me && member && <Checklist />}
         {me && !member && (
           <Panel testId="packing-locked">
@@ -130,7 +190,8 @@ export default function Packing() {
               <div>
                 <h2 className="font-heading text-xl text-forest">A members' perk</h2>
                 <p className="text-sm text-sage">
-                  Members get the full guide plus a tickable dog kit, human kit and pre-walk checks list that saves across devices.
+                  Members get the full guide, a tickable dog kit, human kit and pre-walk checks list that saves across devices and prints on one page,
+                  plus an emergency plan with tap-to-call vet and contact numbers.
                   Membership also unlocks every skill for all your dogs and free hill walks.
                 </p>
               </div>

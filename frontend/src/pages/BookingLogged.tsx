@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { CalendarDays, Clock, MapPin, Users } from "lucide-react";
+import { Backpack, CalendarDays, Clock, MapPin, Users } from "lucide-react";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -81,6 +82,8 @@ function EventCard({ ev, memberActive }: { ev: WhcEvent; memberActive: boolean }
 function BookingItem({ b }: { b: BookingRow }) {
   const qc = useQueryClient();
   const upcoming = b.status === "confirmed" && new Date(b.start_at) > new Date();
+  const hoursAway = (new Date(b.start_at).getTime() - Date.now()) / 3600_000;
+  const soon = upcoming && hoursAway <= 36;
   const refundable = b.paid && new Date(b.start_at).getTime() - Date.now() >= 48 * 3600_000;
   const cancel = useMutation({
     mutationFn: () => apiPost<CancelOut>(`/bookings/${b.kind}/${b.id}/cancel`),
@@ -102,6 +105,12 @@ function BookingItem({ b }: { b: BookingRow }) {
         <div className="text-xs text-sage">{KIND[b.kind]} · {format(new Date(b.start_at), "d MMM yyyy, HH:mm")}{b.location ? ` · ${b.location}` : ""}</div>
       </div>
       <span className="rounded-full bg-cream px-2.5 py-0.5 text-xs font-semibold text-forest" data-testid={`booking-status-${b.id}`}>{status}</span>
+      {upcoming && (
+        <Link to="/explore/packing" className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium transition-[background-color,transform] active:scale-95",
+          soon ? "border-honey/40 bg-honey-soft text-honey" : "border-tan text-forest hover:bg-cream/60")} data-testid={`booking-packing-${b.id}`}>
+          <Backpack className="size-4" /> {soon ? "Tick off your kit tonight" : "Packing list"}
+        </Link>
+      )}
       {upcoming && (
         <Button
           size="sm"

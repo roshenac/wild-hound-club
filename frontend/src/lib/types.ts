@@ -700,3 +700,14 @@ export interface ChecklistGroup { title: string; items: ChecklistItem[] }
 export interface ChecklistSection { key: string; title: string; groups: ChecklistGroup[] }
 export interface PackingChecklist { sections: ChecklistSection[]; checked: string[] }
 export interface ChecklistIn { checked: string[] }
+export interface EmergencyPlan {
+  vet_name: string;
+  vet_phone: string;
+  ice_name: string;
+  ice_phone: string;
+  route: string;
+  parking: string;
+  grid_ref: string;
+  dog_notes: string;
+}
+export interface EmergencyPlanOut extends EmergencyPlan { updated_at: string | null }

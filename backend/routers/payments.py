@@ -209,6 +209,10 @@ async def fulfil(tx: dict, s: dict) -> None:
             "total_gbp": (s.get("amount_total") or tx["amount_cents"]) / 100, "address": _address(s),
             "status": "paid", "note": "", "stock_issue": stock_issue, "created_at": now(), "updated_at": now()})
         await notify(uid, "Thanks for your order! We'll let you know when it's on its way.", "/shop/orders")
+        from lib.mailers import send_order_confirmation
+        order = await db.shop_orders.find_one({"id": order_id}, {"_id": 0})
+        if order:
+            await send_order_confirmation(order)
 
 
 async def mark_paid(s: dict) -> None:

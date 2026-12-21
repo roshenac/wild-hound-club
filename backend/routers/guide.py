@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 
 from lib.auth import current_member
 from lib.db import db
-from models.guide import ChecklistGroup, ChecklistIn, ChecklistItem, ChecklistSection, PackingChecklist
+from models.guide import ChecklistGroup, ChecklistIn, ChecklistItem, ChecklistSection, EmergencyPlan, EmergencyPlanOut, PackingChecklist
 
 router = APIRouter(prefix="/guide", tags=["guide"])
 
@@ -98,3 +98,22 @@ async def download_guide(me: dict = Depends(require_guide_member)):
         raise HTTPException(503, "The guide isn't available right now")
     return FileResponse(GUIDE_PDF, media_type="application/pdf", filename="Wild-Hound-Club-Trail-Ready-Dog-Starter-Guide.pdf",
                         headers={"Cache-Control": "private, no-store"})
+
+
+PLAN_FIELDS = list(EmergencyPlan.model_fields)
+
+
+@router.get("/emergency-plan", response_model=EmergencyPlanOut)
+async def get_plan(me: dict = Depends(require_guide_member)):
+    doc = await db.emergency_plans.find_one({"user_id": me["user_id"]}, {"_id": 0}) or {}
+    ts = doc.get("updated_at")
+    return EmergencyPlanOut(**{k: doc.get(k, "") for k in PLAN_FIELDS}, updated_at=ts.isoformat() if ts else None)
+
+
+@router.put("/emergency-plan", response_model=EmergencyPlanOut)
+async def save_plan(body: EmergencyPlan, me: dict = Depends(require_guide_member)):
+    data = {k: v.strip() for k, v in body.model_dump().items()}
+    ts = datetime.now(timezone.utc)
+    await db.emergency_plans.update_one({"user_id": me["user_id"]},
+                                        {"$set": {**data, "updated_at": ts}, "$setOnInsert": {"user_id": me["user_id"]}}, upsert=True)
+    return EmergencyPlanOut(**data, updated_at=ts.isoformat())

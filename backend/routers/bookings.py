@@ -86,6 +86,8 @@ async def confirm_booking(kind: str, booking_id: str, payment_intent: Optional[s
             await award(dog, f"unlock:{dog['id']}:{skill['slug']}", int(cfg.get("unlock_skill_points", 10)), f"Unlocked {skill['name']}")
             msg += f" {skill['name']} is now unlocked."
     await notify(b["owner_id"], msg, "/booking")
+    from lib.mailers import send_booking_confirmation
+    await send_booking_confirmation(kind, b, ev, dog)
 
 
 async def release_hold(kind: str, booking_id: str) -> None:

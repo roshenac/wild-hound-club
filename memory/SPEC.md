@@ -124,3 +124,7 @@ Unlock purchases, Stripe, membership codes, bookings, assessments, merch shop, c
 - Emails: welcome + walk reminder show the logo at top (lib/brand.email_logo_html).
 - Launch screen: #splash in index.html (logo on forest green), removed by hideSplash() once Clerk loads (8s safety timeout).
 - Shop fallback images are logo merch mock-ups (/temp/mock-tee|bandana|pouch.jpg) labelled "MOCK-UP".
+- Walk kit reminder: each upcoming booking row (/booking) links to /explore/packing; within 36h it shows "Tick off your kit tonight".
+- Printable sheet: "Print one-page sheet" on /explore/packing → #print-sheet portal (A4, 3 columns, ☑ ticked items + emergency plan); print CSS in index.css hides everything else.
+- Emergency plan (members only): GET/PUT /api/guide/emergency-plan → emergency_plans {user_id, vet_name, vet_phone, ice_name, ice_phone, route, parking, grid_ref, dog_notes, updated_at}; phones validated ^[0-9+()\- ]*$ (422 otherwise). Card with tap-to-call, "use my location", 999 button; viewable offline via SW API cache. Purged with account.
+- Confirmation emails (lib/mailers.py, logo header, best-effort): booking confirmed (free or paid, from confirm_booking; idempotency whc-booking-{id}; links packing list) and shop order (from payments.fulfil; whc-order-{id}).

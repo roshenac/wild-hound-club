@@ -1214,6 +1214,126 @@ def explore_flows(base) -> list:
     return out
 
 
+def guide_cases(ctx):
+    J, x = {"Content-Type": "application/json"}, "7f0c6a2e-0000-4c39-9b1a-1a2b3c4d5e6f"
+    out = []
+    for who in ("member", "parity", "admin", None):
+        out += [(f"checklist {who}", "GET", "/api/guide/checklist", who, {}, None),
+                (f"plan {who}", "GET", "/api/guide/emergency-plan", who, {}, None),
+                (f"download {who}", "GET", "/api/guide/download", who, {}, None)]
+    for d in ctx.get("mdogs", [])[:2]:
+        out += [(f"card member {d[:4]}", "GET", f"/api/guide/medical-card/{d}", "member", {}, None),
+                (f"card parity {d[:4]}", "GET", f"/api/guide/medical-card/{d}", "parity", {}, None),
+                (f"card save not own {d[:4]}", "PUT", f"/api/guide/medical-card/{d}", "parity", J, {"microchip": "1"})]
+    out += [("card unknown", "GET", f"/api/guide/medical-card/{x}", "member", {}, None),
+            ("card bad id", "GET", "/api/guide/medical-card/nope", "member", {}, None),
+            ("checklist not member", "PUT", "/api/guide/checklist", "parity", J, {"checked": []}),
+            ("checklist too many", "PUT", "/api/guide/checklist", "member", J, {"checked": ["a"] * 201}),
+            ("checklist not list", "PUT", "/api/guide/checklist", "member", J, {"checked": "dog"}),
+            ("plan bad phone", "PUT", "/api/guide/emergency-plan", "member", J, {"vet_phone": "call me"}),
+            ("plan long name", "PUT", "/api/guide/emergency-plan", "member", J, {"vet_name": "v" * 121}),
+            ("plan anon", "PUT", "/api/guide/emergency-plan", None, J, {}),
+            ("card bad vet phone", "PUT", f"/api/guide/medical-card/{x}", "member", J, {"vet_phone": "abc"})]
+    return out
+
+
+def guide_flows(base) -> list:
+    """Writes go to the test accounts only and every touched row is put back exactly as it was: the member's packing
+    list and the parity account's emergency plan are saved as JSON first; medical cards use a TEST_ dog."""
+    M, P, J = tok("member"), tok("parity"), {"Content-Type": "application/json"}
+    req = lambda m, path, who, **kw: httpx.request(m, base + path, timeout=60, headers={**RUN_IP, **J, **who}, **kw)  # noqa: E731
+    uid, puid = req("GET", "/api/me", M).json()["user_id"], req("GET", "/api/me", P).json()["user_id"]
+    keep = {t: sql(f"select coalesce(json_agg(t), '[]') from {t} t where user_id = '{u}'") for t, u in
+            (("packing_checklists", uid), ("emergency_plans", puid))}
+    dog = sql(f"insert into dogs (owner_id, name, breed, date_of_birth) values ('{puid}', 'TEST_ Guide Pup', 'Collie', '2022-05-01') returning id")
+    out, ids = [], (dog, puid)
+    ts = lambda d: {**d, "updated_at": "<set>" if d.get("updated_at") else None}  # noqa: E731
+    try:
+        ck = req("GET", "/api/guide/checklist", M).json()
+        first = [i["id"] for i in ck["sections"][0]["groups"][0]["items"]][:2]
+        r = req("PUT", "/api/guide/checklist", M, json={"checked": first + first[:1] + ["not-a-real-item"]})
+        out.append(("checklist saved", r.status_code, r.json()["checked"], req("GET", "/api/guide/checklist", M).json()["checked"]))
+        out.append(("checklist cleared", req("PUT", "/api/guide/checklist", M, json={"checked": []}).json()["checked"]))
+        sql(f"delete from emergency_plans where user_id = '{puid}'")
+        out.append(("plan empty", req("GET", "/api/guide/emergency-plan", P).json()))
+        r = req("PUT", "/api/guide/emergency-plan", P, json={"vet_name": "  TEST_ Vets  ", "vet_phone": "01200 123456", "route": " Pendle "})
+        out.append(("plan saved", r.status_code, ts(r.json()), ts(req("GET", "/api/guide/emergency-plan", P).json())))
+        out.append(("card empty", norm(req("GET", f"/api/guide/medical-card/{dog}", P).json(), ids)))
+        r = req("PUT", f"/api/guide/medical-card/{dog}", P, json={"microchip": " 981000 ", "allergies": "Chicken"})
+        out.append(("card saved keeps vet", r.status_code, norm(r.json(), ids)))
+        r = req("PUT", f"/api/guide/medical-card/{dog}", P, json={"microchip": "981001", "vet_name": "TEST_ New Vets", "vet_phone": ""})
+        out.append(("card changes vet on plan", norm(r.json(), ids), ts(req("GET", "/api/guide/emergency-plan", P).json())))
+        out.append(("card other member", req("GET", f"/api/guide/medical-card/{dog}", M).json()))
+        sql(f"update dogs set is_deleted = true where id = '{dog}'")
+        out.append(("card deleted dog", req("GET", f"/api/guide/medical-card/{dog}", P).json()))
+    finally:
+        sql(f"delete from dogs where id = '{dog}'")
+        for t, u in (("packing_checklists", uid), ("emergency_plans", puid)):
+            sql(f"delete from {t} where user_id = '{u}'")
+            rows = keep[t].replace("'", "''")
+            sql(f"insert into {t} select * from json_populate_recordset(null::{t}, '{rows}')")
+    return out
+
+
+def ops_cases(ctx):
+    J, x = {"Content-Type": "application/json"}, "7f0c6a2e-0000-4c39-9b1a-1a2b3c4d5e6f"
+    out = []
+    for who in ("member", "admin", None):
+        out += [(f"signup status {who}", "GET", "/api/signup-status", who, {}, None),
+                (f"admin signups {who}", "GET", "/api/admin/signups", who, {}, None),
+                (f"waitlist map {who}", "GET", "/api/admin/waitlist/map", who, {}, None)]
+    c = {"name": "TEST_", "email": "delivered+whc-parity@resend.dev", "message": "hello there, a test"}
+    # the contact form's success path emails the owner, so only refusals run here (success is covered by pytest)
+    out += [("contact anon", "POST", "/api/contact", None, J, c),
+            ("contact short", "POST", "/api/contact", "member", J, {**c, "message": "hi"}),
+            ("contact bad email", "POST", "/api/contact", "member", J, {**c, "email": "nope"}),
+            ("contact bad topic", "POST", "/api/contact", "member", J, {**c, "topic": "gossip"}),
+            ("waitlist bad email", "POST", "/api/waitlist", None, J, {"name": "TEST_", "email": "x"}),
+            ("waitlist no name", "POST", "/api/waitlist", None, J, {"email": "delivered+whc-parity@resend.dev"}),
+            ("waitlist long postcode", "POST", "/api/waitlist", None, J, {"name": "TEST_", "email": "delivered+whc-parity@resend.dev", "postcode": "x" * 11}),
+            ("set signups not admin", "PUT", "/api/admin/signups", "member", J, {"open": False}),
+            ("set signups bad", "PUT", "/api/admin/signups", "admin", J, {"open": "maybe"}),
+            ("remove unknown", "DELETE", f"/api/admin/waitlist/{x}", "admin", {}, None),
+            ("remove bad id", "DELETE", "/api/admin/waitlist/nope", "admin", {}, None),
+            ("remove not admin", "DELETE", f"/api/admin/waitlist/{x}", "member", {}, None)]
+    return out
+
+
+def ops_flows(base) -> list:
+    """Waiting list on Resend's own test inbox (delivered+...@resend.dev, no real person); the sign-ups switch is put
+    back exactly as it was; only rows this run created are deleted."""
+    A, J = tok("admin"), {"Content-Type": "application/json"}
+    req = lambda m, path, who, **kw: httpx.request(m, base + path, timeout=60, headers={**RUN_IP, **J, **who}, **kw)  # noqa: E731
+    cfg = sql("select value::text from app_config where key = 'main'")
+    t0 = sql("select now()")
+    out, mail = [], "delivered+whc-parity-{}@resend.dev"
+    mine = lambda: [{k: v for k, v in e.items() if k not in ("id", "created_at")} for e in req("GET", "/api/admin/signups", A).json()["waitlist"]  # noqa: E731
+                    if e["email"].startswith("delivered+whc-parity")]
+    try:
+        for i, pc in enumerate(("BB7 2AA", "bb72ab", "BB7", "ZZ99 9ZZ", "")):
+            r = req("POST", "/api/waitlist", {}, json={"name": f"  TEST_ Person {i}  ", "email": mail.format(i).upper() if i == 1 else mail.format(i), "postcode": pc, "dogs": "Pup"})
+            out.append((f"join {i}", r.status_code, r.json()))
+        out.append(("join again updates", req("POST", "/api/waitlist", {}, json={"name": "TEST_ Person 0b", "email": mail.format(0), "postcode": "BB7 2AA"}).json()))
+        out.append(("listed", mine()))
+        m = req("GET", "/api/admin/waitlist/map", A).json()
+        out.append(("map", [a for a in m["areas"] if any(n.startswith("TEST_") for n in a["names"])], m["radius_km"], m["min_pack"]))
+        r = req("PUT", "/api/admin/signups", A, json={"open": False})
+        st = req("GET", "/api/admin/signups", A).json()
+        out.append(("closed", r.json(), req("GET", "/api/signup-status", {}).json(), st["open"], bool(st["closed_since"])))
+        r = req("PUT", "/api/admin/signups", A, json={"open": True})
+        out.append(("reopened", r.json(), req("GET", "/api/admin/signups", A).json()["closed_since"]))
+        eid = sql(f"select id from waitlist where email = '{mail.format(2)}' and not removed")
+        r = req("DELETE", f"/api/admin/waitlist/{eid}", A)
+        out.append(("removed", r.status_code, req("DELETE", f"/api/admin/waitlist/{eid}", A).status_code, len(mine())))
+        out.append(("rejoin after removal", req("POST", "/api/waitlist", {}, json={"name": "TEST_ Back", "email": mail.format(2)}).json(),
+                    sql(f"select count(*) from waitlist where email = '{mail.format(2)}'")))
+    finally:
+        sql("update app_config set value = '" + cfg.replace("'", "''") + "'::jsonb where key = 'main'")
+        sql("delete from waitlist where email like 'delivered+whc-parity%'")
+        sql(f"delete from waitlist_attempts where at >= '{t0}' and ip in ('{RUN_IP['CF-Connecting-IP']}', '127.0.0.1')")
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--fastapi", default="http://127.0.0.1:8001")
@@ -1229,7 +1349,7 @@ def main():
             "select id from packs where status='approved' order by created_at desc limit 1"], capture_output=True, text=True).stdout.strip()
         ctx["uid"] = httpx.get(a.fastapi + "/api/me", headers=tok("member"), timeout=30).json()["user_id"]
         ctx["at"] = WALK_AT
-    if a.group in ("pods", "commerce"):
+    if a.group in ("pods", "commerce", "guide"):
         ctx["mdogs"] = [d["id"] for d in httpx.get(a.fastapi + "/api/dogs", headers=tok("member"), timeout=30).json()]
     if a.group == "training":
         ctx["mdogs"] = [d["id"] for d in httpx.get(a.fastapi + "/api/dogs", headers=tok("member"), timeout=30).json()]
@@ -1245,7 +1365,7 @@ def main():
         ctx.update(dog=mdogs[0]["id"], m2dog=m2dogs[0]["id"] if m2dogs else "7f0c6a2e-0000-4c39-9b1a-1a2b3c4d5e6f",
                    uid=httpx.get(a.fastapi + "/api/me", headers=tok("member"), timeout=30).json()["user_id"],
                    m2=httpx.get(a.fastapi + "/api/me", headers=tok("member2"), timeout=30).json()["user_id"])
-    cases = {"core": core_cases, "members": members_cases, "training": training_cases, "pods": pods_cases, "packs": packs_cases, "packs2": pack_review_cases, "shop": shop_cases, "commerce": commerce_cases, "explore": explore_cases}[a.group](ctx)
+    cases = {"core": core_cases, "members": members_cases, "training": training_cases, "pods": pods_cases, "packs": packs_cases, "packs2": pack_review_cases, "shop": shop_cases, "commerce": commerce_cases, "explore": explore_cases, "guide": guide_cases, "ops": ops_cases}[a.group](ctx)
     failures = 0
     for name, method, path, who, headers, body in cases:
         f, d = call(a.fastapi, method, path, who, headers, body), call(a.django, method, path, who, headers, body)
@@ -1258,7 +1378,7 @@ def main():
             diffs.append(f"body {str(f[1])[:300]} vs {str(d[1])[:300]}")
         diffs += [f"header {k}: {f[2].get(k)!r} vs {d[2].get(k)!r}" for k in sorted(set(f[2]) | set(d[2])) if f[2].get(k) != d[2].get(k)]
         print(f"DIFF  {name}: " + " | ".join(diffs))
-    flows = {"core": core_flows, "members": members_flows, "training": training_flows, "pods": pods_flows, "packs": packs_flows, "packs2": packs2_flows, "shop": shop_flows, "commerce": commerce_flows, "explore": explore_flows}[a.group]
+    flows = {"core": core_flows, "members": members_flows, "training": training_flows, "pods": pods_flows, "packs": packs_flows, "packs2": packs2_flows, "shop": shop_flows, "commerce": commerce_flows, "explore": explore_flows, "guide": guide_flows, "ops": ops_flows}[a.group]
     if True:
         for (name, *fv), (_, *dv) in zip(flows(a.fastapi), flows(a.django)):
             cases.append(name)

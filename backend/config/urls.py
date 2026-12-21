@@ -12,6 +12,8 @@ from apps.community.packs import urlpatterns as pack_urls
 from apps.community.pack_admin import urlpatterns as pack_admin_urls
 from apps.explore.adventures import urlpatterns as adventure_urls
 from apps.explore.reviews import urlpatterns as review_urls
+from apps.explore.guide import urlpatterns as guide_urls
+from apps.explore.ops import urlpatterns as ops_urls
 from apps.community.pack_walks import urlpatterns as pack_walk_urls
 from apps.community.weather import urlpatterns as weather_urls
 from apps.commerce.shop import urlpatterns as shop_urls
@@ -43,6 +45,8 @@ urlpatterns = [
     *pack_admin_urls,
     *adventure_urls,
     *review_urls,
+    *guide_urls,
+    *ops_urls,
     *pack_walk_urls,
     *weather_urls,
     *shop_urls,

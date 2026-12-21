@@ -45,3 +45,41 @@ def test_review_dog_must_be_the_members_own_and_one_review_per_member(client):
     for rating in (4, 2):
         client.put(f"/api/adventures/{a}/reviews/mine", {"rating": rating}, content_type=J, **H("user_member"))
     assert list(AdventureReview.objects.values_list("rating", "status")) == [(2, "pending")]
+
+
+def test_contact_emails_the_owner_once_per_message_and_limits_five_an_hour(client, monkeypatch):
+    from apps.core import mailer
+    signin(client, "user_member")
+    body = {"name": "Molly", "email": "molly@example.org", "topic": "shop", "message": "Where is my <b>order</b>?"}
+    monkeypatch.delenv("CONTACT_EMAIL", raising=False)
+    r = client.post("/api/contact", body, content_type=J, **H("user_member"))
+    assert (r.status_code, r.json()) == (503, {"detail": "The contact form isn't set up yet"})
+    monkeypatch.setenv("CONTACT_EMAIL", "owner@example.org")
+    mailer.outbox.clear()
+    for _ in range(5):
+        assert client.post("/api/contact", body, content_type=J, **H("user_member")).json()["sent"] is True
+    r = client.post("/api/contact", body, content_type=J, **H("user_member"))
+    assert r.status_code == 429
+    assert len(mailer.outbox) == 5 and mailer.outbox[0]["to"] == ["owner@example.org"]
+    assert mailer.outbox[0]["subject"] == "[Wild Hound contact] Shop order — Molly"
+    assert "&lt;b&gt;order&lt;/b&gt;" in mailer.outbox[0]["html"]  # the member's text is escaped
+
+
+def test_waitlist_one_live_entry_per_email_welcome_once_and_ten_tries_an_hour(client, monkeypatch):
+    from apps.core import mailer
+    from apps.data.models import WaitlistEntry
+    monkeypatch.setattr("apps.explore.ops.threading.Thread", lambda target, daemon: type("T", (), {"start": lambda self: target()})())
+    mailer.outbox.clear()
+    ip = {"HTTP_CF_CONNECTING_IP": "198.18.0.9"}
+    assert client.post("/api/waitlist", {"name": "Ann", "email": "Ann@Example.org"}, content_type=J, **ip).json() == {"ok": True, "already": False}
+    assert client.post("/api/waitlist", {"name": "Ann B", "email": "ann@example.org"}, content_type=J, **ip).json() == {"ok": True, "already": True}
+    assert list(WaitlistEntry.objects.values_list("email", "name")) == [("ann@example.org", "Ann B")]
+    assert [m["key"] for m in mailer.outbox] == [f"whc-waitlist-{WaitlistEntry.objects.get().id}"]
+    assert WaitlistEntry.objects.get().welcome_sent_at is not None
+    for _ in range(8):
+        client.post("/api/waitlist", {"name": "Ann", "email": "ann@example.org"}, content_type=J, **ip)
+    r = client.post("/api/waitlist", {"name": "Ann", "email": "ann@example.org"}, content_type=J, **ip)
+    assert (r.status_code, r.json()) == (429, {"detail": "Too many requests — please try again later"})
+    # a spoofed X-Forwarded-For does not reset the limit
+    r = client.post("/api/waitlist", {"name": "Ann", "email": "ann@example.org"}, content_type=J, HTTP_X_FORWARDED_FOR="1.2.3.4", **ip)
+    assert r.status_code == 429

@@ -491,5 +491,22 @@ exactly-once through the shared `payment_transactions` claim, so either app can 
   approve -> visible + rating 4.0 (1), edit -> pending again + rating gone, reject with note, both notices, delete).
   pytest: Trail Critic once at the third approval, hidden adventure refuses reviews/favourites, own dog only,
   one review per member.
-- Next: guide (7), contact (1), waiting list (5), then the job cut-over (reminders, pack matching,
+### Slice C: guide, contact, sign-ups and waiting list (13). All 158 endpoints on Django
+- `apps/explore/guide.py` (+ `checklist.py`, the printed guide's list copied verbatim): packing list (paying members),
+  PDF download, emergency plan, per-dog medical card (vet details live on the plan).
+- `apps/explore/ops.py`: contact form (5 an hour, escaped, idempotent email to CONTACT_EMAIL), sign-up status,
+  public waiting list (one live entry per email, welcome email once in the background, 10 tries an hour per visitor),
+  admin sign-ups switch, waiting-list map by postcode district, remove entry.
+- Deliberate hardening: the waiting list's hourly limit uses Django's trusted visitor address (CF-Connecting-IP /
+  right-counted X-Forwarded-For); FastAPI trusted the left-most X-Forwarded-For, which anyone can set.
+- Evidence: parity `guide` 36/36 (member's packing list and parity's emergency plan saved as JSON and restored
+  byte-identical; medical card on a TEST_ dog), `ops` 33/33 (waiting list on Resend's test inbox
+  delivered+...@resend.dev, sign-ups switch restored, only this run's rows deleted). pytest 67 passed.
+  React on Django: packing list tick/untick survives reload (restored), guide PDF download, admin sign-ups,
+  reviews queue and adventures load with no errors.
+- Incident: one parity case ("contact blank name") reached FastAPI's real contact form and sent one test message
+  to CONTACT_EMAIL (subject "[Wild Hound contact] General question — "); its two rows were deleted and contact
+  success is now tested only offline (pytest, memory email). Note: a name of only spaces passes validation in both
+  backends (strip runs after the length check); kept identical to FastAPI.
+- Next: the job cut-over (reminders, pack matching,
   pod housekeeping, fulfilment retry) to Celery with each FastAPI loop switched off in the same change.

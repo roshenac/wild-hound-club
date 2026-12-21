@@ -86,3 +86,32 @@ def send_order_confirmation(order: dict) -> None:
                    html=order_html(user.get("first_name", ""), order), idempotency_key=f"whc-order-{order['id']}")
     except Exception as exc:
         logger.error("order confirmation email failed for %s: %s", order.get("id"), exc)
+
+
+def waitlist_html(name: str) -> str:
+    first = escape((name or "there").split()[0])
+    app = _app()
+    body = (f"<p>Hi {first},</p>"
+            "<p>Thanks for your interest in Wild Hound Club — you're on the waiting list. 🐾</p>"
+            "<p>We're keeping memberships small while we grow, so every member gets proper support with their training, "
+            "a local pack and our structured hill walks. As soon as new places open we'll email you first.</p>"
+            "<p><b>What you'll get as a member:</b><br>"
+            "• 14 trail skills, each with four levels and a Skill Master badge<br>"
+            "• Find Your Pack — matched each month with nearby owners for pack walks<br>"
+            "• Free structured hill walks and the Trail-Ready packing guide</p>"
+            "<p>You don't need to do anything else for now. If your details change, just join the list again with the same email.</p>")
+    if app:
+        body += _button(app, "Visit Wild Hound Club")
+    return _wrap("You're on the list!", body)
+
+
+def send_waitlist_welcome(entry: dict) -> None:
+    from django.utils import timezone as djtz
+
+    from apps.data.models import WaitlistEntry
+    try:
+        send_email(to=[entry["email"]], subject="You're on the Wild Hound Club waiting list", html=waitlist_html(entry.get("name", "")),
+                   idempotency_key=f"whc-waitlist-{entry['id']}")
+        WaitlistEntry.objects.filter(id=entry["id"]).update(welcome_sent_at=djtz.now())
+    except Exception:
+        logger.exception("waitlist welcome email failed for %s", entry.get("id"))

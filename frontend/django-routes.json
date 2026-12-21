@@ -50,5 +50,11 @@
   "/api/adventures(/[^/?]+/favourite)?(\\?|$)",
   "/api/admin/adventures(/[^/?]+)?(\\?|$)",
   "/api/adventures/[^/?]+/reviews(/mine)?(\\?|$)",
-  "/api/admin/reviews(/[^/?]+/decision)?(\\?|$)"
+  "/api/admin/reviews(/[^/?]+/decision)?(\\?|$)",
+  "/api/guide/(checklist|download|emergency-plan|medical-card/[^/?]+)(\\?|$)",
+  "/api/contact(\\?|$)",
+  "/api/signup-status(\\?|$)",
+  "/api/waitlist(\\?|$)",
+  "/api/admin/waitlist/(map|[^/?]+)(\\?|$)",
+  "/api/admin/signups(\\?|$)"
 ]

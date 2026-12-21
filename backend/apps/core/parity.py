@@ -273,7 +273,7 @@ def training_cases(ctx):
 # Each run gets its own client address (both servers key rate limits on CF-Connecting-IP), so back-to-back runs
 # never share a rate-limit allowance with each other or with real use.
 RUN_IP = {"CF-Connecting-IP": f"198.18.{__import__('random').randint(0, 255)}.{__import__('random').randint(1, 254)}"}
-VOLATILE = {"id", "generated_at", "created_at", "updated_at", "completed_at", "submitted_at", "deletion_requested_at", "deletion_scheduled_for", "joined_at", "left_at"}
+VOLATILE = {"id", "media_id", "generated_at", "created_at", "updated_at", "completed_at", "submitted_at", "deletion_requested_at", "deletion_scheduled_for", "joined_at", "left_at"}
 
 
 def norm(v, ids=()):
@@ -493,7 +493,23 @@ def pods_cases(ctx):
             ("leave not member", "POST", f"/api/pods/{POD_MEMBER}/leave", "member2", {}, None),
             ("share not member", "PATCH", f"/api/pods/{POD_MEMBER}/me", "member2", J, {"share_progress": False}),
             ("share bad body", "PATCH", f"/api/pods/{POD_MEMBER}/me", "member", J, {"share_progress": "maybe"}),
-            ("pods no token", "GET", "/api/pods", None, {}, None)]
+            ("pods no token", "GET", "/api/pods", None, {}, None),
+            ("messages member", "GET", f"/api/pods/{POD_MEMBER}/messages", "member", {}, None),
+            ("messages admin", "GET", f"/api/pods/{POD_MEMBER}/messages", "admin", {}, None),
+            ("messages not member", "GET", f"/api/pods/{POD_MEMBER}/messages", "member2", {}, None),
+            ("post as admin not member", "POST", f"/api/pods/{POD_MEMBER}/messages", "admin", J, {"text": "hi"}),
+            ("post empty", "POST", f"/api/pods/{POD_MEMBER}/messages", "member", J, {"text": ""}),
+            ("post not member", "POST", f"/api/pods/{POD_MEMBER}/messages", "member2", J, {"text": "hi"}),
+            ("media no file", "POST", f"/api/pods/{POD_MEMBER}/messages/media", "member", {}, ("multipart", None)),
+            ("media not member", "POST", f"/api/pods/{POD_MEMBER}/messages/media", "member2", {}, ("multipart", {"file": ("a.png", b"x")})),
+            ("media get unknown", "GET", f"/api/pods/{POD_MEMBER}/media/7f0c6a2e-1c1e-4c39-9b1a-1a2b3c4d5e6f", "member", {}, None),
+            ("media get not member", "GET", f"/api/pods/{POD_MEMBER}/media/x", "member2", {}, None),
+            ("report unknown message", "POST", f"/api/pods/{POD_MEMBER}/messages/x/report", "member", J, {"reason": "rude words"}),
+            ("report short reason", "POST", f"/api/pods/{POD_MEMBER}/messages/x/report", "member", J, {"reason": "no"}),
+            ("notifications member", "GET", "/api/notifications", "member", {}, None),
+            ("notifications admin", "GET", "/api/notifications", "admin", {}, None),
+            ("notifications no token", "GET", "/api/notifications", None, {}, None),
+            ("read-all no token", "POST", "/api/notifications/read-all", None, {}, None)]
     return out
 
 
@@ -542,12 +558,33 @@ def pods_flows(base) -> list:
     ids.append(log.get("id", ""))
     rec("pod sessions", req("GET", run + "/sessions", headers=P))
     rec("pod sessions not member", req("GET", run + "/sessions", headers=M2))
+    # pod chat: text, a photo, reading it back, reporting, and the bell
+    rec("post message", req("POST", run + "/messages", headers={**P, **J}, json={"text": "  Hello pod  "}))
+    png = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 4
+    rec("post wrong media", req("POST", run + "/messages/media", headers=P, files={"file": ("a.gif", b"GIF89a", "image/gif")}))
+    mm = rec("post photo", req("POST", run + "/messages/media", headers=P, files={"file": ("walk.png", png, "image/png")},
+                               data={"text": " look "})).json()
+    ids += [mm.get("id", ""), mm.get("media_id") or ""]
+    msgs = rec("read chat", req("GET", run + "/messages", headers=P)).json()
+    ids += [x["id"] for x in msgs]
+    r = req("GET", f"{run}/media/{mm['media_id']}", headers=A)
+    out.append(("admin views chat photo", r.status_code, (hashlib.sha256(r.content).hexdigest(), r.headers.get("content-type"),
+                r.headers.get("cache-control")), None, None))
+    rec("report message", req("POST", f"{run}/messages/{msgs[0]['id']}/report", headers={**P, **J}, json={"reason": " not nice "}))
+    rec("chat not member", req("GET", run + "/messages", headers=M2))
     rec("check in", req("POST", run + "/checkins", headers={**P, **J}, json={"sessions_done": 3, "confidence": 4, "note": " good "}))
     rec("check in again", req("POST", run + "/checkins", headers={**P, **J}, json={"sessions_done": 1, "confidence": 2}))
     rec("detail after graduating", req("GET", run, headers=P))
     rec("certificate", req("GET", run + "/certificate", headers=P))
     rec("achievements", req("GET", f"/api/dogs/{d['id']}/achievements", headers=P))
-    out.append(("notifications sent", 200, _notices("parity+clerk_test@example.com") - notices, None, None))
+    sent = _notices("parity+clerk_test@example.com") - notices
+    out.append(("notifications sent", 200, sent, None, None))
+    # the bell lists the newest 30; only this run's notices are comparable (the other server's run came first)
+    bell = req("GET", "/api/notifications", headers=P)
+    out.append(("bell", bell.status_code, norm(bell.json()[:sent], ids), None, None))
+    rec("read all", req("POST", "/api/notifications/read-all", headers=P))
+    bell = req("GET", "/api/notifications", headers=P)
+    out.append(("bell after read", bell.status_code, norm(bell.json()[:sent], ids), None, None))
     fast("POST", f"/api/admin/pods/{pod['id']}/cancel", json={"reason": "TEST parity"})
     fast("DELETE", f"/api/admin/pods/{pod['id']}")
     rec("certificate after pod removed", req("GET", run + "/certificate", headers=P))

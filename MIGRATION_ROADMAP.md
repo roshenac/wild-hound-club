@@ -13,12 +13,12 @@ API_CHANGES.md, ASSESSMENT.md). Running locally: `DOCKER.md`.
 | 1 | Core platform (sign-in, roles, errors, settings, files, storage, email) | 14 | 14 | **Passed** |
 | 2 | Members and dogs (My Account, dogs, photos, export, deletion, admin members) | 17 | 17 | **Passed** |
 | 3 | Training and rewards (training 17, rewards 6, dog skills/overview/achievements 3, reports 2) | 28 | 28 | **Passed** |
-| 4 | Pods and community (pods 26, packs 19, weather/geocode 2) | 47 | 10 | In progress |
+| 4 | Pods and community (pods 26, packs 19, weather/geocode 2) | 47 | 16 | In progress |
 | 5 | Payments, bookings and shop (payments 8, bookings 10, shop 9) | 27 | 0 | Not started |
 | 6 | Explore, guide, ops (adventures 7, reviews 5, guide 7, contact 1, waiting list 5) + jobs | 25 | 0 | Not started |
 | 7 | Django Admin | 0 | — | Not started |
 | 8 | Cut-over and clean-up (Docker files done early; Mac run pending) | 0 | — | In progress |
-| | **Total** | **158** | **69** | **89 remaining on FastAPI** |
+| | **Total** | **158** | **75** | **83 remaining on FastAPI** |
 
 Scheduled jobs (5): account purge **on Celery** (Django task + beat schedule; FastAPI's loop still runs in the preview
 until cut-over). Reminders, pack matching, pod housekeeping and fulfilment retry are still on FastAPI.

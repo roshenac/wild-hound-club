@@ -367,5 +367,13 @@ served the browser calls. Earlier stages were confirmed this way.
   share toggle and pods list served by Django.
 - Leftover `TEST_tscheck-*` pods from earlier testing-agent runs are visible to members; remove once pod admin is on Django.
 
-### Next: slice B (pod chat, media, message report, notifications: 6), C (admin pods + moderation: 10),
-D (packs: 19), E (weather + geocode: 2).
+### Slice B: pod chat, media, reports, notification bell (6 endpoints, 75/158 total)
+- `apps/community/chat.py`: `GET/POST /api/pods/{id}/messages`, `POST .../messages/media` (multipart file + text),
+  `GET .../media/{file_id}`, `POST .../messages/{message_id}/report`, `GET /api/notifications`,
+  `POST /api/notifications/read-all` (bare 204). Admins can read a pod's chat but only members post.
+- Reports table: `pod_id` is a plain id column (pack chat reports put the pack id there): fine for slice D.
+- Parity pods 99/99 (journey adds chat text + photo, admin views photo, report, bell + read-all; only this run's
+  notices compared). pytest 49 passed. React pod Discussion tab: message + photo posted and shown, bell loaded.
+  Test messages hidden afterwards.
+
+### Next: slice C (admin pods + moderation: 10), D (packs: 19), E (weather + geocode: 2).

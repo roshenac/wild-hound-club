@@ -5,12 +5,27 @@
   Django's identity column.
 - DbSQL: a database-side default written as literal SQL (`now()`, `gen_random_uuid()`, `'{}'::jsonb`, ...).
 - RestrictForeignKey: a foreign key with `ON DELETE RESTRICT` enforced by the database.
+- DB_CASCADE / DB_SET_NULL: on_delete handlers for Django 5.2 LTS meaning "the database does it" (ON DELETE CASCADE /
+  ON DELETE SET NULL in the constraint, rendered by apps/core/db/backend). Django itself collects nothing, exactly
+  like Django 6.1's models.DB_CASCADE / models.DB_SET_NULL, so the schema stays identical.
 """
 import uuid
 
 from django.db import models
 from django.db.models import Expression
 from django.utils.deconstruct import deconstructible
+
+
+def DB_CASCADE(collector, field, sub_objs, using):
+    """ON DELETE CASCADE, done by PostgreSQL."""
+
+
+def DB_SET_NULL(collector, field, sub_objs, using):
+    """ON DELETE SET NULL, done by PostgreSQL."""
+
+
+DB_CASCADE.db_sql = "CASCADE"
+DB_SET_NULL.db_sql = "SET NULL"
 
 
 def new_uuid() -> str:

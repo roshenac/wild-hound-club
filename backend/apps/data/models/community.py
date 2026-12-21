@@ -5,11 +5,11 @@ from django.db import models
 from django.utils import timezone  # noqa: F401
 
 from apps.core.db.constraints import RawCheck  # noqa: F401
-from apps.core.db.fields import BigSerialField, CascadeUpdateForeignKey, DbSQL, RestrictForeignKey, UUIDStrField, new_uuid  # noqa: F401
+from apps.core.db.fields import BigSerialField, CascadeUpdateForeignKey, DB_CASCADE, DB_SET_NULL, DbSQL, RestrictForeignKey, UUIDStrField, new_uuid  # noqa: F401
 
 
 class PackProfile(models.Model):
-    user = models.OneToOneField('data.User', on_delete=models.DB_CASCADE, db_column='user_id', related_name='+', primary_key=True)
+    user = models.OneToOneField('data.User', on_delete=DB_CASCADE, db_column='user_id', related_name='+', primary_key=True)
     opted_in = models.BooleanField(default=False, db_default=DbSQL('false'), blank=True)
     postcode = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     availability = ArrayField(models.TextField(), db_default=DbSQL("'{}'"), blank=True)
@@ -37,7 +37,7 @@ class Pack(models.Model):
     meeting_point = models.JSONField(null=True, blank=True)
     meeting_point_sig = models.TextField(null=True, blank=True)
     decided_at = models.DateTimeField(null=True, blank=True)
-    decided_by = models.ForeignKey('data.User', on_delete=models.DB_SET_NULL, db_column='decided_by', related_name='+', db_index=False, null=True, blank=True)
+    decided_by = models.ForeignKey('data.User', on_delete=DB_SET_NULL, db_column='decided_by', related_name='+', db_index=False, null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now, db_default=DbSQL('now()'), blank=True)
 
     class Meta:
@@ -52,8 +52,8 @@ class Pack(models.Model):
 
 class PackMember(models.Model):
     pk = models.CompositePrimaryKey('pack', 'user')
-    pack = models.ForeignKey('data.Pack', on_delete=models.DB_CASCADE, db_column='pack_id', related_name='+', db_index=False)
-    user = models.ForeignKey('data.User', on_delete=models.DB_CASCADE, db_column='user_id', related_name='+', db_index=False)
+    pack = models.ForeignKey('data.Pack', on_delete=DB_CASCADE, db_column='pack_id', related_name='+', db_index=False)
+    user = models.ForeignKey('data.User', on_delete=DB_CASCADE, db_column='user_id', related_name='+', db_index=False)
     position = models.SmallIntegerField(db_default=DbSQL('0'))
     added_at = models.DateTimeField(default=timezone.now, db_default=DbSQL('now()'), blank=True)
 
@@ -66,8 +66,8 @@ class PackMember(models.Model):
 
 class PackMessage(models.Model):
     id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
-    pack = models.ForeignKey('data.Pack', on_delete=models.DB_CASCADE, db_column='pack_id', related_name='+', db_index=False)
-    user = models.ForeignKey('data.User', on_delete=models.DB_CASCADE, db_column='user_id', related_name='+', db_index=False)
+    pack = models.ForeignKey('data.Pack', on_delete=DB_CASCADE, db_column='pack_id', related_name='+', db_index=False)
+    user = models.ForeignKey('data.User', on_delete=DB_CASCADE, db_column='user_id', related_name='+', db_index=False)
     text = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     walk_title = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     is_deleted = models.BooleanField(default=False, db_default=DbSQL('false'), blank=True)
@@ -82,7 +82,7 @@ class PackMessage(models.Model):
 
 class PackMessagePhoto(models.Model):
     id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
-    message = models.ForeignKey('data.PackMessage', on_delete=models.DB_CASCADE, db_column='message_id', related_name='+', db_index=False)
+    message = models.ForeignKey('data.PackMessage', on_delete=DB_CASCADE, db_column='message_id', related_name='+', db_index=False)
     path = models.TextField()
     content_type = models.TextField()
     position = models.SmallIntegerField(db_default=DbSQL('0'))
@@ -96,13 +96,13 @@ class PackMessagePhoto(models.Model):
 
 class PackWalk(models.Model):
     id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
-    pack = models.ForeignKey('data.Pack', on_delete=models.DB_CASCADE, db_column='pack_id', related_name='+', db_index=False)
+    pack = models.ForeignKey('data.Pack', on_delete=DB_CASCADE, db_column='pack_id', related_name='+', db_index=False)
     title = models.TextField()
     start_at = models.DateTimeField()
     meeting_point = models.TextField(default='', db_default=DbSQL("''"), blank=True)
-    adventure = models.ForeignKey('data.Adventure', on_delete=models.DB_SET_NULL, db_column='adventure_id', related_name='+', db_index=False, null=True, blank=True)
+    adventure = models.ForeignKey('data.Adventure', on_delete=DB_SET_NULL, db_column='adventure_id', related_name='+', db_index=False, null=True, blank=True)
     note = models.TextField(default='', db_default=DbSQL("''"), blank=True)
-    created_by = models.ForeignKey('data.User', on_delete=models.DB_CASCADE, db_column='created_by', related_name='+', db_index=False)
+    created_by = models.ForeignKey('data.User', on_delete=DB_CASCADE, db_column='created_by', related_name='+', db_index=False)
     cancelled = models.BooleanField(default=False, db_default=DbSQL('false'), blank=True)
     created_at = models.DateTimeField(default=timezone.now, db_default=DbSQL('now()'), blank=True)
 
@@ -115,8 +115,8 @@ class PackWalk(models.Model):
 
 class PackWalkResponse(models.Model):
     pk = models.CompositePrimaryKey('walk', 'user')
-    walk = models.ForeignKey('data.PackWalk', on_delete=models.DB_CASCADE, db_column='walk_id', related_name='+', db_index=False)
-    user = models.ForeignKey('data.User', on_delete=models.DB_CASCADE, db_column='user_id', related_name='+', db_index=False)
+    walk = models.ForeignKey('data.PackWalk', on_delete=DB_CASCADE, db_column='walk_id', related_name='+', db_index=False)
+    user = models.ForeignKey('data.User', on_delete=DB_CASCADE, db_column='user_id', related_name='+', db_index=False)
     response = models.TextField()
     updated_at = models.DateTimeField(default=timezone.now, db_default=DbSQL('now()'), blank=True)
 
@@ -129,7 +129,7 @@ class PackWalkResponse(models.Model):
 
 class Notification(models.Model):
     id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
-    user = models.ForeignKey('data.User', on_delete=models.DB_CASCADE, db_column='user_id', related_name='+', db_index=False)
+    user = models.ForeignKey('data.User', on_delete=DB_CASCADE, db_column='user_id', related_name='+', db_index=False)
     text = models.TextField()
     link = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     read = models.BooleanField(default=False, db_default=DbSQL('false'), blank=True)

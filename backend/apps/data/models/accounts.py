@@ -5,7 +5,7 @@ from django.db import models
 from django.utils import timezone  # noqa: F401
 
 from apps.core.db.constraints import RawCheck  # noqa: F401
-from apps.core.db.fields import BigSerialField, CascadeUpdateForeignKey, DbSQL, RestrictForeignKey, UUIDStrField, new_uuid  # noqa: F401
+from apps.core.db.fields import BigSerialField, CascadeUpdateForeignKey, DB_CASCADE, DB_SET_NULL, DbSQL, RestrictForeignKey, UUIDStrField, new_uuid  # noqa: F401
 
 
 class User(models.Model):
@@ -47,7 +47,7 @@ class User(models.Model):
 
 class Dog(models.Model):
     id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
-    owner = models.ForeignKey('data.User', on_delete=models.DB_CASCADE, db_column='owner_id', related_name='+', db_index=False)
+    owner = models.ForeignKey('data.User', on_delete=DB_CASCADE, db_column='owner_id', related_name='+', db_index=False)
     name = models.TextField()
     breed = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     date_of_birth = models.DateField(null=True, blank=True)
@@ -64,10 +64,10 @@ class Dog(models.Model):
 
 class File(models.Model):
     id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
-    owner = models.ForeignKey('data.User', on_delete=models.DB_SET_NULL, db_column='owner_id', related_name='+', db_index=False, null=True, blank=True)
-    dog = models.ForeignKey('data.Dog', on_delete=models.DB_SET_NULL, db_column='dog_id', related_name='+', db_index=False, null=True, blank=True)
-    log = models.ForeignKey('data.TrainingLog', on_delete=models.DB_SET_NULL, db_column='log_id', related_name='+', db_index=False, null=True, blank=True)
-    pod = models.ForeignKey('data.Pod', on_delete=models.DB_SET_NULL, db_column='pod_id', related_name='+', db_index=False, null=True, blank=True)
+    owner = models.ForeignKey('data.User', on_delete=DB_SET_NULL, db_column='owner_id', related_name='+', db_index=False, null=True, blank=True)
+    dog = models.ForeignKey('data.Dog', on_delete=DB_SET_NULL, db_column='dog_id', related_name='+', db_index=False, null=True, blank=True)
+    log = models.ForeignKey('data.TrainingLog', on_delete=DB_SET_NULL, db_column='log_id', related_name='+', db_index=False, null=True, blank=True)
+    pod = models.ForeignKey('data.Pod', on_delete=DB_SET_NULL, db_column='pod_id', related_name='+', db_index=False, null=True, blank=True)
     storage_path = models.TextField()
     original_filename = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     content_type = models.TextField()

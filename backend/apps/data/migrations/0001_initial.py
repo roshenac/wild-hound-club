@@ -626,7 +626,7 @@ class Migration(migrations.Migration):
                 ('route', models.JSONField(blank=True, db_default=apps.core.db.fields.DbSQL("'[]'::jsonb"))),
                 ('is_deleted', models.BooleanField(blank=True, db_default=apps.core.db.fields.DbSQL('false'), default=False)),
                 ('created_at', models.DateTimeField(blank=True, db_default=apps.core.db.fields.DbSQL('now()'), default=django.utils.timezone.now)),
-                ('image_file', models.ForeignKey(blank=True, db_column='image_file_id', db_index=False, null=True, on_delete=django.db.models.deletion.DB_SET_NULL, related_name='+', to='data.adminfile')),
+                ('image_file', models.ForeignKey(blank=True, db_column='image_file_id', db_index=False, null=True, on_delete=apps.core.db.fields.DB_SET_NULL, related_name='+', to='data.adminfile')),
             ],
             options={
                 'db_table': 'adventures',
@@ -635,7 +635,7 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name='MedicalCard',
             fields=[
-                ('dog', models.OneToOneField(db_column='dog_id', on_delete=django.db.models.deletion.DB_CASCADE, primary_key=True, related_name='+', serialize=False, to='data.dog')),
+                ('dog', models.OneToOneField(db_column='dog_id', on_delete=apps.core.db.fields.DB_CASCADE, primary_key=True, related_name='+', serialize=False, to='data.dog')),
                 ('microchip', models.TextField(blank=True, db_default=apps.core.db.fields.DbSQL("''"), default='')),
                 ('owner_phone', models.TextField(blank=True, db_default=apps.core.db.fields.DbSQL("''"), default='')),
                 ('insurer', models.TextField(blank=True, db_default=apps.core.db.fields.DbSQL("''"), default='')),
@@ -660,8 +660,8 @@ class Migration(migrations.Migration):
                 ('admin_note', models.TextField(blank=True, db_default=apps.core.db.fields.DbSQL("''"), default='')),
                 ('created_at', models.DateTimeField(blank=True, db_default=apps.core.db.fields.DbSQL('now()'), default=django.utils.timezone.now)),
                 ('updated_at', models.DateTimeField(blank=True, null=True)),
-                ('adventure', models.ForeignKey(db_column='adventure_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.adventure')),
-                ('dog', models.ForeignKey(blank=True, db_column='dog_id', db_index=False, null=True, on_delete=django.db.models.deletion.DB_SET_NULL, related_name='+', to='data.dog')),
+                ('adventure', models.ForeignKey(db_column='adventure_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.adventure')),
+                ('dog', models.ForeignKey(blank=True, db_column='dog_id', db_index=False, null=True, on_delete=apps.core.db.fields.DB_SET_NULL, related_name='+', to='data.dog')),
             ],
             options={
                 'db_table': 'adventure_reviews',
@@ -676,7 +676,7 @@ class Migration(migrations.Migration):
                 ('title', models.TextField()),
                 ('detail', models.TextField(blank=True, db_default=apps.core.db.fields.DbSQL("''"), default='')),
                 ('created_at', models.DateTimeField(blank=True, db_default=apps.core.db.fields.DbSQL('now()'), default=django.utils.timezone.now)),
-                ('dog', models.ForeignKey(blank=True, db_column='dog_id', db_index=False, null=True, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.dog')),
+                ('dog', models.ForeignKey(blank=True, db_column='dog_id', db_index=False, null=True, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.dog')),
             ],
             options={
                 'db_table': 'achievements',
@@ -685,7 +685,7 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name='EmergencyPlan',
             fields=[
-                ('user', models.OneToOneField(db_column='user_id', on_delete=django.db.models.deletion.DB_CASCADE, primary_key=True, related_name='+', serialize=False, to='data.user')),
+                ('user', models.OneToOneField(db_column='user_id', on_delete=apps.core.db.fields.DB_CASCADE, primary_key=True, related_name='+', serialize=False, to='data.user')),
                 ('vet_name', models.TextField(blank=True, db_default=apps.core.db.fields.DbSQL("''"), default='')),
                 ('vet_phone', models.TextField(blank=True, db_default=apps.core.db.fields.DbSQL("''"), default='')),
                 ('ice_name', models.TextField(blank=True, db_default=apps.core.db.fields.DbSQL("''"), default='')),
@@ -704,7 +704,7 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name='PackingChecklist',
             fields=[
-                ('user', models.OneToOneField(db_column='user_id', on_delete=django.db.models.deletion.DB_CASCADE, primary_key=True, related_name='+', serialize=False, to='data.user')),
+                ('user', models.OneToOneField(db_column='user_id', on_delete=apps.core.db.fields.DB_CASCADE, primary_key=True, related_name='+', serialize=False, to='data.user')),
                 ('checked', django.contrib.postgres.fields.ArrayField(base_field=models.TextField(), blank=True, db_default=apps.core.db.fields.DbSQL("'{}'"))),
                 ('updated_at', models.DateTimeField(blank=True, null=True)),
             ],
@@ -715,7 +715,7 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name='PackProfile',
             fields=[
-                ('user', models.OneToOneField(db_column='user_id', on_delete=django.db.models.deletion.DB_CASCADE, primary_key=True, related_name='+', serialize=False, to='data.user')),
+                ('user', models.OneToOneField(db_column='user_id', on_delete=apps.core.db.fields.DB_CASCADE, primary_key=True, related_name='+', serialize=False, to='data.user')),
                 ('opted_in', models.BooleanField(blank=True, db_default=apps.core.db.fields.DbSQL('false'), default=False)),
                 ('postcode', models.TextField(blank=True, db_default=apps.core.db.fields.DbSQL("''"), default='')),
                 ('availability', django.contrib.postgres.fields.ArrayField(base_field=models.TextField(), blank=True, db_default=apps.core.db.fields.DbSQL("'{}'"))),
@@ -750,52 +750,52 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='dog',
             name='owner',
-            field=models.ForeignKey(db_column='owner_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.user'),
+            field=models.ForeignKey(db_column='owner_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.user'),
         ),
         migrations.AddField(
             model_name='contactmessage',
             name='user',
-            field=models.ForeignKey(blank=True, db_column='user_id', db_index=False, null=True, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.user'),
+            field=models.ForeignKey(blank=True, db_column='user_id', db_index=False, null=True, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.user'),
         ),
         migrations.AddField(
             model_name='adventurereview',
             name='user',
-            field=models.ForeignKey(db_column='user_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.user'),
+            field=models.ForeignKey(db_column='user_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.user'),
         ),
         migrations.AddField(
             model_name='adminfile',
             name='uploaded_by',
-            field=models.ForeignKey(blank=True, db_column='uploaded_by', db_index=False, null=True, on_delete=django.db.models.deletion.DB_SET_NULL, related_name='+', to='data.user'),
+            field=models.ForeignKey(blank=True, db_column='uploaded_by', db_index=False, null=True, on_delete=apps.core.db.fields.DB_SET_NULL, related_name='+', to='data.user'),
         ),
         migrations.AddField(
             model_name='achievement',
             name='user',
-            field=models.ForeignKey(db_column='user_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.user'),
+            field=models.ForeignKey(db_column='user_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.user'),
         ),
         migrations.AddField(
             model_name='eventbooking',
             name='dog',
-            field=models.ForeignKey(db_column='dog_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.dog'),
+            field=models.ForeignKey(db_column='dog_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.dog'),
         ),
         migrations.AddField(
             model_name='eventbooking',
             name='event',
-            field=models.ForeignKey(db_column='event_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.event'),
+            field=models.ForeignKey(db_column='event_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.event'),
         ),
         migrations.AddField(
             model_name='eventbooking',
             name='owner',
-            field=models.ForeignKey(db_column='owner_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.user'),
+            field=models.ForeignKey(db_column='owner_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.user'),
         ),
         migrations.AddField(
             model_name='file',
             name='dog',
-            field=models.ForeignKey(blank=True, db_column='dog_id', db_index=False, null=True, on_delete=django.db.models.deletion.DB_SET_NULL, related_name='+', to='data.dog'),
+            field=models.ForeignKey(blank=True, db_column='dog_id', db_index=False, null=True, on_delete=apps.core.db.fields.DB_SET_NULL, related_name='+', to='data.dog'),
         ),
         migrations.AddField(
             model_name='file',
             name='owner',
-            field=models.ForeignKey(blank=True, db_column='owner_id', db_index=False, null=True, on_delete=django.db.models.deletion.DB_SET_NULL, related_name='+', to='data.user'),
+            field=models.ForeignKey(blank=True, db_column='owner_id', db_index=False, null=True, on_delete=apps.core.db.fields.DB_SET_NULL, related_name='+', to='data.user'),
         ),
         migrations.AddConstraint(
             model_name='milestone',
@@ -804,127 +804,127 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='notification',
             name='user',
-            field=models.ForeignKey(db_column='user_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.user'),
+            field=models.ForeignKey(db_column='user_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.user'),
         ),
         migrations.AddField(
             model_name='pack',
             name='decided_by',
-            field=models.ForeignKey(blank=True, db_column='decided_by', db_index=False, null=True, on_delete=django.db.models.deletion.DB_SET_NULL, related_name='+', to='data.user'),
+            field=models.ForeignKey(blank=True, db_column='decided_by', db_index=False, null=True, on_delete=apps.core.db.fields.DB_SET_NULL, related_name='+', to='data.user'),
         ),
         migrations.AddField(
             model_name='packmessage',
             name='pack',
-            field=models.ForeignKey(db_column='pack_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.pack'),
+            field=models.ForeignKey(db_column='pack_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.pack'),
         ),
         migrations.AddField(
             model_name='packmessage',
             name='user',
-            field=models.ForeignKey(db_column='user_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.user'),
+            field=models.ForeignKey(db_column='user_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.user'),
         ),
         migrations.AddField(
             model_name='packmessagephoto',
             name='message',
-            field=models.ForeignKey(db_column='message_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.packmessage'),
+            field=models.ForeignKey(db_column='message_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.packmessage'),
         ),
         migrations.AddField(
             model_name='packwalk',
             name='adventure',
-            field=models.ForeignKey(blank=True, db_column='adventure_id', db_index=False, null=True, on_delete=django.db.models.deletion.DB_SET_NULL, related_name='+', to='data.adventure'),
+            field=models.ForeignKey(blank=True, db_column='adventure_id', db_index=False, null=True, on_delete=apps.core.db.fields.DB_SET_NULL, related_name='+', to='data.adventure'),
         ),
         migrations.AddField(
             model_name='packwalk',
             name='created_by',
-            field=models.ForeignKey(db_column='created_by', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.user'),
+            field=models.ForeignKey(db_column='created_by', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.user'),
         ),
         migrations.AddField(
             model_name='packwalk',
             name='pack',
-            field=models.ForeignKey(db_column='pack_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.pack'),
+            field=models.ForeignKey(db_column='pack_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.pack'),
         ),
         migrations.AddField(
             model_name='paymenttransaction',
             name='booking',
-            field=models.ForeignKey(blank=True, db_column='booking_id', db_index=False, null=True, on_delete=django.db.models.deletion.DB_SET_NULL, related_name='+', to='data.eventbooking'),
+            field=models.ForeignKey(blank=True, db_column='booking_id', db_index=False, null=True, on_delete=apps.core.db.fields.DB_SET_NULL, related_name='+', to='data.eventbooking'),
         ),
         migrations.AddField(
             model_name='paymenttransaction',
             name='dog',
-            field=models.ForeignKey(blank=True, db_column='dog_id', db_index=False, null=True, on_delete=django.db.models.deletion.DB_SET_NULL, related_name='+', to='data.dog'),
+            field=models.ForeignKey(blank=True, db_column='dog_id', db_index=False, null=True, on_delete=apps.core.db.fields.DB_SET_NULL, related_name='+', to='data.dog'),
         ),
         migrations.AddField(
             model_name='paymenttransaction',
             name='user',
-            field=models.ForeignKey(blank=True, db_column='user_id', db_index=False, null=True, on_delete=django.db.models.deletion.DB_SET_NULL, related_name='+', to='data.user'),
+            field=models.ForeignKey(blank=True, db_column='user_id', db_index=False, null=True, on_delete=apps.core.db.fields.DB_SET_NULL, related_name='+', to='data.user'),
         ),
         migrations.AddField(
             model_name='file',
             name='pod',
-            field=models.ForeignKey(blank=True, db_column='pod_id', db_index=False, null=True, on_delete=django.db.models.deletion.DB_SET_NULL, related_name='+', to='data.pod'),
+            field=models.ForeignKey(blank=True, db_column='pod_id', db_index=False, null=True, on_delete=apps.core.db.fields.DB_SET_NULL, related_name='+', to='data.pod'),
         ),
         migrations.AddField(
             model_name='podcheckin',
             name='dog',
-            field=models.ForeignKey(db_column='dog_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.dog'),
+            field=models.ForeignKey(db_column='dog_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.dog'),
         ),
         migrations.AddField(
             model_name='podcheckin',
             name='pod',
-            field=models.ForeignKey(db_column='pod_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.pod'),
+            field=models.ForeignKey(db_column='pod_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.pod'),
         ),
         migrations.AddField(
             model_name='podcheckin',
             name='user',
-            field=models.ForeignKey(db_column='user_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.user'),
+            field=models.ForeignKey(db_column='user_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.user'),
         ),
         migrations.AddField(
             model_name='podmember',
             name='dog',
-            field=models.ForeignKey(db_column='dog_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.dog'),
+            field=models.ForeignKey(db_column='dog_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.dog'),
         ),
         migrations.AddField(
             model_name='podmember',
             name='pod',
-            field=models.ForeignKey(db_column='pod_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.pod'),
+            field=models.ForeignKey(db_column='pod_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.pod'),
         ),
         migrations.AddField(
             model_name='podmember',
             name='user',
-            field=models.ForeignKey(db_column='user_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.user'),
+            field=models.ForeignKey(db_column='user_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.user'),
         ),
         migrations.AddField(
             model_name='podmessage',
             name='media',
-            field=models.ForeignKey(blank=True, db_column='media_id', db_index=False, null=True, on_delete=django.db.models.deletion.DB_SET_NULL, related_name='+', to='data.file'),
+            field=models.ForeignKey(blank=True, db_column='media_id', db_index=False, null=True, on_delete=apps.core.db.fields.DB_SET_NULL, related_name='+', to='data.file'),
         ),
         migrations.AddField(
             model_name='podmessage',
             name='pod',
-            field=models.ForeignKey(db_column='pod_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.pod'),
+            field=models.ForeignKey(db_column='pod_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.pod'),
         ),
         migrations.AddField(
             model_name='podmessage',
             name='user',
-            field=models.ForeignKey(db_column='user_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.user'),
+            field=models.ForeignKey(db_column='user_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.user'),
         ),
         migrations.AddField(
             model_name='pointsentry',
             name='dog',
-            field=models.ForeignKey(db_column='dog_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.dog'),
+            field=models.ForeignKey(db_column='dog_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.dog'),
         ),
         migrations.AddField(
             model_name='pointsentry',
             name='owner',
-            field=models.ForeignKey(db_column='owner_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.user'),
+            field=models.ForeignKey(db_column='owner_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.user'),
         ),
         migrations.AddField(
             model_name='report',
             name='reporter',
-            field=models.ForeignKey(db_column='reporter_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.user'),
+            field=models.ForeignKey(db_column='reporter_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.user'),
         ),
         migrations.AddField(
             model_name='rewardclaim',
             name='dog',
-            field=models.ForeignKey(db_column='dog_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.dog'),
+            field=models.ForeignKey(db_column='dog_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.dog'),
         ),
         migrations.AddField(
             model_name='rewardclaim',
@@ -934,27 +934,27 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='rewardclaim',
             name='owner',
-            field=models.ForeignKey(db_column='owner_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.user'),
+            field=models.ForeignKey(db_column='owner_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.user'),
         ),
         migrations.AddField(
             model_name='shoporder',
             name='user',
-            field=models.ForeignKey(blank=True, db_column='user_id', db_index=False, null=True, on_delete=django.db.models.deletion.DB_SET_NULL, related_name='+', to='data.user'),
+            field=models.ForeignKey(blank=True, db_column='user_id', db_index=False, null=True, on_delete=apps.core.db.fields.DB_SET_NULL, related_name='+', to='data.user'),
         ),
         migrations.AddField(
             model_name='shoporderline',
             name='order',
-            field=models.ForeignKey(db_column='order_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.shoporder'),
+            field=models.ForeignKey(db_column='order_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.shoporder'),
         ),
         migrations.AddField(
             model_name='shopproduct',
             name='image_file',
-            field=models.ForeignKey(blank=True, db_column='image_file_id', db_index=False, null=True, on_delete=django.db.models.deletion.DB_SET_NULL, related_name='+', to='data.adminfile'),
+            field=models.ForeignKey(blank=True, db_column='image_file_id', db_index=False, null=True, on_delete=apps.core.db.fields.DB_SET_NULL, related_name='+', to='data.adminfile'),
         ),
         migrations.AddField(
             model_name='shoporderline',
             name='product',
-            field=models.ForeignKey(blank=True, db_column='product_id', db_index=False, null=True, on_delete=django.db.models.deletion.DB_SET_NULL, related_name='+', to='data.shopproduct'),
+            field=models.ForeignKey(blank=True, db_column='product_id', db_index=False, null=True, on_delete=apps.core.db.fields.DB_SET_NULL, related_name='+', to='data.shopproduct'),
         ),
         migrations.AddIndex(
             model_name='skill',
@@ -963,97 +963,97 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='shopproduct',
             name='requires_skill',
-            field=apps.core.db.fields.CascadeUpdateForeignKey(blank=True, db_column='requires_skill', db_index=False, null=True, on_delete=django.db.models.deletion.DB_SET_NULL, related_name='+', to='data.skill'),
+            field=apps.core.db.fields.CascadeUpdateForeignKey(blank=True, db_column='requires_skill', db_index=False, null=True, on_delete=apps.core.db.fields.DB_SET_NULL, related_name='+', to='data.skill'),
         ),
         migrations.AddField(
             model_name='pod',
             name='skill_slug',
-            field=apps.core.db.fields.CascadeUpdateForeignKey(blank=True, db_column='skill_slug', db_index=False, null=True, on_delete=django.db.models.deletion.DB_SET_NULL, related_name='+', to='data.skill'),
+            field=apps.core.db.fields.CascadeUpdateForeignKey(blank=True, db_column='skill_slug', db_index=False, null=True, on_delete=apps.core.db.fields.DB_SET_NULL, related_name='+', to='data.skill'),
         ),
         migrations.AddField(
             model_name='paymenttransaction',
             name='skill_slug',
-            field=apps.core.db.fields.CascadeUpdateForeignKey(blank=True, db_column='skill_slug', db_index=False, null=True, on_delete=django.db.models.deletion.DB_SET_NULL, related_name='+', to='data.skill'),
+            field=apps.core.db.fields.CascadeUpdateForeignKey(blank=True, db_column='skill_slug', db_index=False, null=True, on_delete=apps.core.db.fields.DB_SET_NULL, related_name='+', to='data.skill'),
         ),
         migrations.AddField(
             model_name='event',
             name='skill_slug',
-            field=apps.core.db.fields.CascadeUpdateForeignKey(blank=True, db_column='skill_slug', db_index=False, null=True, on_delete=django.db.models.deletion.DB_SET_NULL, related_name='+', to='data.skill'),
+            field=apps.core.db.fields.CascadeUpdateForeignKey(blank=True, db_column='skill_slug', db_index=False, null=True, on_delete=apps.core.db.fields.DB_SET_NULL, related_name='+', to='data.skill'),
         ),
         migrations.AddField(
             model_name='skillpass',
             name='dog',
-            field=models.ForeignKey(db_column='dog_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.dog'),
+            field=models.ForeignKey(db_column='dog_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.dog'),
         ),
         migrations.AddField(
             model_name='skillpass',
             name='skill_slug',
-            field=apps.core.db.fields.CascadeUpdateForeignKey(db_column='skill_slug', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.skill'),
+            field=apps.core.db.fields.CascadeUpdateForeignKey(db_column='skill_slug', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.skill'),
         ),
         migrations.AddField(
             model_name='skillunlock',
             name='dog',
-            field=models.ForeignKey(db_column='dog_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.dog'),
+            field=models.ForeignKey(db_column='dog_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.dog'),
         ),
         migrations.AddField(
             model_name='skillunlock',
             name='granted_by',
-            field=models.ForeignKey(blank=True, db_column='granted_by', db_index=False, null=True, on_delete=django.db.models.deletion.DB_SET_NULL, related_name='+', to='data.user'),
+            field=models.ForeignKey(blank=True, db_column='granted_by', db_index=False, null=True, on_delete=apps.core.db.fields.DB_SET_NULL, related_name='+', to='data.user'),
         ),
         migrations.AddField(
             model_name='skillunlock',
             name='owner',
-            field=models.ForeignKey(db_column='owner_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.user'),
+            field=models.ForeignKey(db_column='owner_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.user'),
         ),
         migrations.AddField(
             model_name='skillunlock',
             name='skill_slug',
-            field=apps.core.db.fields.CascadeUpdateForeignKey(db_column='skill_slug', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.skill'),
+            field=apps.core.db.fields.CascadeUpdateForeignKey(db_column='skill_slug', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.skill'),
         ),
         migrations.AddField(
             model_name='stageprogress',
             name='approved_by',
-            field=models.ForeignKey(blank=True, db_column='approved_by', db_index=False, null=True, on_delete=django.db.models.deletion.DB_SET_NULL, related_name='+', to='data.user'),
+            field=models.ForeignKey(blank=True, db_column='approved_by', db_index=False, null=True, on_delete=apps.core.db.fields.DB_SET_NULL, related_name='+', to='data.user'),
         ),
         migrations.AddField(
             model_name='stageprogress',
             name='dog',
-            field=models.ForeignKey(db_column='dog_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.dog'),
+            field=models.ForeignKey(db_column='dog_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.dog'),
         ),
         migrations.AddField(
             model_name='stageprogress',
             name='owner',
-            field=models.ForeignKey(db_column='owner_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.user'),
+            field=models.ForeignKey(db_column='owner_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.user'),
         ),
         migrations.AddField(
             model_name='stageprogress',
             name='skill_slug',
-            field=apps.core.db.fields.CascadeUpdateForeignKey(db_column='skill_slug', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.skill'),
+            field=apps.core.db.fields.CascadeUpdateForeignKey(db_column='skill_slug', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.skill'),
         ),
         migrations.AddField(
             model_name='traininglog',
             name='dog',
-            field=models.ForeignKey(db_column='dog_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.dog'),
+            field=models.ForeignKey(db_column='dog_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.dog'),
         ),
         migrations.AddField(
             model_name='traininglog',
             name='owner',
-            field=models.ForeignKey(db_column='owner_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.user'),
+            field=models.ForeignKey(db_column='owner_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.user'),
         ),
         migrations.AddField(
             model_name='traininglog',
             name='pod',
-            field=models.ForeignKey(blank=True, db_column='pod_id', db_index=False, null=True, on_delete=django.db.models.deletion.DB_SET_NULL, related_name='+', to='data.pod'),
+            field=models.ForeignKey(blank=True, db_column='pod_id', db_index=False, null=True, on_delete=apps.core.db.fields.DB_SET_NULL, related_name='+', to='data.pod'),
         ),
         migrations.AddField(
             model_name='traininglog',
             name='skill_slug',
-            field=apps.core.db.fields.CascadeUpdateForeignKey(blank=True, db_column='skill_slug', db_index=False, null=True, on_delete=django.db.models.deletion.DB_SET_NULL, related_name='+', to='data.skill'),
+            field=apps.core.db.fields.CascadeUpdateForeignKey(blank=True, db_column='skill_slug', db_index=False, null=True, on_delete=apps.core.db.fields.DB_SET_NULL, related_name='+', to='data.skill'),
         ),
         migrations.AddField(
             model_name='file',
             name='log',
-            field=models.ForeignKey(blank=True, db_column='log_id', db_index=False, null=True, on_delete=django.db.models.deletion.DB_SET_NULL, related_name='+', to='data.traininglog'),
+            field=models.ForeignKey(blank=True, db_column='log_id', db_index=False, null=True, on_delete=apps.core.db.fields.DB_SET_NULL, related_name='+', to='data.traininglog'),
         ),
         migrations.AddIndex(
             model_name='waitlistattempt',
@@ -1082,7 +1082,7 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='medicalcard',
             name='user',
-            field=models.ForeignKey(db_column='user_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.user'),
+            field=models.ForeignKey(db_column='user_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.user'),
         ),
         migrations.AddConstraint(
             model_name='packprofile',
@@ -1382,8 +1382,8 @@ class Migration(migrations.Migration):
                 ('pk', models.CompositePrimaryKey('pack', 'user', blank=True, editable=False, primary_key=True, serialize=False)),
                 ('position', models.SmallIntegerField(db_default=apps.core.db.fields.DbSQL('0'))),
                 ('added_at', models.DateTimeField(blank=True, db_default=apps.core.db.fields.DbSQL('now()'), default=django.utils.timezone.now)),
-                ('pack', models.ForeignKey(db_column='pack_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.pack')),
-                ('user', models.ForeignKey(db_column='user_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.user')),
+                ('pack', models.ForeignKey(db_column='pack_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.pack')),
+                ('user', models.ForeignKey(db_column='user_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.user')),
             ],
             options={
                 'db_table': 'pack_members',
@@ -1395,8 +1395,8 @@ class Migration(migrations.Migration):
                 ('pk', models.CompositePrimaryKey('walk', 'user', blank=True, editable=False, primary_key=True, serialize=False)),
                 ('response', models.TextField()),
                 ('updated_at', models.DateTimeField(blank=True, db_default=apps.core.db.fields.DbSQL('now()'), default=django.utils.timezone.now)),
-                ('user', models.ForeignKey(db_column='user_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.user')),
-                ('walk', models.ForeignKey(db_column='walk_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.packwalk')),
+                ('user', models.ForeignKey(db_column='user_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.user')),
+                ('walk', models.ForeignKey(db_column='walk_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.packwalk')),
             ],
             options={
                 'db_table': 'pack_walk_responses',
@@ -1409,7 +1409,7 @@ class Migration(migrations.Migration):
                 ('size', models.TextField()),
                 ('stock', models.IntegerField(db_default=apps.core.db.fields.DbSQL('0'))),
                 ('position', models.SmallIntegerField(db_default=apps.core.db.fields.DbSQL('0'))),
-                ('product', models.ForeignKey(db_column='product_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.shopproduct')),
+                ('product', models.ForeignKey(db_column='product_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.shopproduct')),
             ],
             options={
                 'db_table': 'shop_product_sizes',
@@ -1420,8 +1420,8 @@ class Migration(migrations.Migration):
             fields=[
                 ('pk', models.CompositePrimaryKey('user', 'skill_slug', blank=True, editable=False, primary_key=True, serialize=False)),
                 ('created_at', models.DateTimeField(blank=True, db_default=apps.core.db.fields.DbSQL('now()'), default=django.utils.timezone.now)),
-                ('skill_slug', apps.core.db.fields.CascadeUpdateForeignKey(db_column='skill_slug', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.skill')),
-                ('user', models.ForeignKey(db_column='user_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.user')),
+                ('skill_slug', apps.core.db.fields.CascadeUpdateForeignKey(db_column='skill_slug', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.skill')),
+                ('user', models.ForeignKey(db_column='user_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.user')),
             ],
             options={
                 'db_table': 'user_favourite_skills',
@@ -1432,8 +1432,8 @@ class Migration(migrations.Migration):
             fields=[
                 ('pk', models.CompositePrimaryKey('user', 'adventure', blank=True, editable=False, primary_key=True, serialize=False)),
                 ('created_at', models.DateTimeField(blank=True, db_default=apps.core.db.fields.DbSQL('now()'), default=django.utils.timezone.now)),
-                ('adventure', models.ForeignKey(db_column='adventure_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.adventure')),
-                ('user', models.ForeignKey(db_column='user_id', db_index=False, on_delete=django.db.models.deletion.DB_CASCADE, related_name='+', to='data.user')),
+                ('adventure', models.ForeignKey(db_column='adventure_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.adventure')),
+                ('user', models.ForeignKey(db_column='user_id', db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name='+', to='data.user')),
             ],
             options={
                 'db_table': 'adventure_favourites',

@@ -15,7 +15,9 @@ from apps.core.access import effective_role, member_dict
 from apps.core.api import ApiError
 from apps.core.clerk import verify_session_token
 
-ADMIN_PREFIX = "/django-admin/"
+from django.conf import settings  # noqa: E402
+
+ADMIN_PREFIX = settings.DJANGO_ADMIN_PREFIX
 
 
 def still_admin(username: str) -> bool:

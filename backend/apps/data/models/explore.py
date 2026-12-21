@@ -5,7 +5,7 @@ from django.db import models
 from django.utils import timezone  # noqa: F401
 
 from apps.core.db.constraints import RawCheck  # noqa: F401
-from apps.core.db.fields import BigSerialField, CascadeUpdateForeignKey, DbSQL, RestrictForeignKey, UUIDStrField, new_uuid  # noqa: F401
+from apps.core.db.fields import BigSerialField, CascadeUpdateForeignKey, DB_CASCADE, DB_SET_NULL, DbSQL, RestrictForeignKey, UUIDStrField, new_uuid  # noqa: F401
 
 
 class Adventure(models.Model):
@@ -20,7 +20,7 @@ class Adventure(models.Model):
     dog_suitability = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     description = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     map_url = models.TextField(default='', db_default=DbSQL("''"), blank=True)
-    image_file = models.ForeignKey('data.AdminFile', on_delete=models.DB_SET_NULL, db_column='image_file_id', related_name='+', db_index=False, null=True, blank=True)
+    image_file = models.ForeignKey('data.AdminFile', on_delete=DB_SET_NULL, db_column='image_file_id', related_name='+', db_index=False, null=True, blank=True)
     active = models.BooleanField(default=True, db_default=DbSQL('true'), blank=True)
     lat = models.FloatField(null=True, blank=True)
     lng = models.FloatField(null=True, blank=True)
@@ -38,8 +38,8 @@ class Adventure(models.Model):
 
 class AdventureFavourite(models.Model):
     pk = models.CompositePrimaryKey('user', 'adventure')
-    user = models.ForeignKey('data.User', on_delete=models.DB_CASCADE, db_column='user_id', related_name='+', db_index=False)
-    adventure = models.ForeignKey('data.Adventure', on_delete=models.DB_CASCADE, db_column='adventure_id', related_name='+', db_index=False)
+    user = models.ForeignKey('data.User', on_delete=DB_CASCADE, db_column='user_id', related_name='+', db_index=False)
+    adventure = models.ForeignKey('data.Adventure', on_delete=DB_CASCADE, db_column='adventure_id', related_name='+', db_index=False)
     created_at = models.DateTimeField(default=timezone.now, db_default=DbSQL('now()'), blank=True)
 
     class Meta:
@@ -48,9 +48,9 @@ class AdventureFavourite(models.Model):
 
 class AdventureReview(models.Model):
     id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
-    adventure = models.ForeignKey('data.Adventure', on_delete=models.DB_CASCADE, db_column='adventure_id', related_name='+', db_index=False)
-    user = models.ForeignKey('data.User', on_delete=models.DB_CASCADE, db_column='user_id', related_name='+', db_index=False)
-    dog = models.ForeignKey('data.Dog', on_delete=models.DB_SET_NULL, db_column='dog_id', related_name='+', db_index=False, null=True, blank=True)
+    adventure = models.ForeignKey('data.Adventure', on_delete=DB_CASCADE, db_column='adventure_id', related_name='+', db_index=False)
+    user = models.ForeignKey('data.User', on_delete=DB_CASCADE, db_column='user_id', related_name='+', db_index=False)
+    dog = models.ForeignKey('data.Dog', on_delete=DB_SET_NULL, db_column='dog_id', related_name='+', db_index=False, null=True, blank=True)
     rating = models.SmallIntegerField()
     text = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     tip = models.TextField(default='', db_default=DbSQL("''"), blank=True)
@@ -73,7 +73,7 @@ class AdventureReview(models.Model):
 
 
 class EmergencyPlan(models.Model):
-    user = models.OneToOneField('data.User', on_delete=models.DB_CASCADE, db_column='user_id', related_name='+', primary_key=True)
+    user = models.OneToOneField('data.User', on_delete=DB_CASCADE, db_column='user_id', related_name='+', primary_key=True)
     vet_name = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     vet_phone = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     ice_name = models.TextField(default='', db_default=DbSQL("''"), blank=True)
@@ -90,8 +90,8 @@ class EmergencyPlan(models.Model):
 
 
 class MedicalCard(models.Model):
-    dog = models.OneToOneField('data.Dog', on_delete=models.DB_CASCADE, db_column='dog_id', related_name='+', primary_key=True)
-    user = models.ForeignKey('data.User', on_delete=models.DB_CASCADE, db_column='user_id', related_name='+', db_index=False)
+    dog = models.OneToOneField('data.Dog', on_delete=DB_CASCADE, db_column='dog_id', related_name='+', primary_key=True)
+    user = models.ForeignKey('data.User', on_delete=DB_CASCADE, db_column='user_id', related_name='+', db_index=False)
     microchip = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     owner_phone = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     insurer = models.TextField(default='', db_default=DbSQL("''"), blank=True)
@@ -109,7 +109,7 @@ class MedicalCard(models.Model):
 
 
 class PackingChecklist(models.Model):
-    user = models.OneToOneField('data.User', on_delete=models.DB_CASCADE, db_column='user_id', related_name='+', primary_key=True)
+    user = models.OneToOneField('data.User', on_delete=DB_CASCADE, db_column='user_id', related_name='+', primary_key=True)
     checked = ArrayField(models.TextField(), db_default=DbSQL("'{}'"), blank=True)
     updated_at = models.DateTimeField(null=True, blank=True)
 

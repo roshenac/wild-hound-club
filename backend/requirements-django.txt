@@ -1,9 +1,9 @@
-# Wild Hound Club — Django backend dependencies (Python 3.13).
+# Wild Hound Club — Django backend dependencies (Python 3.11+; Docker uses 3.13).
 # Becomes backend/requirements.txt at the Stage 8 cut-over, when the FastAPI requirements are removed.
 # Install: python3.13 -m venv .venv && .venv/bin/pip install -r requirements-django.txt
 
 # Web framework + API
-django>=6.1.4,<6.2
+django>=5.2.8,<5.3  # 5.2 LTS (to April 2028): runs on the hosting Python 3.11 and on 3.13 (Docker)
 djangorestframework==3.18.3
 gunicorn>=23.0,<24
 

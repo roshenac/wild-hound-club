@@ -5,13 +5,13 @@ from django.db import models
 from django.utils import timezone  # noqa: F401
 
 from apps.core.db.constraints import RawCheck  # noqa: F401
-from apps.core.db.fields import BigSerialField, CascadeUpdateForeignKey, DbSQL, RestrictForeignKey, UUIDStrField, new_uuid  # noqa: F401
+from apps.core.db.fields import BigSerialField, CascadeUpdateForeignKey, DB_CASCADE, DB_SET_NULL, DbSQL, RestrictForeignKey, UUIDStrField, new_uuid  # noqa: F401
 
 
 class UserFavouriteSkill(models.Model):
     pk = models.CompositePrimaryKey('user', 'skill_slug')
-    user = models.ForeignKey('data.User', on_delete=models.DB_CASCADE, db_column='user_id', related_name='+', db_index=False)
-    skill_slug = CascadeUpdateForeignKey('data.Skill', on_delete=models.DB_CASCADE, db_column='skill_slug', related_name='+', db_index=False)
+    user = models.ForeignKey('data.User', on_delete=DB_CASCADE, db_column='user_id', related_name='+', db_index=False)
+    skill_slug = CascadeUpdateForeignKey('data.Skill', on_delete=DB_CASCADE, db_column='skill_slug', related_name='+', db_index=False)
     created_at = models.DateTimeField(default=timezone.now, db_default=DbSQL('now()'), blank=True)
 
     class Meta:
@@ -64,11 +64,11 @@ class AppConfig(models.Model):
 
 class SkillUnlock(models.Model):
     id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
-    dog = models.ForeignKey('data.Dog', on_delete=models.DB_CASCADE, db_column='dog_id', related_name='+', db_index=False)
-    owner = models.ForeignKey('data.User', on_delete=models.DB_CASCADE, db_column='owner_id', related_name='+', db_index=False)
-    skill_slug = CascadeUpdateForeignKey('data.Skill', on_delete=models.DB_CASCADE, db_column='skill_slug', related_name='+', db_index=False)
+    dog = models.ForeignKey('data.Dog', on_delete=DB_CASCADE, db_column='dog_id', related_name='+', db_index=False)
+    owner = models.ForeignKey('data.User', on_delete=DB_CASCADE, db_column='owner_id', related_name='+', db_index=False)
+    skill_slug = CascadeUpdateForeignKey('data.Skill', on_delete=DB_CASCADE, db_column='skill_slug', related_name='+', db_index=False)
     source = models.TextField(default='', db_default=DbSQL("''"), blank=True)
-    granted_by = models.ForeignKey('data.User', on_delete=models.DB_SET_NULL, db_column='granted_by', related_name='+', db_index=False, null=True, blank=True)
+    granted_by = models.ForeignKey('data.User', on_delete=DB_SET_NULL, db_column='granted_by', related_name='+', db_index=False, null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now, db_default=DbSQL('now()'), blank=True)
 
     class Meta:
@@ -83,16 +83,16 @@ class SkillUnlock(models.Model):
 
 class StageProgress(models.Model):
     id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
-    dog = models.ForeignKey('data.Dog', on_delete=models.DB_CASCADE, db_column='dog_id', related_name='+', db_index=False)
-    owner = models.ForeignKey('data.User', on_delete=models.DB_CASCADE, db_column='owner_id', related_name='+', db_index=False)
-    skill_slug = CascadeUpdateForeignKey('data.Skill', on_delete=models.DB_CASCADE, db_column='skill_slug', related_name='+', db_index=False)
+    dog = models.ForeignKey('data.Dog', on_delete=DB_CASCADE, db_column='dog_id', related_name='+', db_index=False)
+    owner = models.ForeignKey('data.User', on_delete=DB_CASCADE, db_column='owner_id', related_name='+', db_index=False)
+    skill_slug = CascadeUpdateForeignKey('data.Skill', on_delete=DB_CASCADE, db_column='skill_slug', related_name='+', db_index=False)
     stage = models.SmallIntegerField()
     status = models.TextField(default='available', db_default=DbSQL("'available'"), blank=True)
     checked = ArrayField(models.SmallIntegerField(), db_default=DbSQL("'{}'"), blank=True)
     feedback = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     submitted_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
-    approved_by = models.ForeignKey('data.User', on_delete=models.DB_SET_NULL, db_column='approved_by', related_name='+', db_index=False, null=True, blank=True)
+    approved_by = models.ForeignKey('data.User', on_delete=DB_SET_NULL, db_column='approved_by', related_name='+', db_index=False, null=True, blank=True)
     updated_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
@@ -108,8 +108,8 @@ class StageProgress(models.Model):
 
 class SkillPass(models.Model):
     id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
-    dog = models.ForeignKey('data.Dog', on_delete=models.DB_CASCADE, db_column='dog_id', related_name='+', db_index=False)
-    skill_slug = CascadeUpdateForeignKey('data.Skill', on_delete=models.DB_CASCADE, db_column='skill_slug', related_name='+', db_index=False)
+    dog = models.ForeignKey('data.Dog', on_delete=DB_CASCADE, db_column='dog_id', related_name='+', db_index=False)
+    skill_slug = CascadeUpdateForeignKey('data.Skill', on_delete=DB_CASCADE, db_column='skill_slug', related_name='+', db_index=False)
     source = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     created_at = models.DateTimeField(default=timezone.now, db_default=DbSQL('now()'), blank=True)
 
@@ -122,10 +122,10 @@ class SkillPass(models.Model):
 
 class TrainingLog(models.Model):
     id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
-    owner = models.ForeignKey('data.User', on_delete=models.DB_CASCADE, db_column='owner_id', related_name='+', db_index=False)
-    dog = models.ForeignKey('data.Dog', on_delete=models.DB_CASCADE, db_column='dog_id', related_name='+', db_index=False)
-    pod = models.ForeignKey('data.Pod', on_delete=models.DB_SET_NULL, db_column='pod_id', related_name='+', db_index=False, null=True, blank=True)
-    skill_slug = CascadeUpdateForeignKey('data.Skill', on_delete=models.DB_SET_NULL, db_column='skill_slug', related_name='+', db_index=False, null=True, blank=True)
+    owner = models.ForeignKey('data.User', on_delete=DB_CASCADE, db_column='owner_id', related_name='+', db_index=False)
+    dog = models.ForeignKey('data.Dog', on_delete=DB_CASCADE, db_column='dog_id', related_name='+', db_index=False)
+    pod = models.ForeignKey('data.Pod', on_delete=DB_SET_NULL, db_column='pod_id', related_name='+', db_index=False, null=True, blank=True)
+    skill_slug = CascadeUpdateForeignKey('data.Skill', on_delete=DB_SET_NULL, db_column='skill_slug', related_name='+', db_index=False, null=True, blank=True)
     stage = models.SmallIntegerField(null=True, blank=True)
     owner_name = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     dog_name = models.TextField(default='', db_default=DbSQL("''"), blank=True)
@@ -153,8 +153,8 @@ class TrainingLog(models.Model):
 class PointsEntry(models.Model):
     id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
     source_key = models.TextField()
-    dog = models.ForeignKey('data.Dog', on_delete=models.DB_CASCADE, db_column='dog_id', related_name='+', db_index=False)
-    owner = models.ForeignKey('data.User', on_delete=models.DB_CASCADE, db_column='owner_id', related_name='+', db_index=False)
+    dog = models.ForeignKey('data.Dog', on_delete=DB_CASCADE, db_column='dog_id', related_name='+', db_index=False)
+    owner = models.ForeignKey('data.User', on_delete=DB_CASCADE, db_column='owner_id', related_name='+', db_index=False)
     points = models.IntegerField()
     reason = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     created_at = models.DateTimeField(default=timezone.now, db_default=DbSQL('now()'), blank=True)
@@ -175,8 +175,8 @@ class Achievement(models.Model):
     badge = models.TextField()
     title = models.TextField()
     detail = models.TextField(default='', db_default=DbSQL("''"), blank=True)
-    user = models.ForeignKey('data.User', on_delete=models.DB_CASCADE, db_column='user_id', related_name='+', db_index=False)
-    dog = models.ForeignKey('data.Dog', on_delete=models.DB_CASCADE, db_column='dog_id', related_name='+', db_index=False, null=True, blank=True)
+    user = models.ForeignKey('data.User', on_delete=DB_CASCADE, db_column='user_id', related_name='+', db_index=False)
+    dog = models.ForeignKey('data.Dog', on_delete=DB_CASCADE, db_column='dog_id', related_name='+', db_index=False, null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now, db_default=DbSQL('now()'), blank=True)
 
     class Meta:
@@ -192,8 +192,8 @@ class Achievement(models.Model):
 
 class RewardClaim(models.Model):
     id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
-    dog = models.ForeignKey('data.Dog', on_delete=models.DB_CASCADE, db_column='dog_id', related_name='+', db_index=False)
-    owner = models.ForeignKey('data.User', on_delete=models.DB_CASCADE, db_column='owner_id', related_name='+', db_index=False)
+    dog = models.ForeignKey('data.Dog', on_delete=DB_CASCADE, db_column='dog_id', related_name='+', db_index=False)
+    owner = models.ForeignKey('data.User', on_delete=DB_CASCADE, db_column='owner_id', related_name='+', db_index=False)
     milestone_key = RestrictForeignKey('data.Milestone', on_update_cascade=True, db_column='milestone_key', related_name='+', db_index=False)
     title = models.TextField()
     reward = models.TextField(default='', db_default=DbSQL("''"), blank=True)

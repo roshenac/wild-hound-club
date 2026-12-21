@@ -1055,8 +1055,9 @@ def commerce_flows(base) -> list:
                                                 f"and (text like '%TEST\\_ Parity Pup%' or text like '%TEST\\_ parity%') and created_at > now() - interval '2 minutes'")))
     finally:
         sql(f"update users set terms_version = {terms[0]}, terms_accepted_at = {terms[1]} where user_id = '{puid}'")  # as before the run
+        sid_list = "','".join(x for x in sids if x)
         sql(f"delete from notifications where user_id = '{uid}' and (text like '%TEST\\_ Parity Pup%' or text like '%TEST\\_ parity%');"
-            f"delete from payment_transactions where session_id in ('{"','".join(x for x in sids if x)}') or description like '%TEST\\_ Parity Pup%';"
+            f"delete from payment_transactions where session_id in ('{sid_list}') or description like '%TEST\\_ Parity Pup%';"
             f"delete from events where title like 'TEST\\_ parity %'; delete from dogs where id = '{dog}'")
     return out
 

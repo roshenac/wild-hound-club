@@ -143,4 +143,5 @@ LOGGING = {
 # re-checked on every request (apps/core/admin_auth.py).
 SESSION_COOKIE_AGE = 8 * 3600
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+DJANGO_ADMIN_PREFIX = "/django-admin/"  # hosted: /api/django-admin/ (config/settings/hosted.py)
 LOGIN_URL = "/django-admin/login/"

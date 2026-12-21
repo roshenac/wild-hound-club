@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 FASTAPI = ["/etc/supervisor/emergent-env-exec", "/root/.venv/bin/python", "-c"]
-DJANGO = ["env", "DJANGO_SETTINGS_MODULE=config.settings.dev", "EMAIL_BACKEND=memory", "/app/.venv-django/bin/python", "-c"]
+DJANGO = ["env", "DJANGO_SETTINGS_MODULE=config.settings.dev", "EMAIL_BACKEND=memory", "/root/.venv/bin/python", "-c"]
 DJ_SETUP = "import django, json; django.setup()\nfrom apps.core import mailer\n"
 DJ_OUT = "print('@@' + json.dumps([{k: e[k] for k in ('to', 'subject', 'html', 'key')} for e in mailer.outbox]))"
 FA_SETUP = """import asyncio, json, types

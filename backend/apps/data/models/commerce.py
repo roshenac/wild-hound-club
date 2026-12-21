@@ -5,18 +5,18 @@ from django.db import models
 from django.utils import timezone  # noqa: F401
 
 from apps.core.db.constraints import RawCheck  # noqa: F401
-from apps.core.db.fields import BigSerialField, CascadeUpdateForeignKey, DbSQL, RestrictForeignKey, UUIDStrField, new_uuid  # noqa: F401
+from apps.core.db.fields import BigSerialField, CascadeUpdateForeignKey, DB_CASCADE, DB_SET_NULL, DbSQL, RestrictForeignKey, UUIDStrField, new_uuid  # noqa: F401
 
 
 class PaymentTransaction(models.Model):
     id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
     session_id = models.TextField()
-    user = models.ForeignKey('data.User', on_delete=models.DB_SET_NULL, db_column='user_id', related_name='+', db_index=False, null=True, blank=True)
+    user = models.ForeignKey('data.User', on_delete=DB_SET_NULL, db_column='user_id', related_name='+', db_index=False, null=True, blank=True)
     kind = models.TextField()
     description = models.TextField(default='', db_default=DbSQL("''"), blank=True)
-    dog = models.ForeignKey('data.Dog', on_delete=models.DB_SET_NULL, db_column='dog_id', related_name='+', db_index=False, null=True, blank=True)
-    skill_slug = CascadeUpdateForeignKey('data.Skill', on_delete=models.DB_SET_NULL, db_column='skill_slug', related_name='+', db_index=False, null=True, blank=True)
-    booking = models.ForeignKey('data.EventBooking', on_delete=models.DB_SET_NULL, db_column='booking_id', related_name='+', db_index=False, null=True, blank=True)
+    dog = models.ForeignKey('data.Dog', on_delete=DB_SET_NULL, db_column='dog_id', related_name='+', db_index=False, null=True, blank=True)
+    skill_slug = CascadeUpdateForeignKey('data.Skill', on_delete=DB_SET_NULL, db_column='skill_slug', related_name='+', db_index=False, null=True, blank=True)
+    booking = models.ForeignKey('data.EventBooking', on_delete=DB_SET_NULL, db_column='booking_id', related_name='+', db_index=False, null=True, blank=True)
     amount_cents = models.IntegerField(db_default=DbSQL('0'))
     amount_paid_cents = models.IntegerField(null=True, blank=True)
     currency = models.TextField(default='gbp', db_default=DbSQL("'gbp'"), blank=True)
@@ -67,7 +67,7 @@ class Event(models.Model):
     start_at = models.DateTimeField()
     duration_min = models.IntegerField()
     capacity = models.IntegerField()
-    skill_slug = CascadeUpdateForeignKey('data.Skill', on_delete=models.DB_SET_NULL, db_column='skill_slug', related_name='+', db_index=False, null=True, blank=True)
+    skill_slug = CascadeUpdateForeignKey('data.Skill', on_delete=DB_SET_NULL, db_column='skill_slug', related_name='+', db_index=False, null=True, blank=True)
     cancelled = models.BooleanField(default=False, db_default=DbSQL('false'), blank=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
     created_by = models.TextField(default='', db_default=DbSQL("''"), blank=True)
@@ -87,9 +87,9 @@ class Event(models.Model):
 class EventBooking(models.Model):
     id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
     kind = models.TextField()
-    event = models.ForeignKey('data.Event', on_delete=models.DB_CASCADE, db_column='event_id', related_name='+', db_index=False)
-    dog = models.ForeignKey('data.Dog', on_delete=models.DB_CASCADE, db_column='dog_id', related_name='+', db_index=False)
-    owner = models.ForeignKey('data.User', on_delete=models.DB_CASCADE, db_column='owner_id', related_name='+', db_index=False)
+    event = models.ForeignKey('data.Event', on_delete=DB_CASCADE, db_column='event_id', related_name='+', db_index=False)
+    dog = models.ForeignKey('data.Dog', on_delete=DB_CASCADE, db_column='dog_id', related_name='+', db_index=False)
+    owner = models.ForeignKey('data.User', on_delete=DB_CASCADE, db_column='owner_id', related_name='+', db_index=False)
     status = models.TextField(default='pending_payment', db_default=DbSQL("'pending_payment'"), blank=True)
     paid = models.BooleanField(default=False, db_default=DbSQL('false'), blank=True)
     amount_pence = models.IntegerField(db_default=DbSQL('0'))
@@ -128,9 +128,9 @@ class ShopProduct(models.Model):
     price_pence = models.IntegerField()
     stock = models.IntegerField(db_default=DbSQL('0'))
     active = models.BooleanField(default=True, db_default=DbSQL('true'), blank=True)
-    image_file = models.ForeignKey('data.AdminFile', on_delete=models.DB_SET_NULL, db_column='image_file_id', related_name='+', db_index=False, null=True, blank=True)
+    image_file = models.ForeignKey('data.AdminFile', on_delete=DB_SET_NULL, db_column='image_file_id', related_name='+', db_index=False, null=True, blank=True)
     members_only = models.BooleanField(default=False, db_default=DbSQL('false'), blank=True)
-    requires_skill = CascadeUpdateForeignKey('data.Skill', on_delete=models.DB_SET_NULL, db_column='requires_skill', related_name='+', db_index=False, null=True, blank=True)
+    requires_skill = CascadeUpdateForeignKey('data.Skill', on_delete=DB_SET_NULL, db_column='requires_skill', related_name='+', db_index=False, null=True, blank=True)
     sort_order = models.IntegerField(db_default=DbSQL('0'))
     is_deleted = models.BooleanField(default=False, db_default=DbSQL('false'), blank=True)
     created_at = models.DateTimeField(default=timezone.now, db_default=DbSQL('now()'), blank=True)
@@ -145,7 +145,7 @@ class ShopProduct(models.Model):
 
 class ShopProductSize(models.Model):
     pk = models.CompositePrimaryKey('product', 'size')
-    product = models.ForeignKey('data.ShopProduct', on_delete=models.DB_CASCADE, db_column='product_id', related_name='+', db_index=False)
+    product = models.ForeignKey('data.ShopProduct', on_delete=DB_CASCADE, db_column='product_id', related_name='+', db_index=False)
     size = models.TextField()
     stock = models.IntegerField(db_default=DbSQL('0'))
     position = models.SmallIntegerField(db_default=DbSQL('0'))
@@ -161,7 +161,7 @@ class ShopProductSize(models.Model):
 class ShopOrder(models.Model):
     id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
     session_id = models.TextField()
-    user = models.ForeignKey('data.User', on_delete=models.DB_SET_NULL, db_column='user_id', related_name='+', db_index=False, null=True, blank=True)
+    user = models.ForeignKey('data.User', on_delete=DB_SET_NULL, db_column='user_id', related_name='+', db_index=False, null=True, blank=True)
     customer_name = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     customer_email = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     subtotal_pence = models.IntegerField()
@@ -189,8 +189,8 @@ class ShopOrder(models.Model):
 
 class ShopOrderLine(models.Model):
     id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
-    order = models.ForeignKey('data.ShopOrder', on_delete=models.DB_CASCADE, db_column='order_id', related_name='+', db_index=False)
-    product = models.ForeignKey('data.ShopProduct', on_delete=models.DB_SET_NULL, db_column='product_id', related_name='+', db_index=False, null=True, blank=True)
+    order = models.ForeignKey('data.ShopOrder', on_delete=DB_CASCADE, db_column='order_id', related_name='+', db_index=False)
+    product = models.ForeignKey('data.ShopProduct', on_delete=DB_SET_NULL, db_column='product_id', related_name='+', db_index=False, null=True, blank=True)
     size = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     name = models.TextField()
     quantity = models.IntegerField()

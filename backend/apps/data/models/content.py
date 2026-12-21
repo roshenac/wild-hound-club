@@ -5,7 +5,7 @@ from django.db import models
 from django.utils import timezone  # noqa: F401
 
 from apps.core.db.constraints import RawCheck  # noqa: F401
-from apps.core.db.fields import BigSerialField, CascadeUpdateForeignKey, DbSQL, RestrictForeignKey, UUIDStrField, new_uuid  # noqa: F401
+from apps.core.db.fields import BigSerialField, CascadeUpdateForeignKey, DB_CASCADE, DB_SET_NULL, DbSQL, RestrictForeignKey, UUIDStrField, new_uuid  # noqa: F401
 
 
 class SiteContent(models.Model):
@@ -24,7 +24,7 @@ class AdminFile(models.Model):
     size = models.BigIntegerField(db_default=DbSQL('0'))
     storage_path = models.TextField()
     is_deleted = models.BooleanField(default=False, db_default=DbSQL('false'), blank=True)
-    uploaded_by = models.ForeignKey('data.User', on_delete=models.DB_SET_NULL, db_column='uploaded_by', related_name='+', db_index=False, null=True, blank=True)
+    uploaded_by = models.ForeignKey('data.User', on_delete=DB_SET_NULL, db_column='uploaded_by', related_name='+', db_index=False, null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now, db_default=DbSQL('now()'), blank=True)
 
     class Meta:
@@ -36,7 +36,7 @@ class AdminFile(models.Model):
 
 class ContactMessage(models.Model):
     id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
-    user = models.ForeignKey('data.User', on_delete=models.DB_CASCADE, db_column='user_id', related_name='+', db_index=False, null=True, blank=True)
+    user = models.ForeignKey('data.User', on_delete=DB_CASCADE, db_column='user_id', related_name='+', db_index=False, null=True, blank=True)
     account_email = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     name = models.TextField()
     email = models.TextField()

@@ -20,6 +20,7 @@ import Connect from "@/pages/Connect";
 import { Explore, FindYourPack } from "@/pages/Community";
 import PodDetail from "@/pages/PodDetail";
 import Passport from "@/pages/Passport";
+import Packing from "@/pages/Packing";
 import Shop, { MyOrders } from "@/pages/Shop";
 import { PaymentCancel, PaymentSuccess } from "@/pages/Payment";
 
@@ -79,6 +80,7 @@ export default function App() {
           <Route path="/connect/pods/:podId" element={<PodDetail />} />
           <Route path="/connect/pack" element={<FindYourPack />} />
           <Route path="/explore" element={<Explore />} />
+          <Route path="/explore/packing" element={<Packing />} />
           <Route path="/progress/passport" element={<Passport />} />
           <Route path="/shop" element={<Shop />} />
           <Route path="/shop/orders" element={<MyOrders />} />

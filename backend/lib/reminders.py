@@ -5,6 +5,8 @@ import os
 from datetime import datetime, timedelta, timezone
 from html import escape
 
+from lib.brand import email_logo_html
+
 from emailer import EMAIL_FROM_NAME, send_email
 from lib.db import db
 
@@ -18,11 +20,13 @@ def _html(first: str, dog: str, ev: dict, kind: str) -> str:
     link = (f'<p><a href="{escape(app)}/booking" style="color:#1D3525;font-weight:bold">View your booking</a></p>'
             if app.startswith("https://") else "")
     return (f'<table role="presentation" width="100%" style="background:#FBF8EE"><tr><td style="padding:24px;font-family:Arial,sans-serif;color:#1D3525">'
-            f'<h2 style="margin:0 0 12px">See you tomorrow!</h2>'
+            f'{email_logo_html()}<h2 style="margin:0 0 12px">See you tomorrow!</h2>'
             f'<p>Hi {escape(first or "there")}, a reminder that {escape(dog)} is booked on the {kind} '
             f'<strong>{escape(ev["title"])}</strong>.</p>'
             f'<p><strong>When:</strong> {escape(when)}<br><strong>Meeting point:</strong> {escape(ev.get("location") or "see the app")}</p>'
-            f'<p>Bring water for you and your dog, a long line, treats and poo bags.</p>{link}'
+            f'<p>Bring water for you and your dog, a long line, treats and poo bags.'
+            + (f' Members can tick through the full <a href="{escape(app)}/explore/packing" style="color:#1D3525">packing list</a>.' if app.startswith("https://") else "")
+            + f'</p>{link}'
             f'<p style="font-size:12px;color:#5C6B5E">Sent by {escape(EMAIL_FROM_NAME)}. We never ask for your password or card details by email.</p>'
             f'</td></tr></table>')
 

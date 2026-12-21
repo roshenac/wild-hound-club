@@ -51,7 +51,7 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   const p = url.pathname;
   // Sign-in traffic, large media and downloads always go straight to the network.
-  if (p.startsWith("/api/__clerk") || p.startsWith("/api/clerk") || p.includes("/media/") || p.endsWith(".csv") || p.endsWith("/certificate") || p === "/api/me/export") return;
+  if (p.startsWith("/api/__clerk") || p.startsWith("/api/clerk") || p.includes("/media/") || p.endsWith(".csv") || p.endsWith("/certificate") || p === "/api/guide/download" || p === "/api/me/export") return;
   if (p.startsWith("/api/brand/")) {
     event.respondWith(networkFirst(request, SHELL));
     return;

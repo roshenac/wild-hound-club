@@ -13,12 +13,13 @@ import type { Order, Product } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const TEMP_RULES: Record<"shop" | "adventure", [RegExp, string][]> = {
-  shop: [[/bandana|scarf/i, "shop-bandana"], [/tee|t-shirt|shirt|hoodie|jumper|hat|cap|apparel/i, "shop-apparel"], [/treat|pouch|snack|chew/i, "shop-treats"]],
+  shop: [[/bandana|scarf/i, "mock-bandana"], [/tee|t-shirt|shirt|hoodie|jumper|hat|cap|apparel/i, "mock-tee"], [/treat|pouch|snack|chew/i, "mock-pouch"]],
   adventure: [[/beach|coast|sea|sand|dune|bay/i, "adv-coast"], [/wood|forest|trees|glen/i, "adv-woodland"], [/cove|limestone|crag|rock|scar|gorge|cliff/i, "adv-rocky"]],
 };
 function tempImage(kind: "shop" | "adventure", hint: string) {
   const hit = TEMP_RULES[kind].find(([re]) => re.test(hint));
-  return `/temp/${hit ? hit[1] : kind === "shop" ? "shop-generic" : "adv-hills"}.jpg`;
+  const name = hit ? hit[1] : kind === "shop" ? "shop-generic" : "adv-hills";
+  return { src: `/temp/${name}.jpg`, label: name.startsWith("mock-") ? "Mock-up" : "Temp image" };
 }
 
 export function ProductImage({ fileId, alt, className, kind = "shop", hint = "", compact = false }: { fileId: string | null; alt: string; className?: string; kind?: "shop" | "adventure"; hint?: string; compact?: boolean }) {
@@ -31,12 +32,13 @@ export function ProductImage({ fileId, alt, className, kind = "shop", hint = "",
     return () => URL.revokeObjectURL(u);
   }, [data]);
   if (fileId && !url && !isError) return <div className={cn("animate-pulse bg-cream", className)} />;
+  const temp = tempImage(kind, `${alt} ${hint}`);
   if (!fileId || !url)
     return (
       <div className={cn("relative overflow-hidden bg-cream", className)} data-testid="temp-image">
-        <img src={tempImage(kind, `${alt} ${hint}`)} alt={`Temporary image for ${alt}`} loading="lazy" className="size-full object-cover opacity-90 saturate-[.8]" />
-        {compact ? <span className="absolute inset-x-0 bottom-0 bg-forest/80 text-center text-[8px] font-bold text-white uppercase">Temp</span> : <span className="absolute bottom-2 left-2 rounded-md border border-dashed border-white/80 bg-forest/80 px-1.5 py-0.5 text-[10px] font-bold tracking-[0.12em] text-white uppercase backdrop-blur-sm">
-          Temp image
+        <img src={temp.src} alt={`${temp.label} of ${alt}`} loading="lazy" className={cn("size-full object-cover", temp.label !== "Mock-up" && "opacity-90 saturate-[.8]")} />
+        {compact ? <span className="absolute inset-x-0 bottom-0 bg-forest/80 text-center text-[8px] font-bold text-white uppercase">{temp.label === "Mock-up" ? "Mock" : "Temp"}</span> : <span className="absolute bottom-2 left-2 rounded-md border border-dashed border-white/80 bg-forest/80 px-1.5 py-0.5 text-[10px] font-bold tracking-[0.12em] text-white uppercase backdrop-blur-sm">
+          {temp.label}
         </span>}
       </div>
     );

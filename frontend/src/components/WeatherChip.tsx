@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { ChevronDown, CloudSun, Droplets, Wind } from "lucide-react";
 import { apiGet } from "@/lib/api";
 import type { Weather } from "@/lib/types";
@@ -40,6 +41,7 @@ export function WeatherChip({ at, place, lat, lng, testId }: { at: string; place
         <div className="mt-2 border-t border-tan pt-2">
           <p className="font-semibold">What to pack</p>
           <ul className="mt-1 list-disc pl-4 text-sage">{data.tips.map((t) => <li key={t}>{t}</li>)}</ul>
+          <Link to="/explore/packing" className="mt-1.5 inline-block font-semibold text-forest underline-offset-2 hover:underline" data-testid={`${testId}-packing-link`}>Open the full packing list →</Link>
           <p className="mt-1 text-[11px] text-sage">Forecast for {data.place}</p>
         </div>
       )}

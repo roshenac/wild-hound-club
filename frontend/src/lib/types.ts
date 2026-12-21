@@ -693,3 +693,10 @@ export interface Place {
   lat: number;
   lng: number;
 }
+
+// ---- Trail-Ready guide (models/guide.py) ----
+export interface ChecklistItem { id: string; label: string }
+export interface ChecklistGroup { title: string; items: ChecklistItem[] }
+export interface ChecklistSection { key: string; title: string; groups: ChecklistGroup[] }
+export interface PackingChecklist { sections: ChecklistSection[]; checked: string[] }
+export interface ChecklistIn { checked: string[] }

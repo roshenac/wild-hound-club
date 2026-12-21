@@ -30,3 +30,9 @@ def logo_bytes(size: int = 512) -> bytes | None:
     with _lock:
         _cache[size] = r.content
     return r.content
+
+
+def email_logo_html() -> str:
+    """Centred logo block for the top of club emails (absolute public URL, works in every mail client)."""
+    return (f'<div style="text-align:center;margin:0 0 20px"><img src="{LOGO_URLS[192]}" width="96" height="96" '
+            'alt="Wild Hound Club" style="display:inline-block;border:0;border-radius:16px;width:96px;height:96px"></div>')

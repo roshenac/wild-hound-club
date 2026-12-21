@@ -14,7 +14,6 @@ load_dotenv(ROOT_DIR / '.env')
 
 from lib.db import client, ensure_indexes  # noqa: E402
 from lib.pg import engine, migrate_and_seed  # noqa: E402
-from lib.seed import seed_defaults  # noqa: E402
 from clerk_auth import clerk_router  # noqa: E402
 from lib import ratelimit  # noqa: E402
 from lib.purge import purge_loop  # noqa: E402
@@ -38,11 +37,9 @@ async def lifespan(app: FastAPI):
     app.state.pod_task = asyncio.create_task(pods.housekeeping_loop())
     app.state.fulfil_task = asyncio.create_task(payments.fulfilment_retry_loop())
     try:
-        await seed_defaults()
-        await shop.seed_shop()
         await payments.sync_catalog_on_startup()
     except Exception as exc:  # never block boot on seeding
-        logger.error("seed_defaults: %s", exc)
+        logger.error("stripe catalog sync: %s", exc)
     yield
     for task in (app.state.index_task, app.state.purge_task, app.state.reminder_task, app.state.matching_task,
                  app.state.pod_task, app.state.fulfil_task):

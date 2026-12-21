@@ -1,6 +1,6 @@
 # Wild Hound Club — SPEC (Phases 1–3, Training Pods and Phase 6 admin/launch built)
 
-Dog-training progression PWA. Stack: FastAPI + MongoDB (motor) backend, Vite/React 19/TS frontend,
+Dog-training progression PWA. Stack: FastAPI + PostgreSQL (SQLAlchemy 2.0 async + asyncpg, Alembic) backend, Vite/React 19/TS frontend,
 Emergent-managed Clerk sign-in (email + password, email verification, password reset), Emergent object storage (dog photos).
 Mock-up reference: 5 PDFs (Progress Overview, Skills Overview, Points & Rewards, Booking Overview, Logged Skills).
 
@@ -9,7 +9,7 @@ Mock-up reference: 5 PDFs (Progress Overview, Skills Overview, Points & Rewards,
 - First admin: ADMIN_EMAIL=roshenac@mitchell.ch (granted on first sign-in when Clerk-verified).
 - Members only reach their own dogs (404 otherwise); admins can read any dog; only owners edit photo/delete.
 
-## Collections
+## Collections (historical Mongo names; the live schema is the PostgreSQL tables in backend/orm/)
 - users {user_id(clerk), email, first_name, last_name, phone, country, role, env, membership_status(none|active|past_due|cancelled|expired), membership_renews_at, created_at}
 - dogs {id, owner_id, name, breed, date_of_birth(YYYY-MM-DD), photo_path, created_at}
 - files {id, owner_id, dog_id, storage_path, content_type, size, is_deleted}
@@ -19,7 +19,7 @@ Mock-up reference: 5 PDFs (Progress Overview, Skills Overview, Points & Rewards,
 - skill_unlocks {dog_id, skill_slug, source} unique(dog_id, skill_slug)
 - points_ledger {source_key UNIQUE, dog_id, points, reason, created_at} — idempotent awards
 - walk_bookings / assessment_bookings / skill_passes — counted on overview, populated in later phases
-Seeding: lib/seed.py runs at startup, $setOnInsert only (never overwrites admin edits).
+Seeding: lib/seed_pg.py runs at startup (data constants in lib/seed.py), INSERT ... ON CONFLICT DO NOTHING (never overwrites admin edits).
 
 ## API (all /api)
 GET/PATCH /me, GET /me/export · GET/POST /dogs, PUT/DELETE /dogs/{id}, POST/GET /dogs/{id}/photo,
@@ -202,6 +202,14 @@ Unlock purchases, Stripe, membership codes, bookings, assessments, merch shop, c
 - Stage 4 done: training pods (backend/lib/pods_repo.py) and Find Your Pack (backend/lib/packs_repo.py), chat
   moderation reports and the geo/weather caches are on Postgres.
 - Stage 5a done: hill walks, assessment days and their bookings (backend/lib/bookings_repo.py) are on Postgres.
-- Stripe payment records, the shop (products, stock, orders), adventures, reviews, notifications and the rest still
-  use MongoDB until stages 5b–6.
+- Stage 5b done: Stripe payment records (backend/lib/payments_repo.py; shop cart snapshot in meta["lines"]), the shop
+  (backend/lib/shop_repo.py: products + per-size stock rows, orders + order lines in pence; stock moves with
+  UPDATE ... WHERE stock >= n), admin file library + About page (backend/lib/content_repo.py), and the notification
+  bell (backend/lib/notifications.py).
+- Stage 6 done: Explore adventures, favourites, walk reviews (backend/lib/explore_repo.py; review author/dog names are
+  joined live), emergency plan, medical cards, packing checklist, contact messages and the waiting list + its per-IP
+  rate limit (backend/lib/ops_repo.py), and the data export (routers/me.py) all read Postgres. Account purge relies on
+  ON DELETE CASCADE from users/dogs (payments + shop orders kept with no member).
+- No app data is read from or written to MongoDB any more. Left for stage 7: delete backend/lib/db.py (Mongo client +
+  ensure_indexes task in server.py), uninstall motor/pymongo, deployment guide.
 - Backend startup runs Alembic migrations + the idempotent seed automatically (DB_AUTO_MIGRATE=false to disable).

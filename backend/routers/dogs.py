@@ -1,5 +1,4 @@
 import uuid
-from datetime import datetime, timezone
 
 import requests
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
@@ -11,7 +10,6 @@ from lib import catalogue
 from lib import progress
 from lib import pods_repo
 from lib import bookings_repo
-from lib.db import db
 from lib.progress import active_skills, dog_points, master_requirements, rank_milestones, unlocked_slugs
 from models.core import (Activity, Dog, DogIn, NextRank, Overview, RankInfo, SkillCard, SkillRef)
 from storage import APP_NAME, IMAGE_TYPES, get_object, put_object
@@ -82,9 +80,7 @@ async def update_dog(dog_id: str, body: DogIn, member: dict = Depends(current_me
 @router.delete("/dogs/{dog_id}", status_code=204)
 async def delete_dog(dog_id: str, member: dict = Depends(current_member)):
     await _get_dog(dog_id, {**member, "role": "member"})  # only the owner deletes
-    await members.delete_dog(dog_id)  # Postgres: photo files flagged deleted, dog removed
-    # dog data still kept in MongoDB until its stage moves (then ON DELETE CASCADE covers it)
-    await db.medical_cards.delete_many({"dog_id": dog_id})
+    await members.delete_dog(dog_id)  # photo files flagged deleted; the dog's rows (medical card, logs...) cascade
     return Response(status_code=204)
 
 

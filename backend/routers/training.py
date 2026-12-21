@@ -19,7 +19,6 @@ from starlette.concurrency import run_in_threadpool
 from lib.auth import current_member, require_role
 from lib import members
 from lib import catalogue
-from lib.db import db
 from lib import progress
 from lib.progress import sync_log_points, unlocked_slugs
 from models.core import FavouriteIn, SkillDetail, Stage, UTCDateTime

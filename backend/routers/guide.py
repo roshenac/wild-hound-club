@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 
 from lib.auth import current_member
 from lib import members
-from lib.db import db
+from lib import ops_repo
 from models.guide import ChecklistGroup, ChecklistIn, ChecklistItem, ChecklistSection, EmergencyPlan, EmergencyPlanOut, MedicalCard, MedicalCardIn, MedicalCardOut, PackingChecklist
 
 router = APIRouter(prefix="/guide", tags=["guide"])
@@ -78,18 +78,14 @@ async def require_guide_member(me: dict = Depends(current_member)) -> dict:
 
 @router.get("/checklist", response_model=PackingChecklist)
 async def get_checklist(me: dict = Depends(require_guide_member)):
-    doc = await db.packing_checklists.find_one({"user_id": me["user_id"]}, {"_id": 0}) or {}
-    return PackingChecklist(sections=SECTIONS, checked=[i for i in doc.get("checked", []) if i in VALID_IDS])
+    checked = await ops_repo.checklist(me["user_id"])
+    return PackingChecklist(sections=SECTIONS, checked=[i for i in checked if i in VALID_IDS])
 
 
 @router.put("/checklist", response_model=PackingChecklist)
 async def save_checklist(body: ChecklistIn, me: dict = Depends(require_guide_member)):
     checked = sorted({i for i in body.checked if i in VALID_IDS})
-    await db.packing_checklists.update_one(
-        {"user_id": me["user_id"]},
-        {"$set": {"checked": checked, "updated_at": datetime.now(timezone.utc)}, "$setOnInsert": {"user_id": me["user_id"]}},
-        upsert=True,
-    )
+    await ops_repo.save_checklist(me["user_id"], checked)
     return PackingChecklist(sections=SECTIONS, checked=checked)
 
 
@@ -106,7 +102,7 @@ PLAN_FIELDS = list(EmergencyPlan.model_fields)
 
 @router.get("/emergency-plan", response_model=EmergencyPlanOut)
 async def get_plan(me: dict = Depends(current_member)):
-    doc = await db.emergency_plans.find_one({"user_id": me["user_id"]}, {"_id": 0}) or {}
+    doc = await ops_repo.emergency_plan(me["user_id"]) or {}
     ts = doc.get("updated_at")
     return EmergencyPlanOut(**{k: doc.get(k, "") for k in PLAN_FIELDS}, updated_at=ts.isoformat() if ts else None)
 
@@ -114,9 +110,8 @@ async def get_plan(me: dict = Depends(current_member)):
 @router.put("/emergency-plan", response_model=EmergencyPlanOut)
 async def save_plan(body: EmergencyPlan, me: dict = Depends(current_member)):
     data = {k: v.strip() for k, v in body.model_dump().items()}
-    ts = datetime.now(timezone.utc)
-    await db.emergency_plans.update_one({"user_id": me["user_id"]},
-                                        {"$set": {**data, "updated_at": ts}, "$setOnInsert": {"user_id": me["user_id"]}}, upsert=True)
+    await ops_repo.save_emergency_plan(me["user_id"], data)
+    ts = (await ops_repo.emergency_plan(me["user_id"]) or {}).get("updated_at") or datetime.now(timezone.utc)
     return EmergencyPlanOut(**data, updated_at=ts.isoformat())
 
 
@@ -133,8 +128,8 @@ async def _own_dog(dog_id: str, me: dict) -> dict:
 
 
 async def _card_out(dog: dict, me: dict) -> MedicalCardOut:
-    doc = await db.medical_cards.find_one({"dog_id": dog["id"], "user_id": me["user_id"]}, {"_id": 0}) or {}
-    plan = await db.emergency_plans.find_one({"user_id": me["user_id"]}, {"_id": 0, "vet_name": 1, "vet_phone": 1}) or {}
+    doc = await ops_repo.medical_card(dog["id"], me["user_id"]) or {}
+    plan = await ops_repo.emergency_plan(me["user_id"]) or {}
     dob = dog.get("date_of_birth")
     return MedicalCardOut(**{k: doc.get(k, "") for k in CARD_FIELDS}, dog_id=dog["id"], dog_name=dog["name"], breed=dog.get("breed", ""),
                           date_of_birth=str(dob)[:10] if dob else None, vet_name=plan.get("vet_name", ""), vet_phone=plan.get("vet_phone", ""))
@@ -151,10 +146,7 @@ async def save_card(dog_id: str, body: MedicalCardIn, me: dict = Depends(current
     raw = body.model_dump()
     vet = {k: raw.pop(k).strip() for k in ("vet_name", "vet_phone") if raw.get(k) is not None}
     if vet:
-        await db.emergency_plans.update_one({"user_id": me["user_id"]}, {"$set": {**vet, "updated_at": datetime.now(timezone.utc)},
-                                            "$setOnInsert": {"user_id": me["user_id"]}}, upsert=True)
+        await ops_repo.save_emergency_plan(me["user_id"], vet)  # only the vet fields change
     data = {k: v.strip() for k, v in raw.items()}
-    await db.medical_cards.update_one({"dog_id": dog["id"], "user_id": me["user_id"]},
-                                      {"$set": {**data, "updated_at": datetime.now(timezone.utc)},
-                                       "$setOnInsert": {"dog_id": dog["id"], "user_id": me["user_id"]}}, upsert=True)
+    await ops_repo.save_medical_card(dog["id"], me["user_id"], data)
     return await _card_out(dog, me)

@@ -17,7 +17,7 @@ from lib import members as member_repo
 from lib import catalogue
 from lib import progress as progress_repo
 from lib import packs_repo, pods_repo
-from lib.db import db
+from lib import notifications
 from models.pods import (POD_CATEGORIES, AssignIn, CheckIn, CheckInIn, JoinIn, MessageIn, Notification,
                          PodDetail, PodIn, PodMemberDog, PodMemberView, PodMessage, PodSummary, Report,
                          ReportIn, ResolveIn, ShareIn, TrainingLog, TrainingLogIn)
@@ -55,8 +55,7 @@ def _timing(pod: dict) -> tuple[str, int, date]:
 
 
 async def notify(user_id: str, text: str, link: str = "") -> None:
-    await db.notifications.insert_one({"id": str(uuid.uuid4()), "user_id": user_id, "text": text, "link": link,
-                                       "read": False, "created_at": datetime.now(timezone.utc)})
+    await notifications.notify(user_id, text, link)
 
 
 async def _members(pod_id: str) -> list[dict]:
@@ -361,13 +360,13 @@ async def report_message(pod_id: str, message_id: str, body: ReportIn, me: dict 
 # ---------- notifications ----------
 @router.get("/notifications", response_model=list[Notification])
 async def list_notifications(me: dict = Depends(current_member)):
-    docs = await db.notifications.find({"user_id": me["user_id"]}, {"_id": 0}).sort("created_at", -1).to_list(30)
+    docs = await notifications.latest(me["user_id"])
     return [Notification(**d) for d in docs]
 
 
 @router.post("/notifications/read-all", status_code=204)
 async def read_all(me: dict = Depends(current_member)):
-    await db.notifications.update_many({"user_id": me["user_id"], "read": False}, {"$set": {"read": True}})
+    await notifications.read_all(me["user_id"])
     return Response(status_code=204)
 
 

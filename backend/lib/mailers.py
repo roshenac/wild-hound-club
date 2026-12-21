@@ -1,13 +1,13 @@
 """Booking and shop-order confirmation emails (logo header, best-effort: never blocks fulfilment)."""
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import timezone
 from html import escape
 
 from emailer import EMAIL_FROM_NAME, send_email
 from lib.brand import email_logo_html
 from lib import members
-from lib.db import db
+from lib import ops_repo
 
 logger = logging.getLogger(__name__)
 LABEL = {"walk": "hill walk", "assessment": "assessment"}
@@ -104,6 +104,6 @@ async def send_waitlist_welcome(entry: dict) -> None:
     try:
         await send_email(to=[entry["email"]], subject="You're on the Wild Hound Club waiting list", html=waitlist_html(entry.get("name", "")),
                          idempotency_key=f"whc-waitlist-{entry['id']}")
-        await db.waitlist.update_one({"id": entry["id"]}, {"$set": {"welcome_sent_at": datetime.now(timezone.utc)}})
+        await ops_repo.mark_welcome_sent(entry["id"])
     except Exception:
         logger.exception("waitlist welcome email failed for %s", entry.get("id"))

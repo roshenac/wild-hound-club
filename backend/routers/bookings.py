@@ -1,14 +1,11 @@
 """Hill walks (£25/dog, free for active members, unlocks the walk's skill) and assessment days (£40).
 Capacity counts confirmed bookings plus fresh checkout holds. Cancelling a paid booking 48h+
 before the start refunds through Stripe; admins cancelling an event refunds everyone."""
-import asyncio
 import uuid
-from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import stripe
-from pymongo.errors import DuplicateKeyError
 from fastapi import APIRouter, Depends, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
@@ -17,7 +14,7 @@ from lib.auth import current_member, require_role
 from lib import members
 from lib import catalogue
 from lib import bookings_repo, progress
-from lib.db import db
+from lib import payments_repo
 from models.bookings import (AttendanceIn, BookIn, BookOut, Booking, CancelOut, Event, EventIn)
 from routers.payments import _check_origin, award, create_session, logger, notify, require_admin_free, stripe_ready, unlock
 
@@ -185,10 +182,10 @@ async def book(event_id: str, body: BookIn, request: Request, me: dict = Depends
         logger.error("booking checkout failed: %s", e)
         await release_hold(kind, bid)
         raise HTTPException(502, "Checkout couldn't start. Please try again.")
-    await db.payment_transactions.insert_one({
+    await payments_repo.create({
         "session_id": session.id, "user_id": me["user_id"], "kind": kind, "booking_id": bid, "dog_id": dog["id"],
         "description": f"{ev['title']} for {dog['name']}", "amount_cents": amount, "currency": "gbp",
-        "status": "initiated", "payment_status": "pending", "fulfilled": False, "created_at": now(), "updated_at": now()})
+        "status": "initiated", "payment_status": "pending", "fulfilled": False})
     await bookings_repo.set_booking(bid, session_id=session.id)
     return BookOut(status="checkout", checkout_url=session.url, booking_id=bid)
 

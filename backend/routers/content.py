@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFil
 from starlette.concurrency import run_in_threadpool
 
 from lib.auth import current_member, require_role
-from lib.db import db
+from lib import content_repo
 from models.ops import AboutContent, AboutIn, AboutSection, AdminFile
 from storage import APP_NAME, get_object, put_object
 
@@ -36,7 +36,7 @@ def _file_out(d: dict) -> AdminFile:
 
 @router.get("/content/about", response_model=AboutContent)
 async def get_about():
-    doc = await db.site_content.find_one({"key": "about"}, {"_id": 0})
+    doc = await content_repo.get_content("about")
     if not doc:
         return AboutContent(sections=[AboutSection(**s) for s in DEFAULT_SECTIONS])
     return AboutContent(**doc)
@@ -51,23 +51,21 @@ async def save_about(body: AboutIn, _: dict = Depends(require_role("admin"))):
     for s in body.sections:
         data = s.model_dump()
         if s.file_id:
-            f = await db.admin_files.find_one({"id": s.file_id, "is_deleted": False}, {"_id": 0})
+            f = await content_repo.get_file(s.file_id)
             if not f:
                 raise HTTPException(422, f"The file attached to “{s.title}” no longer exists")
             data.update(file_name=f["name"], file_type=f["content_type"])
         else:
             data.update(file_name="", file_type="")
         sections.append(data)
-    now = datetime.now(timezone.utc)
-    await db.site_content.update_one({"key": "about"}, {"$set": {"sections": sections, "updated_at": now}}, upsert=True)
-    return AboutContent(sections=[AboutSection(**s) for s in sections], updated_at=now)
+    await content_repo.set_content("about", {"sections": sections})
+    doc = await content_repo.get_content("about") or {}
+    return AboutContent(sections=[AboutSection(**s) for s in sections], updated_at=doc.get("updated_at"))
 
 
 @router.get("/admin/files", response_model=list[AdminFile])
 async def list_files(_: dict = Depends(require_role("admin"))):
-    docs = await db.admin_files.find({"is_deleted": False}, {"_id": 0, "storage_path": 0, "is_deleted": 0, "uploaded_by": 0}) \
-        .sort("created_at", -1).to_list(500)
-    return [_file_out(d) for d in docs]
+    return [_file_out(d) for d in await content_repo.list_files()]
 
 
 @router.post("/admin/files", response_model=AdminFile, status_code=201)
@@ -89,22 +87,20 @@ async def upload_file(file: UploadFile = File(...), admin: dict = Depends(requir
     name = (file.filename or f"file.{ext}").strip()[:120]
     doc = {"id": fid, "name": name, "content_type": file.content_type, "size": len(data), "storage_path": path,
            "is_deleted": False, "uploaded_by": admin["user_id"], "created_at": datetime.now(timezone.utc)}
-    await db.admin_files.insert_one(doc.copy())
+    await content_repo.add_file(doc)
     return _file_out(doc)
 
 
 @router.delete("/admin/files/{file_id}", status_code=204)
 async def delete_file(file_id: str, _: dict = Depends(require_role("admin"))):
-    res = await db.admin_files.update_one({"id": file_id, "is_deleted": False},
-                                          {"$set": {"is_deleted": True, "deleted_at": datetime.now(timezone.utc)}})
-    if not res.matched_count:
+    if not await content_repo.delete_file(file_id):
         raise HTTPException(404, "File not found")
 
 
 @router.get("/files/{file_id}")
 async def get_file(file_id: str, _: dict = Depends(current_member)):
     """Admin-published files: any signed-in member may view or download them."""
-    rec = await db.admin_files.find_one({"id": file_id, "is_deleted": False}, {"_id": 0})
+    rec = await content_repo.get_file(file_id)
     if not rec:
         raise HTTPException(404, "File not found")
     try:

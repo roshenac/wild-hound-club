@@ -5,13 +5,11 @@ who asked for it (their own records). Uploaded objects are flagged deleted."""
 import asyncio
 import logging
 import os
-from datetime import datetime, timezone
 
 import requests
 from starlette.concurrency import run_in_threadpool
 
 from lib import members
-from lib.db import db
 
 logger = logging.getLogger(__name__)
 CHECK_EVERY_S = 6 * 3600
@@ -28,17 +26,14 @@ def _delete_clerk_user(user_id: str) -> None:
 
 
 async def purge_member(uid: str) -> None:
-    dog_ids = [d["id"] for d in await members.dogs_of(uid)]
-    # data still kept in MongoDB (moves to Postgres in later stages, where ON DELETE CASCADE replaces these)
-    for coll, field in (("notifications", "user_id"),
-                        ("adventure_favourites", "user_id"), ("adventure_reviews", "user_id"), ("contact_messages", "user_id"),
-                        ("packing_checklists", "user_id"), ("emergency_plans", "user_id"), ("medical_cards", "user_id")):
-        await db[coll].delete_many({field: uid})
     try:
         await run_in_threadpool(_delete_clerk_user, uid)
     except Exception as exc:  # keep the app-side purge; log so the sign-in account can be removed by hand
         logger.error("purge: Clerk delete failed for %s: %s", uid, exc)
-    await members.purge_user(uid)  # Postgres: files flagged purged, dogs + member removed, deletion_log row
+    # Postgres: files flagged purged, then deleting the member cascades every owned row (dogs, logs, pods, packs,
+    # reviews, favourites, notifications, guide tools, contact messages); payments and shop orders are kept with
+    # no member attached. A deletion_log row records the purge.
+    await members.purge_user(uid)
 
 
 async def purge_due() -> int:

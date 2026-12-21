@@ -10,7 +10,6 @@ from lib.brand import email_logo_html
 from emailer import EMAIL_FROM_NAME, send_email
 from lib import members
 from lib import bookings_repo
-from lib.db import db
 
 logger = logging.getLogger(__name__)
 LABEL = {"walk_bookings": "hill walk", "assessment_bookings": "assessment day"}

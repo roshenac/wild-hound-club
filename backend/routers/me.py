@@ -4,6 +4,7 @@ from typing import Literal
 import uuid
 
 import requests
+from sqlalchemy import select
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
@@ -13,7 +14,11 @@ from lib.auth import current_member, effective_role
 from lib import progress
 from lib import pods_repo
 from lib import bookings_repo
-from lib.db import db
+from lib import payments_repo, shop_repo
+from lib.pg import session_scope
+from lib.rows import row
+from orm import (AdventureFavourite, AdventureReview, EmergencyPlan, MedicalCard, Notification, PackMessage, PackProfile,
+                 PackWalk, PackingChecklist, PodCheckin, PodMember, PodMessage)
 from lib.members import User
 from models.core import Dog, Profile, ProfileUpdate
 from routers.dogs import MAX_PHOTO_BYTES, _sniff_image
@@ -91,23 +96,30 @@ async def export_my_data(member: dict = Depends(current_member)):
         "stage_progress": await progress.stage_rows_for(dog_ids),
         "skill_passes": await progress.passes_for(dog_ids),
         "achievements": await progress.achievements_of(user_id=uid),
-        **{name: await db[coll].find(q, {"_id": 0}).to_list(10000) for name, coll, q in (
-            ("medical_cards", "medical_cards", {"dog_id": {"$in": dog_ids}}),
-            ("emergency_plan", "emergency_plans", {"user_id": uid}),
-            ("packing_checklist", "packing_checklists", {"user_id": uid}),
-            ("shop_orders", "shop_orders", {"user_id": uid}),
-            ("payments", "payment_transactions", {"user_id": uid}),
-            ("pack_profile", "pack_profiles", {"user_id": uid}),
-            ("pack_messages", "pack_messages", {"user_id": uid, "is_deleted": {"$ne": True}}),
-            ("pack_walks_proposed", "pack_walks", {"created_by": uid}),
-            ("pod_memberships", "pod_members", {"user_id": uid}),
-            ("pod_checkins", "pod_checkins", {"user_id": uid}),
-            ("pod_messages", "pod_messages", {"user_id": uid, "is_deleted": {"$ne": True}}),
-            ("walk_reviews", "adventure_reviews", {"user_id": uid}),
-            ("adventure_favourites", "adventure_favourites", {"user_id": uid}),
-            ("notifications", "notifications", {"user_id": uid}),
-        )},
+        "shop_orders": await shop_repo.orders(user_id=uid, limit=10000),
+        "payments": [{k: v for k, v in t.items() if not k.startswith("fulfil_")} for t in await payments_repo.for_users([uid])],
+        **await _owned_rows(uid),
     }
+
+
+async def _owned_rows(uid: str) -> dict[str, list[dict]]:
+    sections = (
+        ("medical_cards", MedicalCard, MedicalCard.user_id == uid),
+        ("emergency_plan", EmergencyPlan, EmergencyPlan.user_id == uid),
+        ("packing_checklist", PackingChecklist, PackingChecklist.user_id == uid),
+        ("pack_profile", PackProfile, PackProfile.user_id == uid),
+        ("pack_messages", PackMessage, (PackMessage.user_id == uid) & PackMessage.is_deleted.is_(False)),
+        ("pack_walks_proposed", PackWalk, PackWalk.created_by == uid),
+        ("pod_memberships", PodMember, PodMember.user_id == uid),
+        ("pod_checkins", PodCheckin, PodCheckin.user_id == uid),
+        ("pod_messages", PodMessage, (PodMessage.user_id == uid) & PodMessage.is_deleted.is_(False)),
+        ("walk_reviews", AdventureReview, AdventureReview.user_id == uid),
+        ("adventure_favourites", AdventureFavourite, AdventureFavourite.user_id == uid),
+        ("notifications", Notification, Notification.user_id == uid),
+    )
+    async with session_scope() as s:
+        return {name: [row(x) for x in (await s.execute(select(model).where(cond).limit(10000))).scalars()]
+                for name, model, cond in sections}
 
 
 @router.post("/me/delete-request", response_model=Profile)

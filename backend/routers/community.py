@@ -18,7 +18,9 @@ from lib.members import User
 from lib import catalogue
 from lib import progress as progress_repo
 from lib import packs_repo, pods_repo
-from lib.db import db
+from lib import content_repo
+from lib import explore_repo
+from lib import notifications
 from storage import APP_NAME, get_object, put_object
 from models.community import (Adventure, AdventureIn, Pack, PackDog, PackMember, PackMessage, PackMessageIn,
                               PackProfile, PackProfileIn, PackWalk, PackWalkIn, ReportIn, RespondIn, RunOut, WalkReply)
@@ -51,51 +53,54 @@ def district_of(postcode: str) -> str:
 # ---------- adventures ----------
 @router.get("/adventures", response_model=list[Adventure])
 async def list_adventures(me: dict = Depends(current_member)):
-    docs = await db.adventures.find({"active": True, "is_deleted": {"$ne": True}}, {"_id": 0}).sort("created_at", -1).to_list(300)
-    favs = {f["adventure_id"] for f in await db.adventure_favourites.find({"user_id": me["user_id"]}, {"_id": 0}).to_list(500)}
-    from routers.reviews import rating_summary
-    ratings = await rating_summary([d["id"] for d in docs])
+    docs = await explore_repo.adventures(active_only=True)
+    favs = await explore_repo.favourite_ids(me["user_id"])
+    ratings = await explore_repo.rating_summary([d["id"] for d in docs])
     return [Adventure(**d, is_favourite=d["id"] in favs, rating_avg=ratings.get(d["id"], (None, 0))[0],
                       rating_count=ratings.get(d["id"], (None, 0))[1]) for d in docs]
 
 
 @router.put("/adventures/{adv_id}/favourite", status_code=204)
 async def add_favourite(adv_id: str, me: dict = Depends(current_member)):
-    if not await db.adventures.find_one({"id": adv_id, "active": True, "is_deleted": {"$ne": True}}):
+    if not await explore_repo.get_adventure(adv_id, active_only=True):
         raise HTTPException(404, "Adventure not found")
-    await db.adventure_favourites.update_one({"user_id": me["user_id"], "adventure_id": adv_id},
-                                             {"$setOnInsert": {"created_at": now()}}, upsert=True)
+    await explore_repo.add_favourite(me["user_id"], adv_id)
 
 
 @router.delete("/adventures/{adv_id}/favourite", status_code=204)
 async def remove_favourite(adv_id: str, me: dict = Depends(current_member)):
-    await db.adventure_favourites.delete_one({"user_id": me["user_id"], "adventure_id": adv_id})
+    await explore_repo.remove_favourite(me["user_id"], adv_id)
 
 
 @router.get("/admin/adventures", response_model=list[Adventure])
 async def admin_adventures(_: dict = Depends(require_role("admin"))):
-    docs = await db.adventures.find({"is_deleted": {"$ne": True}}, {"_id": 0}).sort("created_at", -1).to_list(500)
-    return [Adventure(**d) for d in docs]
+    return [Adventure(**d) for d in await explore_repo.adventures()]
 
 
 @router.post("/admin/adventures", response_model=Adventure, status_code=201)
 async def create_adventure(body: AdventureIn, _: dict = Depends(require_role("admin"))):
+    await _check_image(body.image_file_id)
     doc = {"id": str(uuid.uuid4()), **body.model_dump(), "created_at": now()}
-    await db.adventures.insert_one(doc.copy())
+    await explore_repo.create_adventure(doc)
     return Adventure(**doc)
 
 
 @router.put("/admin/adventures/{adv_id}", response_model=Adventure)
 async def update_adventure(adv_id: str, body: AdventureIn, _: dict = Depends(require_role("admin"))):
-    res = await db.adventures.update_one({"id": adv_id, "is_deleted": {"$ne": True}}, {"$set": body.model_dump()})
-    if not res.matched_count:
+    await _check_image(body.image_file_id)
+    if not await explore_repo.update_adventure(adv_id, body.model_dump()):
         raise HTTPException(404, "Adventure not found")
-    return Adventure(**await db.adventures.find_one({"id": adv_id}, {"_id": 0}))
+    return Adventure(**await explore_repo.get_adventure(adv_id))
 
 
 @router.delete("/admin/adventures/{adv_id}", status_code=204)
 async def delete_adventure(adv_id: str, _: dict = Depends(require_role("admin"))):
-    await db.adventures.update_one({"id": adv_id}, {"$set": {"is_deleted": True, "active": False}})
+    await explore_repo.delete_adventure(adv_id)
+
+
+async def _check_image(file_id):
+    if file_id and not await content_repo.get_file(file_id, image_only=True):
+        raise HTTPException(422, "Choose an image from the file library")
 
 
 # ---------- pack profile ----------
@@ -168,8 +173,7 @@ async def meeting_point(pack: dict) -> Optional[dict]:
     mp = None
     if len(pts) >= 2:
         mid = (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
-        advs = await db.adventures.find({"active": True, "is_deleted": {"$ne": True}, "lat": {"$ne": None}},
-                                        {"_id": 0, "id": 1, "title": 1, "lat": 1, "lng": 1}).to_list(2000)
+        advs = await explore_repo.adventures(active_only=True, with_pin=True)
         best = min(advs, key=lambda a: _km(mid, (a["lat"], a["lng"])), default=None)
         if best and _km(mid, (best["lat"], best["lng"])) <= MEET_ADVENTURE_KM:
             spot = (best["lat"], best["lng"])
@@ -356,10 +360,9 @@ async def run_matching(month: str) -> RunOut:
         await member_repo.update_users(User.user_id == c["user_id"], User.pack_waiting_since.is_(None), pack_waiting_since=month)
         if u.get("pack_waiting_notified") != month:  # tell them once per month
             await member_repo.update_user(c["user_id"], pack_waiting_notified=month)
-            await db.notifications.insert_one({
-                "id": str(uuid.uuid4()), "user_id": c["user_id"], "read": False, "created_at": now(), "link": "/connect/pack",
-                "text": "We couldn't find enough members near you for a pack this month. You'll be first in line next month, "
-                        "and the Wild Hound team may place you by hand before then."})
+            await notifications.notify(
+                c["user_id"], "We couldn't find enough members near you for a pack this month. You'll be first in line next month, "
+                              "and the Wild Hound team may place you by hand before then.", "/connect/pack")
     await catalogue.set_config(**{"last_pack_run": month})
     return RunOut(month=month, drafts=drafts, matched=matched, unmatched=len(pool) - matched)
 
@@ -453,9 +456,7 @@ async def admin_decide(pack_id: str, decision: str, admin: dict = Depends(requir
     if status == "approved":
         await member_repo.update_users(User.user_id.in_(p["member_ids"]), pack_waiting_since=None)
         for uid in p["member_ids"]:
-            await db.notifications.insert_one({"id": str(uuid.uuid4()), "user_id": uid, "read": False, "created_at": now(),
-                                               "text": f"You've been matched with {p['name']}! Say hello in your pack chat.",
-                                               "link": "/connect/pack"})
+            await notifications.notify(uid, f"You've been matched with {p['name']}! Say hello in your pack chat.", "/connect/pack")
             for dog in await member_repo.dogs_of(uid, limit=10):
                 await progress_repo.achieve(uid, dog["id"], f"pack-starter:{dog['id']}", "pack-starter", "Pack Starter", p["name"])
     return await _pack_out({**p, "status": status}, admin)
@@ -465,7 +466,7 @@ async def admin_decide(pack_id: str, decision: str, admin: dict = Depends(requir
 async def _walk_out(w: dict, me: dict) -> PackWalk:
     ids = list({w["created_by"], *w.get("responses", {}).keys()})
     names = {uid: u.get("first_name") or "Member" for uid, u in (await member_repo.get_users(ids)).items()}
-    adv = await db.adventures.find_one({"id": w.get("adventure_id")}, {"_id": 0, "title": 1, "lat": 1, "lng": 1}) if w.get("adventure_id") else None
+    adv = await explore_repo.get_adventure(w.get("adventure_id"))
     resp = w.get("responses", {})
     return PackWalk(**{k: w[k] for k in ("id", "pack_id", "title", "start_at", "meeting_point", "adventure_id", "note", "created_by", "cancelled")},
                     adventure_title=(adv or {}).get("title", ""), adventure_lat=(adv or {}).get("lat"), adventure_lng=(adv or {}).get("lng"), created_by_name=names.get(w["created_by"], "Member"),
@@ -485,7 +486,7 @@ async def propose_walk(pack_id: str, body: PackWalkIn, me: dict = Depends(curren
     pack = await _member_pack(pack_id, me)
     if body.start_at <= now():
         raise HTTPException(422, "Pick a time in the future")
-    if body.adventure_id and not await db.adventures.find_one({"id": body.adventure_id, "active": True, "is_deleted": {"$ne": True}}):
+    if body.adventure_id and not await explore_repo.get_adventure(body.adventure_id, active_only=True):
         raise HTTPException(422, "That adventure isn't available")
     doc = {"id": str(uuid.uuid4()), "pack_id": pack_id, **body.model_dump(), "title": body.title.strip(),
            "meeting_point": body.meeting_point.strip(), "note": body.note.strip(), "created_by": me["user_id"],
@@ -494,9 +495,8 @@ async def propose_walk(pack_id: str, body: PackWalkIn, me: dict = Depends(curren
     when = body.start_at.strftime("%a %d %b, %H:%M")
     for uid in pack["member_ids"]:
         if uid != me["user_id"]:
-            await db.notifications.insert_one({"id": str(uuid.uuid4()), "user_id": uid, "read": False, "created_at": now(),
-                                               "text": f"{me.get('first_name') or 'A pack member'} suggested a walk: {doc['title']} ({when}). Are you in?",
-                                               "link": "/connect/pack"})
+            await notifications.notify(uid, f"{me.get('first_name') or 'A pack member'} suggested a walk: {doc['title']} ({when}). Are you in?",
+                                       "/connect/pack")
     return await _walk_out(doc, me)
 
 

@@ -102,6 +102,8 @@ class PaymentTransaction(Base):
     # Stripe references
     stripe_subscription_id: Mapped[Optional[str]] = mapped_column(Text, index=True)
     stripe_payment_intent_id: Mapped[Optional[str]] = mapped_column(Text, index=True)
+    stripe_customer_id: Mapped[Optional[str]] = mapped_column(Text)
+    subscription_status: Mapped[Optional[str]] = mapped_column(Text)
     paid_at: Mapped[Optional[datetime]] = ts()
     refunded: Mapped[bool] = flag()
     refunded_pence: Mapped[Optional[int]] = mapped_column(Integer)
@@ -167,6 +169,7 @@ class ShopOrder(Base):
     note: Mapped[str] = txt()
     stock_issue: Mapped[bool] = flag()
     stock_restored: Mapped[bool] = flag()
+    refunded_at: Mapped[Optional[datetime]] = ts()
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[Optional[datetime]] = ts()
 

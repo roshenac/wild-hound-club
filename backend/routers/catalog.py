@@ -2,7 +2,6 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from lib.auth import current_member, require_role
 from lib import catalogue
-from lib.db import db
 from models.core import AppConfig, Milestone, MonthlySkillIn, SkillDetail, SkillRef
 
 router = APIRouter()

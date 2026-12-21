@@ -11,7 +11,6 @@ from urllib.parse import urlparse
 
 import stripe
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pymongo.errors import DuplicateKeyError
 from starlette.concurrency import run_in_threadpool
 
 from lib.terms import require_terms
@@ -21,7 +20,9 @@ from lib.members import User
 from lib import catalogue
 from lib import progress
 from lib import bookings_repo
-from lib.db import db
+from lib import notifications
+from lib import payments_repo as txs
+from lib import shop_repo
 from lib.progress import active_skills, unlocked_slugs
 from models.payments import CheckoutIn, CheckoutOut, PaymentStatus, PortalIn, PortalOut, Pricing, StuckPayment
 
@@ -112,8 +113,7 @@ async def delivery_pence() -> int:
 
 # ---------- unlock helpers ----------
 async def notify(user_id: str, text: str, link: str = "") -> None:
-    await db.notifications.insert_one({"id": str(uuid.uuid4()), "user_id": user_id, "text": text, "link": link,
-                                       "read": False, "created_at": now()})
+    await notifications.notify(user_id, text, link)
 
 
 async def award(dog: dict, key: str, points: int, reason: str) -> None:
@@ -190,32 +190,26 @@ async def fulfil(tx: dict, s: dict) -> None:
         from routers.bookings import confirm_booking
         await confirm_booking(kind, tx["booking_id"], s.get("payment_intent"))
     elif kind == "shop":
-        if await db.shop_orders.find_one({"session_id": tx["session_id"]}, {"_id": 1}):
+        if await shop_repo.order_by_session(tx["session_id"]):
             return  # already created on an earlier attempt
         stock_issue = bool(tx.get("stock_issue"))
         for line in ([] if tx.get("stock_taken") else tx["lines"]):  # never take stock twice on a retry
-            q, size = line["quantity"], line.get("size") or ""
-            cond = {"id": line["product_id"], "stock": {"$gte": q}}
-            inc = {"stock": -q}
-            if size:
-                cond[f"sizes.{size}"] = {"$gte": q}
-                inc[f"sizes.{size}"] = -q
-            res = await db.shop_products.update_one(cond, {"$inc": inc})
-            if not res.modified_count:
+            if not await shop_repo.take_stock(line["product_id"], line.get("size") or "", line["quantity"]):
                 stock_issue = True
-        await db.payment_transactions.update_one({"session_id": tx["session_id"]}, {"$set": {"stock_taken": True, "stock_issue": stock_issue}})
+        await txs.set_tx(tx["session_id"], stock_taken=True, stock_issue=stock_issue)
         user = await members.get_user(uid) or {}
-        order_id = str(uuid.uuid4())
-        await db.shop_orders.insert_one({
-            "id": order_id, "session_id": tx["session_id"], "user_id": uid,
+        order_id = await shop_repo.create_order({
+            "session_id": tx["session_id"], "user_id": uid,
             "customer_name": " ".join(filter(None, [user.get("first_name"), user.get("last_name")])),
             "customer_email": (s.get("customer_details") or {}).get("email") or user.get("email", ""),
-            "lines": tx["lines"], "subtotal_gbp": tx["subtotal_pence"] / 100, "delivery_gbp": tx["delivery_pence"] / 100,
-            "total_gbp": (s.get("amount_total") or tx["amount_cents"]) / 100, "address": _address(s),
-            "status": "paid", "note": "", "stock_issue": stock_issue, "created_at": now(), "updated_at": now()})
+            "subtotal_pence": tx["subtotal_pence"] or 0, "delivery_pence": tx["delivery_pence"] or 0,
+            "total_pence": s.get("amount_total") or tx["amount_cents"], "address": _address(s),
+            "status": "paid", "note": tx.get("order_note", ""), "stock_issue": stock_issue, "updated_at": now()}, tx["lines"])
+        if not order_id:
+            return  # a concurrent attempt created it
         await notify(uid, "Thanks for your order! We'll let you know when it's on its way.", "/shop/orders")
         from lib.mailers import send_order_confirmation
-        order = await db.shop_orders.find_one({"id": order_id}, {"_id": 0})
+        order = await shop_repo.get_order(order_id)
         if order:
             await send_order_confirmation(order)
 
@@ -227,40 +221,31 @@ CLAIM_MINUTES = 5
 async def mark_paid(s: dict) -> bool:
     """Record a paid checkout and hand over what was bought. Safe to call any number of times: it retries the
     hand-over until it succeeds (webhook redelivery, the status poll, the retry loop or an admin can all re-run it)."""
-    await db.payment_transactions.update_one(
-        {"session_id": s["id"], "payment_status": {"$in": OPEN}},
-        {"$set": {"status": "completed", "payment_status": "paid", "stripe_customer_id": s.get("customer"),
-                  "stripe_subscription_id": s.get("subscription"),
-                  "stripe_payment_intent_id": s.get("payment_intent"),
-                  "amount_paid_cents": s.get("amount_total"), "paid_at": now(), "updated_at": now()}})
+    await txs.set_tx(s["id"], only_if_status_in=OPEN, status="completed", payment_status="paid",
+                     stripe_customer_id=s.get("customer"), stripe_subscription_id=s.get("subscription"),
+                     stripe_payment_intent_id=s.get("payment_intent"), amount_paid_cents=s.get("amount_total"), paid_at=now())
     return await _try_fulfil(s)
 
 
 async def _try_fulfil(s: dict) -> bool:
     # claim: only one request at a time works on a payment (a stale claim from a crashed attempt expires)
-    tx = await db.payment_transactions.find_one_and_update(
-        {"session_id": s["id"], "payment_status": "paid", "fulfilled": {"$ne": True},
-         "$or": [{"fulfil_claimed_until": None}, {"fulfil_claimed_until": {"$lt": now()}}]},
-        {"$set": {"fulfil_claimed_until": now() + timedelta(minutes=CLAIM_MINUTES)}, "$inc": {"fulfil_attempts": 1}},
-        projection={"_id": 0}, return_document=True)
+    tx = await txs.claim_fulfilment(s["id"], CLAIM_MINUTES)
     if not tx:
         return False
     try:
         await fulfil(tx, s)
     except Exception as exc:
         logger.exception("fulfilment failed for %s", s["id"])
-        await db.payment_transactions.update_one({"session_id": s["id"]}, {"$set": {
-            "fulfil_error": True, "fulfil_error_message": str(exc)[:300], "fulfil_claimed_until": None, "updated_at": now()}})
+        await txs.set_tx(s["id"], fulfil_error=True, fulfil_error_message=str(exc)[:300], fulfil_claimed_until=None)
         return False
-    await db.payment_transactions.update_one({"session_id": s["id"]}, {"$set": {
-        "fulfilled": True, "fulfil_error": False, "fulfil_error_message": "", "fulfil_claimed_until": None,
-        "fulfilled_at": now(), "updated_at": now()}})
+    await txs.set_tx(s["id"], fulfilled=True, fulfil_error=False, fulfil_error_message="", fulfil_claimed_until=None,
+                     fulfilled_at=now())
     return True
 
 
 async def retry_fulfilment(session_id: str) -> bool:
     """Re-run the hand-over for a paid-but-unfulfilled payment, using the session details from Stripe."""
-    tx = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
+    tx = await txs.get(session_id)
     if not tx or tx.get("payment_status") != "paid" or tx.get("fulfilled"):
         return False
     s: dict = {"id": session_id}
@@ -276,10 +261,7 @@ async def fulfilment_retry_loop() -> None:
     while True:
         await asyncio.sleep(600)
         try:
-            stuck = await db.payment_transactions.find(
-                {"payment_status": "paid", "fulfilled": {"$ne": True}, "updated_at": {"$lt": now() - timedelta(minutes=2)},
-                 "$or": [{"fulfil_attempts": {"$exists": False}}, {"fulfil_attempts": {"$lt": MAX_AUTO_RETRIES}}]},
-                {"_id": 0, "session_id": 1}).to_list(100)
+            stuck = await txs.unfulfilled(older_than=now() - timedelta(minutes=2), max_attempts=MAX_AUTO_RETRIES, limit=100)
             for t in stuck:
                 try:
                     await retry_fulfilment(t["session_id"])
@@ -317,11 +299,9 @@ async def _admin_fulfil(tx: dict, uid: str, origin: str) -> CheckoutOut:
     doc = {**tx, "session_id": sid, "user_id": uid, "amount_cents": 0, "currency": CURRENCY, "status": "completed",
            "payment_status": "paid", "fulfilled": True, "admin_free": True, "created_at": now(), "updated_at": now()}
     if doc.get("kind") == "shop":
-        doc.update(subtotal_pence=0, delivery_pence=0)
-    await db.payment_transactions.insert_one(doc.copy())
+        doc.update(subtotal_pence=0, delivery_pence=0, order_note="Admin shortcut — no payment taken")
+    await txs.create(doc)
     await fulfil(doc, {})
-    if doc.get("kind") == "shop":
-        await db.shop_orders.update_one({"session_id": sid}, {"$set": {"note": "Admin shortcut — no payment taken"}})
     return CheckoutOut(checkout_url=f"{origin}/payment/success?session_id={sid}", session_id=sid)
 
 
@@ -392,8 +372,7 @@ async def checkout(body: CheckoutIn, request: Request, me: dict = Depends(curren
         for it in body.items:
             key = (it.product_id, it.size or "")
             qty[key] = qty.get(key, 0) + it.quantity
-        products = {p["id"]: p for p in await db.shop_products.find(
-            {"id": {"$in": list({k[0] for k in qty})}, "active": True, "is_deleted": {"$ne": True}}, {"_id": 0}).to_list(50)}
+        products = {p["id"]: p for p in await shop_repo.products(ids={k[0] for k in qty}, active_only=True)}
         lines, items = [], []
         per_product: dict[str, int] = {}
         for (pid, size), q in qty.items():
@@ -440,15 +419,14 @@ async def checkout(body: CheckoutIn, request: Request, me: dict = Depends(curren
     except stripe.StripeError as e:
         logger.error("checkout failed: %s", e)
         raise HTTPException(502, "Checkout couldn't start. Please try again.")
-    await db.payment_transactions.insert_one({
-        **tx, "session_id": session.id, "user_id": uid, "amount_cents": amount, "currency": CURRENCY,
-        "status": "initiated", "payment_status": "pending", "fulfilled": False, "created_at": now(), "updated_at": now()})
+    await txs.create({**tx, "session_id": session.id, "user_id": uid, "amount_cents": amount, "currency": CURRENCY,
+                      "status": "initiated", "payment_status": "pending", "fulfilled": False})
     return CheckoutOut(checkout_url=session.url, session_id=session.id)
 
 
 @router.get("/payments/status/{session_id}", response_model=PaymentStatus)  # unauthenticated: status fields only
 async def payment_status(session_id: str):
-    record = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
+    record = await txs.get(session_id)
     if not record:
         raise HTTPException(404, "Payment not found")
     if record["payment_status"] == "paid" and not record.get("fulfilled"):
@@ -462,7 +440,7 @@ async def payment_status(session_id: str):
             s = await run_in_threadpool(stripe.checkout.Session.retrieve, session_id)
             if s.payment_status in PAID:
                 await mark_paid(s.to_dict())
-                record = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
+                record = await txs.get(session_id) or record
         except stripe.StripeError:
             pass
     return PaymentStatus(session_id=session_id, kind=record.get("kind", ""), status=record["status"],
@@ -472,8 +450,8 @@ async def payment_status(session_id: str):
 @router.get("/admin/payments/stuck", response_model=list[StuckPayment])
 async def stuck_payments(_: dict = Depends(require_role("admin"))):
     """Paid checkouts where the member hasn't received what they bought yet."""
-    docs = await db.payment_transactions.find({"payment_status": "paid", "fulfilled": {"$ne": True}}, {"_id": 0}).sort("updated_at", -1).to_list(200)
-    users = await members.get_users(d["user_id"] for d in docs)
+    docs = await txs.unfulfilled(limit=200)
+    users = await members.get_users(d["user_id"] for d in docs if d["user_id"])
     return [StuckPayment(session_id=d["session_id"], kind=d.get("kind", ""), description=d.get("description", ""),
                          amount_gbp=(d.get("amount_paid_cents") or d.get("amount_cents") or 0) / 100,
                          member_email=users.get(d["user_id"], {}).get("email", ""), member_name=users.get(d["user_id"], {}).get("first_name", ""),
@@ -487,7 +465,7 @@ async def retry_stuck(session_id: str, _: dict = Depends(require_role("admin")))
         await retry_fulfilment(session_id)
     except stripe.StripeError:
         raise HTTPException(502, "Couldn't reach Stripe — try again in a minute")
-    record = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
+    record = await txs.get(session_id)
     if not record:
         raise HTTPException(404, "Payment not found")
     if not record.get("fulfilled"):
@@ -522,8 +500,7 @@ async def _sync_subscription(obj: dict) -> None:
     else:
         changes["membership_cancels_at_period_end"] = False
     await members.update_users(User.stripe_subscription_id == obj["id"], **changes)
-    await db.payment_transactions.update_many({"stripe_subscription_id": obj["id"]},
-                                              {"$set": {"subscription_status": obj.get("status"), "updated_at": now()}})
+    await txs.set_subscription_status(obj["id"], obj.get("status"))
 
 
 async def sync_refund(tx: dict, full: bool, refunded_pence: int) -> None:
@@ -540,23 +517,19 @@ async def sync_refund(tx: dict, full: bool, refunded_pence: int) -> None:
         await notify(uid, f"Your {amount} refund for {tx.get('description') or 'your booking'} has been processed"
                           + (" and the booking has been cancelled." if b["status"] == "confirmed" else "."), "/booking")
     elif kind == "shop":
-        order = await db.shop_orders.find_one({"session_id": tx["session_id"]}, {"_id": 0})
+        order = await shop_repo.order_by_session(tx["session_id"])
         if not order:
             return
         if not full:
-            await db.shop_orders.update_one({"id": order["id"]}, {"$set": {
-                "note": (order.get("note", "") + f" Partial refund {amount} in Stripe.").strip(), "updated_at": now()}})
+            await shop_repo.update_order(order["id"], note=(order.get("note", "") + f" Partial refund {amount} in Stripe.").strip())
             return
-        res = await db.shop_orders.update_one({"id": order["id"], "status": {"$ne": "refunded"}},
-                                              {"$set": {"status": "refunded", "refunded_at": now(), "updated_at": now()}})
-        if res.modified_count and not order.get("stock_issue") and not order.get("stock_restored"):
+        changed = await shop_repo.update_order(order["id"], status_not="refunded", status="refunded", refunded_at=now())
+        if changed and not order.get("stock_issue") and not order.get("stock_restored"):
             for line in order["lines"]:  # put the items back on the shelf
-                inc = {"stock": line["quantity"]}
-                if line.get("size"):
-                    inc[f"sizes.{line['size']}"] = line["quantity"]
-                await db.shop_products.update_one({"id": line["product_id"]}, {"$inc": inc})
-            await db.shop_orders.update_one({"id": order["id"]}, {"$set": {"stock_restored": True}})
-        if res.modified_count:
+                if line["product_id"]:
+                    await shop_repo.restore_stock(line["product_id"], line.get("size") or "", line["quantity"])
+            await shop_repo.update_order(order["id"], stock_restored=True)
+        if changed:
             await notify(uid, f"Your {amount} refund for your Wild Hound order has been processed.", "/shop/orders")
 
 
@@ -578,21 +551,16 @@ async def stripe_webhook(request: Request):
             await mark_paid(obj)
     elif t in ("checkout.session.async_payment_failed", "checkout.session.expired"):
         state = "failed" if t.endswith("failed") else "expired"
-        await db.payment_transactions.update_one(
-            {"session_id": obj["id"], "payment_status": {"$ne": "paid"}},
-            {"$set": {"status": state, "payment_status": state, "updated_at": now()}})
-        tx = await db.payment_transactions.find_one({"session_id": obj["id"], "booking_id": {"$exists": True}}, {"_id": 0})
-        if tx and tx.get("payment_status") != "paid":
+        await txs.set_tx(obj["id"], only_if_status_not="paid", status=state, payment_status=state)
+        tx = await txs.get(obj["id"])
+        if tx and tx.get("booking_id") and tx.get("payment_status") != "paid":
             from routers.bookings import release_hold
             await release_hold(tx["kind"], tx["booking_id"])
     elif t in ("customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted"):
         await _sync_subscription(obj)
     elif t == "charge.refunded":
         state = "refunded" if obj.get("refunded") else "partially_refunded"
-        tx = await db.payment_transactions.find_one_and_update(
-            {"stripe_payment_intent_id": obj.get("payment_intent")},
-            {"$set": {"status": state, "payment_status": state, "refunded_pence": obj.get("amount_refunded"), "updated_at": now()}},
-            projection={"_id": 0})
+        tx = await txs.mark_refund(obj.get("payment_intent"), state, obj.get("amount_refunded"))
         if tx:
             await sync_refund(tx, full=bool(obj.get("refunded")), refunded_pence=obj.get("amount_refunded") or 0)
     return {"received": True}

@@ -156,7 +156,7 @@
   cancelled an under-filled pod and moved its member to an auto-created pod, tests/test_pg_stage4_pods_packs.py (2) +
   stages 1–3 (9) pass together, browser: Connect → pod page, Find Your Pack page with meet-up, chat and photos.
 
-## Stage 5 — 5a DONE (events + bookings); 5b NEXT (payment_transactions, shop_products/sizes, shop_orders/lines)
+## Stage 5 — DONE (5a events + bookings; 5b payments, shop, orders)
 - `backend/lib/bookings_repo.py`: events + `event_bookings` (walk and assessment in one table, `kind` column).
   `book()` locks the event row (SELECT ... FOR UPDATE) to check duplicate dog + capacity + insert in one transaction —
   the Mongo `booking_locks` collection and `event_lock()` are gone. Places held = confirmed + pending_payment younger
@@ -176,3 +176,42 @@
   list, attendance → Hill Hound badge, real Stripe test checkout for a paid assessment holds a place, terms/ownership
   guards, event cancel + 409 repeat), guarded paid fulfilment (double confirm → 1, late release_hold ignored),
   tests/test_pg_stage5_bookings.py + stages 1–4 (12 total) pass, browser booking page.
+
+### 5b DONE (payment_transactions, shop products/sizes, orders/lines, admin files, site content, notifications)
+- `lib/payments_repo.py`: create (tx["lines"] → meta["lines"], read back as tx["lines"]), get, `set_tx(sid,
+  only_if_status_in=/only_if_status_not=, **changes)`, `claim_fulfilment` = one guarded UPDATE ... RETURNING (paid, not
+  fulfilled, claim expired) + fulfil_attempts+1, `unfulfilled()`, `mark_refund(payment_intent)`, `for_users()`.
+- `lib/shop_repo.py`: products (sizes dict rebuilt from shop_product_sizes in XS..XXL order), save_product (replaces
+  size rows), `take_stock` (product total AND size row, both `WHERE stock >= n`, rolled back together),
+  `restore_stock`, orders (+ lines; *_gbp derived from pence), `create_order` = INSERT ON CONFLICT (session_id) DO
+  NOTHING so a fulfilment race creates one order, `update_order(status_not=)`.
+- `lib/content_repo.py` (admin_files + site_content) moved here because shop_products.image_file_id FKs admin_files.
+- `lib/notifications.py` (notify/latest/read_all) is used by payments, shop, pods, community, reviews, bookings.
+- Alembic 0006: payment_transactions.stripe_customer_id + subscription_status, shop_orders.refunded_at.
+- shop.seed_shop() and the PLACEHOLDER_PRODUCTS list are gone (lib/seed_pg.py seeds products from MERCH_V2).
+- Verified: 34-check API smoke (sized product create/update, 404/422/403 guards, size/stock 409s, admin-free order
+  takes stock from size + total, my/admin orders, dispatch → notification, real Stripe test checkout + status poll,
+  stuck list, soft delete, About save/restore, files, reports), tests/test_pg_stage5b_shop.py (5 buyers race for the
+  last size → exactly 1; 4 concurrent mark_paid → 1 fulfilment, 1 order, stock taken once; double refund webhook →
+  stock restored once; purge keeps payment/order with no member; late expiry can't undo paid), browser: basket →
+  Terms dialog → Stripe test checkout page.
+
+## Stage 6 — DONE (everything else)
+- `lib/explore_repo.py`: adventures, favourites (ON CONFLICT DO NOTHING), reviews (unique adventure+user upsert;
+  author_name / dog_name joined from users/dogs, not copied), rating_summary (SQL avg/count), approved_count.
+- `lib/ops_repo.py`: emergency plan / medical card / packing checklist upserts (partial upsert keeps other fields),
+  contact messages, waiting list (`ON CONFLICT (email) WHERE NOT removed DO UPDATE ... RETURNING xmax = 0` → created
+  flag), waitlist_attempts rate limit with the 24h cleanup on insert.
+- Alembic 0007 nulls orphan pack_walks.adventure_id and restores `fk_pack_walks_adventure_id_adventures`; ORM matches.
+- routers/me.py export reads every section from Postgres (this also fixed the stage-4 leftover where pod/pack sections
+  were still read from the now-empty Mongo collections). lib/purge.py has no Mongo deletes left (cascades).
+- lib/seed.py keeps only the data constants used by lib/seed_pg.py; its Mongo seed functions and the server.py
+  seed_defaults() call are gone. Unused `from lib.db import db` imports removed everywhere.
+- Remaining Mongo: only backend/lib/db.py (client + ensure_indexes background task started in server.py). Stage 7
+  deletes it, drops motor/pymongo from requirements and MONGO_URL/DB_NAME from .env.example.
+- Verified: 50-check API smoke (Explore list/favourite twice/unfavourite/404, admin adventure CRUD + image 422,
+  review save/edit-same-id/pending hidden/admin queue/approve → visible + rating + notification/delete, pack walk with
+  an adventure → title + pin, unknown adventure 422, checklist (bogus ids dropped), emergency plan, medical card vet
+  sync keeps other plan fields, other owner 404, waiting list join/again/admin list/map/remove/rejoin/429, read-all,
+  export sections with Postgres data), tests/test_pg_stage6_rest.py (3) and all 18 stage 1–6 tests pass together,
+  browser: Explore favourite, Packing page emergency plan.

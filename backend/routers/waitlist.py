@@ -1,13 +1,12 @@
 """Admins can close new sign-ups; while closed, people join an interest waiting list instead (public, no account)."""
-import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from lib.auth import require_role, signups_open
 from lib import members
 from lib import catalogue
-from lib.db import db
+from lib import ops_repo
 from models.waitlist import SignupAdmin, SignupStatus, WaitlistArea, WaitlistEntry, WaitlistIn, WaitlistMap, WaitlistOut
 
 router = APIRouter()
@@ -27,21 +26,15 @@ async def signup_status():
 @router.post("/waitlist", response_model=WaitlistOut)
 async def join_waitlist(body: WaitlistIn, request: Request):
     ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")).split(",")[0].strip()
-    if await db.waitlist_attempts.count_documents({"ip": ip, "at": {"$gte": now() - timedelta(hours=1)}}) >= PER_IP_PER_HOUR:
+    if not await ops_repo.record_attempt(ip, PER_IP_PER_HOUR):
         raise HTTPException(429, "Too many requests — please try again later")
-    await db.waitlist_attempts.insert_one({"ip": ip, "at": now()})
-    email = body.email.lower()
-    res = await db.waitlist.update_one(
-        {"email": email, "removed": {"$ne": True}},
-        {"$set": {**body.model_dump(exclude={"email"}), "email": email, "updated_at": now()},
-         "$setOnInsert": {"id": str(uuid.uuid4()), "created_at": now()}}, upsert=True)
-    if res.upserted_id is not None:  # brand-new entry: friendly "you're on the list" email, in the background
+    entry, created = await ops_repo.join_waitlist(body.email.lower(), body.model_dump(exclude={"email"}))
+    if created:  # brand-new entry: friendly "you're on the list" email, in the background
         import asyncio
         from lib.mailers import send_waitlist_welcome
-        entry = await db.waitlist.find_one({"_id": res.upserted_id}, {"_id": 0})
         _bg.add(t := asyncio.create_task(send_waitlist_welcome(entry)))
         t.add_done_callback(_bg.discard)
-    return WaitlistOut(ok=True, already=res.upserted_id is None)
+    return WaitlistOut(ok=True, already=not created)
 
 
 PACK_RADIUS_KM = 15
@@ -55,7 +48,7 @@ async def waitlist_map(_: dict = Depends(require_role("admin"))):
     def district_of(pc: str) -> str:  # "S10 2TN" / "s102tn" / "S10" -> "S10"
         p = "".join(pc.split()).upper()
         return p[:-3] if len(p) >= 5 else p
-    docs = await db.waitlist.find({"removed": {"$ne": True}}, {"_id": 0, "name": 1, "postcode": 1}).to_list(5000)
+    docs = await ops_repo.waitlist()
     groups: dict[str, list[str]] = {}
     unplaced = 0
     for d in docs:
@@ -82,7 +75,7 @@ async def waitlist_map(_: dict = Depends(require_role("admin"))):
 @router.get("/admin/signups", response_model=SignupAdmin)
 async def admin_signups(_: dict = Depends(require_role("admin"))):
     cfg = await catalogue.get_config()
-    docs = await db.waitlist.find({"removed": {"$ne": True}}, {"_id": 0}).sort("created_at", 1).to_list(5000)
+    docs = await ops_repo.waitlist()
     emails = await members.emails_with_accounts(d["email"] for d in docs)
     return SignupAdmin(open=await signups_open(), closed_since=cfg.get("signups_closed_at"),
                        waitlist=[WaitlistEntry(**{k: v for k, v in d.items() if k in WaitlistEntry.model_fields},
@@ -97,6 +90,5 @@ async def set_signups(body: SignupStatus, _: dict = Depends(require_role("admin"
 
 @router.delete("/admin/waitlist/{entry_id}", status_code=204)
 async def remove_entry(entry_id: str, _: dict = Depends(require_role("admin"))):
-    res = await db.waitlist.update_one({"id": entry_id}, {"$set": {"removed": True, "removed_at": now()}})
-    if not res.matched_count:
+    if not await ops_repo.remove_waitlist_entry(entry_id):
         raise HTTPException(404, "Not found")

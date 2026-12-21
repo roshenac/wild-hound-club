@@ -1,12 +1,7 @@
-"""Default catalogue taken from the supplied mock-up. Inserted only when missing (by key),
-so admin edits are never overwritten. Stage content is an editable placeholder until supplied."""
-
-import json
-import uuid
-from datetime import datetime, timezone
+"""Default catalogue data taken from the supplied mock-up (skills, levels, milestones, config, starter walks file).
+lib/seed_pg.py inserts it into PostgreSQL only when missing (by key), so admin edits are never overwritten."""
 from pathlib import Path
 
-from lib.db import db
 
 PLACEHOLDER = "PLACEHOLDER: content to be supplied by Wild Hound Club."
 
@@ -70,17 +65,6 @@ CONFIG = {
 WALKS_FILE = Path(__file__).resolve().parent.parent / "assets" / "uk_walks.json"
 
 
-async def seed_walks() -> None:
-    """30 starter UK dog walks with real footpath routes (built by scripts/build_walks.py). Inserted once each,
-    keyed by seed_key — so walks an admin edits or deletes are never re-added or overwritten."""
-    if not WALKS_FILE.exists():
-        return
-    now = datetime.now(timezone.utc)
-    for w in json.loads(WALKS_FILE.read_text()):
-        await db.adventures.update_one({"seed_key": w["seed_key"]}, {"$setOnInsert": {
-            **w, "id": str(uuid.uuid4()), "image_file_id": None, "active": True, "created_at": now}}, upsert=True)
-
-
 LEVEL_FOCUS = {
     1: "Teaching basics: introduce the skill somewhere calm and easy, in short sessions that end on a win.",
     2: "Building reliability: make it dependable with a little more distance, duration or distraction.",
@@ -93,55 +77,3 @@ LEVEL_FOCUS = {
 def _sentences(text: str) -> list[str]:
     import re
     return [s.strip() for s in re.split(r"(?<=[.!?])\s+(?=[A-Z\"])", text) if s.strip()]
-
-
-async def fill_skill_content() -> None:
-    """Fill stage content from the Wild Hound skill guide (assets/skill_content.json). Only fields still holding the
-    placeholder (or an empty exercise list) are filled, so anything an admin has written is never overwritten."""
-    content = json.loads((Path(__file__).parent.parent / "assets" / "skill_content.json").read_text())
-    async for sk in db.skills.find({"slug": {"$in": list(content)}}, {"_id": 0, "slug": 1, "stages": 1}):
-        c, changed = content[sk["slug"]], False
-        for st in sk["stages"]:
-            n = st["number"]
-            text = c["stretch"] if n == 5 else c["levels"].get(str(n), "")
-            if not text:
-                continue
-            for field, value in {"objectives": LEVEL_FOCUS.get(n, ""), "instructions": "", "guidance": ""}.items():
-                if st.get(field, "") == PLACEHOLDER:
-                    st[field], changed = value, True
-            if not [e for e in st.get("exercises", []) if e.strip()]:
-                st["exercises"], changed = _sentences(text), True
-        if changed:
-            await db.skills.update_one({"slug": sk["slug"]}, {"$set": {"stages": sk["stages"]}})
-
-
-async def seed_defaults() -> None:
-    now = datetime.now(timezone.utc)
-    await seed_walks()
-    for order, (slug, name, desc) in enumerate(SKILLS, start=1):
-        await db.skills.update_one({"slug": slug}, {"$setOnInsert": {
-            "slug": slug, "order": order, "name": name, "description": desc,
-            "default_unlocked": slug == "loose-lead-legends",
-            "requires_all_previous": slug == "trail-etiquette-pro",
-            "active": True,
-            "stages": [{"number": n, "title": t, "points": p, "optional": o, "objectives": PLACEHOLDER,
-                        "instructions": PLACEHOLDER, "exercises": [], "guidance": PLACEHOLDER}
-                       for n, t, p, o in STAGES],
-            "created_at": now,
-        }}, upsert=True)
-    # one-off migration: skills still on the original stage names move to the level structure
-    async for sk in db.skills.find({"stages.title": "Teaching Basics"}, {"_id": 0, "slug": 1, "stages": 1}):
-        stages = sk["stages"]
-        if [st["title"] for st in stages] == OLD_TITLES:
-            for st, (n, t, p, o) in zip(stages, STAGES):
-                st.update({"title": t, "optional": o})
-            await db.skills.update_one({"slug": sk["slug"]}, {"$set": {"stages": stages}})
-    await fill_skill_content()
-    from lib.progress import backfill_log_points
-    await backfill_log_points()
-    for key, order, title, threshold, reward, kind in MILESTONES:
-        await db.milestones.update_one({"key": key}, {"$setOnInsert": {
-            "key": key, "order": order, "title": title, "threshold": threshold,
-            "reward": reward, "kind": kind, "active": True, "created_at": now,
-        }}, upsert=True)
-    await db.app_config.update_one({"key": "main"}, {"$setOnInsert": CONFIG}, upsert=True)

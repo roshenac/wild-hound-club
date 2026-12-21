@@ -12,7 +12,6 @@ from lib.auth import current_member, require_role
 from lib import members
 from lib import catalogue
 from lib import bookings_repo
-from lib.db import db
 from lib import progress
 from lib.progress import dog_points, master_requirements
 from models.core import UTCDateTime

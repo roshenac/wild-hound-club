@@ -3,7 +3,6 @@ never from the token or the request body."""
 import asyncio
 
 import os
-from datetime import datetime, timezone
 
 import requests
 from fastapi import Depends, HTTPException, Request
@@ -12,7 +11,6 @@ from starlette.concurrency import run_in_threadpool
 from clerk_auth import require_user
 from lib import members
 from lib import catalogue
-from lib.db import db
 from lib.members import ENV
 
 # Highest first; keep `admin`.

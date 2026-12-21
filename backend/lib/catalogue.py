@@ -1,5 +1,4 @@
 """Skills catalogue, milestones and app settings (PostgreSQL). Rows come back as Mongo-shaped dicts."""
-import json  # noqa: F401
 from datetime import date, datetime
 from typing import Any, Optional
 

@@ -9,7 +9,7 @@ from lib import members as member_repo
 from lib.auth import require_role
 from lib import catalogue
 from lib import progress as progress_repo
-from lib.db import db
+from lib import payments_repo
 from models.ops import (ClaimsReport, CountRow, MembersReport, PaymentsReport, ProgressReport, ReportSummary)
 
 router = APIRouter(prefix="/admin/reports")
@@ -51,8 +51,7 @@ async def summary(_: dict = Depends(require_role("admin"))):
         by_status=_counts(statuses),
     )
     active = statuses.count("active")
-    paid = await db.payment_transactions.find({"user_id": {"$in": uids}, "payment_status": "paid"},
-                                              {"_id": 0, "kind": 1, "amount_paid_cents": 1, "amount_cents": 1, "created_at": 1}).to_list(100000)
+    paid = await payments_repo.for_users(uids, paid_only=True)
     cents = lambda t: int(t.get("amount_paid_cents") or t.get("amount_cents") or 0)  # noqa: E731
     kinds = {"membership": "Membership", "skill_unlock": "Skill unlocks", "shop": "Shop orders"}
     payments = PaymentsReport(

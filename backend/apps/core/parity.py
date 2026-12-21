@@ -5,6 +5,7 @@ Usage (both servers running, fresh Clerk test tokens in /tmp/tok_member and /tmp
 Exit code 1 on any difference. Each feature group adds its cases to CASES.
 """
 import argparse
+from uuid import uuid4
 import hashlib
 import json
 import sys
@@ -838,6 +839,76 @@ WALK_AT = (__import__("datetime").datetime.now(__import__("datetime").timezone.u
            ).replace(hour=10, minute=0, second=0, microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def shop_cases(ctx):
+    J, x = {"Content-Type": "application/json"}, "7f0c6a2e-0000-4c39-9b1a-1a2b3c4d5e6f"
+    good = {"name": "TEST_ x", "price_gbp": 5, "stock": 1}
+    out = []
+    for who in ("member", "member2", "parity", "admin", None, "bad"):
+        out += [(f"products {who}", "GET", "/api/shop/products", who, {}, None),
+                (f"orders {who}", "GET", "/api/shop/orders", who, {}, None),
+                (f"admin products {who}", "GET", "/api/admin/shop/products", who, {}, None),
+                (f"admin orders {who}", "GET", "/api/admin/shop/orders", who, {}, None)]
+    out += [("create as member", "POST", "/api/admin/shop/products", "member", J, good),
+            ("create bad body", "POST", "/api/admin/shop/products", "admin", J, {"name": "", "price_gbp": 0, "stock": -1}),
+            ("create bad sizes", "POST", "/api/admin/shop/products", "admin", J, {**good, "sizes": {"XXXL": 1}}),
+            ("create bad image", "POST", "/api/admin/shop/products", "admin", J, {**good, "image_file_id": x}),
+            ("create bad skill", "POST", "/api/admin/shop/products", "admin", J, {**good, "requires_skill": "no-such-skill"}),
+            ("create no body", "POST", "/api/admin/shop/products", "admin", J, None),
+            ("update unknown", "PUT", f"/api/admin/shop/products/{x}", "admin", J, good),
+            ("delete unknown", "DELETE", f"/api/admin/shop/products/{x}", "admin", {}, None),
+            ("order unknown", "PATCH", f"/api/admin/shop/orders/{x}", "admin", J, {"status": "dispatched"}),
+            ("order bad id", "PATCH", "/api/admin/shop/orders/nope", "admin", J, {"status": "dispatched"}),
+            ("order bad status", "PATCH", f"/api/admin/shop/orders/{x}", "admin", J, {"status": "lost"}),
+            ("order as member", "PATCH", f"/api/admin/shop/orders/{x}", "member", J, {"status": "dispatched"}),
+            ("delivery bad", "PUT", "/api/admin/shop/delivery", "admin", J, {"delivery_gbp": 101}),
+            ("delivery as member", "PUT", "/api/admin/shop/delivery", "member", J, {"delivery_gbp": 3.95})]
+    return out
+
+
+def shop_flows(base) -> list:
+    """Admin product lifecycle and order handling on TEST_ records only (deleted at the end). Delivery is saved
+    with its current value, so nothing changes."""
+    A, M, J = tok("admin"), tok("member"), {"Content-Type": "application/json"}
+    req = lambda m, path, who, **kw: httpx.request(m, base + path, timeout=60, headers={**RUN_IP, **who, **J}, **kw)  # noqa: E731
+    out, pid = [], ""
+    uid = req("GET", "/api/me", M).json()["user_id"]
+    oid = sql(f"insert into shop_orders (session_id, user_id, customer_name, subtotal_pence, delivery_pence, total_pence, status) "
+              f"values ('TEST_parity_{uuid4()}', '{uid}', 'TEST_ order', 1400, 395, 1795, 'paid') returning id")
+    try:
+        sql(f"insert into shop_order_lines (order_id, product_id, size, name, quantity, unit_pence, position) "
+            f"values ('{oid}', null, 'M', 'TEST_ hoodie (M)', 1, 1400, 0)")
+        r = req("POST", "/api/admin/shop/products", A, json={"name": " TEST_ parity hoodie", "price_gbp": 45.5, "stock": 999,
+                                                             "sizes": {"L": 2, "S": 3}, "description": "TEST_"})
+        pid = r.json().get("id", "")
+        out.append(("create sized", r.status_code, norm(r.json(), (pid,))))
+        r = req("PUT", f"/api/admin/shop/products/{pid}", A, json={"name": "TEST_ parity mug", "price_gbp": 14, "stock": 7,
+                                                                   "members_only": True, "active": False})
+        out.append(("update to unsized", r.status_code, norm(r.json(), (pid,))))
+        r = req("GET", "/api/shop/products", M)
+        out.append(("inactive hidden from members", r.status_code, any(p["id"] == pid for p in r.json())))
+        r = req("DELETE", f"/api/admin/shop/products/{pid}", A)
+        out.append(("delete", r.status_code, r.content, r.headers.get("content-type")))
+        r = req("PUT", f"/api/admin/shop/products/{pid}", A, json={"name": "TEST_ again", "price_gbp": 1, "stock": 1})
+        out.append(("update deleted", r.status_code, r.json()))
+        out.append(("deleted gone from admin", 200, any(p["id"] == pid for p in req("GET", "/api/admin/shop/products", A).json())))
+        for name, body in (("dispatch", {"status": "dispatched", "note": " TEST_ sent "}), ("dispatch again", {"status": "dispatched"}),
+                           ("fulfil", {"status": "fulfilled"}), ("back to paid", {"status": "paid"})):
+            r = req("PATCH", f"/api/admin/shop/orders/{oid}", A, json=body)
+            out.append((name, r.status_code, r.content, r.headers.get("content-type")))
+        mine = [o for o in req("GET", "/api/shop/orders", M).json() if o["id"] == oid]
+        out.append(("member sees order", 200, norm(mine, (oid,))))
+        out.append(("order notices", 200, sql(f"select string_agg(text, ';' order by created_at) from notifications where user_id = '{uid}' "
+                                               f"and text like 'Your Wild Hound order is %' and created_at > now() - interval '1 minute'")))
+        cur = httpx.get("http://127.0.0.1:8001/api/payments/pricing", timeout=30).json()["delivery_gbp"]
+        r = req("PUT", "/api/admin/shop/delivery", A, json={"delivery_gbp": cur})
+        out.append(("delivery unchanged", r.status_code, r.content, cur))
+    finally:
+        sql(f"delete from notifications where user_id = '{uid}' and text like 'Your Wild Hound order is %' "
+            f"and created_at > now() - interval '5 minutes'; delete from shop_orders where id = '{oid}';"
+            f"delete from shop_products where name like 'TEST\\_ %'")
+    return out
+
+
 def pdf_summary(content: bytes):
     """A PDF embeds its creation time and id: compare its text (certificate ids masked), pages, title and images."""
     import io
@@ -927,7 +998,7 @@ def main():
         ctx.update(dog=mdogs[0]["id"], m2dog=m2dogs[0]["id"] if m2dogs else "7f0c6a2e-0000-4c39-9b1a-1a2b3c4d5e6f",
                    uid=httpx.get(a.fastapi + "/api/me", headers=tok("member"), timeout=30).json()["user_id"],
                    m2=httpx.get(a.fastapi + "/api/me", headers=tok("member2"), timeout=30).json()["user_id"])
-    cases = {"core": core_cases, "members": members_cases, "training": training_cases, "pods": pods_cases, "packs": packs_cases, "packs2": pack_review_cases}[a.group](ctx)
+    cases = {"core": core_cases, "members": members_cases, "training": training_cases, "pods": pods_cases, "packs": packs_cases, "packs2": pack_review_cases, "shop": shop_cases}[a.group](ctx)
     failures = 0
     for name, method, path, who, headers, body in cases:
         f, d = call(a.fastapi, method, path, who, headers, body), call(a.django, method, path, who, headers, body)
@@ -940,7 +1011,7 @@ def main():
             diffs.append(f"body {str(f[1])[:300]} vs {str(d[1])[:300]}")
         diffs += [f"header {k}: {f[2].get(k)!r} vs {d[2].get(k)!r}" for k in sorted(set(f[2]) | set(d[2])) if f[2].get(k) != d[2].get(k)]
         print(f"DIFF  {name}: " + " | ".join(diffs))
-    flows = {"core": core_flows, "members": members_flows, "training": training_flows, "pods": pods_flows, "packs": packs_flows, "packs2": packs2_flows}[a.group]
+    flows = {"core": core_flows, "members": members_flows, "training": training_flows, "pods": pods_flows, "packs": packs_flows, "packs2": packs2_flows, "shop": shop_flows}[a.group]
     if True:
         for (name, *fv), (_, *dv) in zip(flows(a.fastapi), flows(a.django)):
             cases.append(name)

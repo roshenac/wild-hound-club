@@ -434,3 +434,18 @@ served the browser calls. Earlier stages were confirmed this way.
   (hidden, card still works). No console errors.
 - Fixed (React, existing bug): the admin "Add or move a member" picker sent a second, empty add request after a
   pick (Base UI resets the value to null), showing an error toast. It now ignores the empty value.
+
+## Stage 5: payments, bookings and shop (in progress)
+Stripe: the Emergent-managed Stripe sandbox (test mode) keys are already available to both apps, so the test-mode
+checks need nothing from the owner. The Stripe webhook stays pointed at FastAPI until cut-over; fulfilment is
+exactly-once through the shared `payment_transactions` claim, so either app can safely handle a redelivery.
+
+### Slice A: shop (9 endpoints, 115/158 total)
+- `apps/commerce/shop.py`: `GET /api/shop/products` (can_buy for skill patches), `GET /api/shop/orders`,
+  `GET/POST /api/admin/shop/products`, `PUT/DELETE /api/admin/shop/products/{id}` (soft delete),
+  `GET /api/admin/shop/orders`, `PATCH /api/admin/shop/orders/{id}` (dispatched/fulfilled notify once),
+  `PUT /api/admin/shop/delivery`. Stock helpers `take_stock` / `restore_stock` (conditional UPDATEs in one
+  transaction) and `create_order` (once per checkout session: ON CONFLICT DO NOTHING) for the payments slice.
+- Parity group `shop`: 51/51 (all reads for 6 callers, validation and refusals; flow on TEST_ records only: sized
+  product create, update to unsized/members-only/inactive, delete, order dispatch/fulfil with notifications,
+  delivery saved with its current value). TEST_ records and their notifications deleted afterwards.

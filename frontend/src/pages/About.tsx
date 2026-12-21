@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ContactForm } from "@/components/ContactForm";
 import { useQuery } from "@tanstack/react-query";
 import { Download, Smartphone } from "lucide-react";
 import { toast } from "sonner";
@@ -42,7 +43,8 @@ export async function downloadFile(id: string, name: string) {
 function SectionBody({ s }: { s: AboutSection }) {
   return (
     <>
-      {s.body && <p className="whitespace-pre-line">{s.body}</p>}
+      {s.body && !s.body.startsWith("PLACEHOLDER") && <p className="whitespace-pre-line">{s.body}</p>}
+      {s.id === "contact" && <ContactForm />}
       {s.file_id && s.file_type.startsWith("image/") && <AttachedImage id={s.file_id} alt={s.title} />}
       {s.file_id && !s.file_type.startsWith("image/") && (
         <Button variant="outline" size="sm" className="mt-3" onClick={() => void downloadFile(s.file_id!, s.file_name)} data-testid={`about-download-${s.id}`}>

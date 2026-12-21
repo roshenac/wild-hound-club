@@ -443,6 +443,21 @@ export interface CartItem {
   size?: string | null;
 }
 
+// ---- contact form (backend/models/contact.py) ----
+export type ContactTopic = "general" | "membership" | "booking" | "shop" | "training" | "other";
+
+export interface ContactIn {
+  name: string;
+  email: string;
+  topic: ContactTopic;
+  message: string;
+}
+
+export interface ContactOut {
+  id: string;
+  sent: boolean;
+}
+
 export interface StuckPayment {
   session_id: string;
   kind: string;

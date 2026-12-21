@@ -150,6 +150,21 @@ def training_cases(ctx):
             ("favourite on again", "PUT", f"/api/skills/{slug}/favourite", "parity", J, {"favourite": True}),
             ("favourite off", "PUT", f"/api/skills/{slug}/favourite", "parity", J, {"favourite": False}),
             ("favourite off again", "PUT", f"/api/skills/{slug}/favourite", "parity", J, {"favourite": False})]
+    claim, unknown = "09797397-2286-481d-8a10-593c81c8e2b3", "7f0c6a2e-1c1e-4c39-9b1a-1a2b3c4d5e6f"
+    out += [("admin claims", "GET", "/api/admin/reward-claims", "admin", {}, None),
+            ("admin claims as member", "GET", "/api/admin/reward-claims", "member", {}, None),
+            ("claim update same status", "PATCH", f"/api/admin/reward-claims/{claim}", "admin", J, {"status": "dispatched", "note": " posted "}),
+            ("claim update bad status", "PATCH", f"/api/admin/reward-claims/{claim}", "admin", J, {"status": "lost"}),
+            ("claim update unknown", "PATCH", f"/api/admin/reward-claims/{unknown}", "admin", J, {"status": "fulfilled"}),
+            ("claim update bad id", "PATCH", "/api/admin/reward-claims/x", "admin", J, {"status": "fulfilled"}),
+            ("claim update as member", "PATCH", f"/api/admin/reward-claims/{claim}", "member", J, {"status": "fulfilled"}),
+            ("milestone same values", "PUT", "/api/admin/milestones/trail-dog-starter", "admin", J,
+             {"title": "Trail Dog Starter", "threshold": 75, "reward": "Digital Badge + App Title"}),
+            ("milestone rank without threshold", "PUT", "/api/admin/milestones/trail-dog-starter", "admin", J,
+             {"title": "Trail Dog Starter", "reward": "Digital Badge + App Title"}),
+            ("milestone unknown", "PUT", "/api/admin/milestones/nope", "admin", J, {"title": "Ab", "reward": "Ab"}),
+            ("milestone invalid", "PUT", "/api/admin/milestones/trail-dog-starter", "admin", J, {"title": "A", "threshold": 0}),
+            ("milestone as member", "PUT", "/api/admin/milestones/trail-dog-starter", "member", J, {"title": "Ab", "reward": "Ab"})]
     d = ctx["mdogs"][0]
     for part in ("skills", "overview", "achievements", "rewards", "points-history"):
         out += [(f"admin views member's dog {part}", "GET", f"/api/dogs/{d}/{part}", "admin", {}, None),

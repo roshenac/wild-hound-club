@@ -157,7 +157,7 @@ def update_dog(request, dog_id: str):
     return m.dog_out({**doc, **data})
 
 
-@endpoint("DELETE", access="member", status=204)
+@endpoint("DELETE", access="member", status=204, bare_204=True)
 def delete_dog(request, dog_id: str):
     _get_dog(dog_id, {**request.member, "role": "member"})  # only the owner deletes
     file_ids = list(File.objects.filter(dog_id=dog_id).values_list("id", flat=True))

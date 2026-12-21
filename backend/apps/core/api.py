@@ -68,7 +68,8 @@ def exception_handler(exc, context):
 
 class Endpoint:
     def __init__(self, fn: Callable, method: str, access: str, body: Any, response: Any, status: int,
-                 query: Any, file_field: Optional[str]):
+                 query: Any, file_field: Optional[str], bare_204: bool = False):
+        self.bare_204 = bare_204
         self.fn, self.method, self.access, self.status = fn, method.upper(), access, status
         self.body = TypeAdapter(body) if body is not None else None
         self.response = TypeAdapter(response) if response is not None else None
@@ -78,10 +79,12 @@ class Endpoint:
 
 
 def endpoint(method: str, *, access: str = "public", body: Any = None, response: Any = None, status: int = 200,
-             query: Any = None, file: Optional[str] = None):
+             query: Any = None, file: Optional[str] = None, bare_204: bool = False):
     """access: public | clerk (valid session only) | member (signed-in member) | admin.
-    body/response/query: Pydantic models (or list[...] types). file: name of a required multipart file field."""
-    return lambda fn: Endpoint(fn, method, access, body, response, status, query, file)
+    body/response/query: Pydantic models (or list[...] types). file: name of a required multipart file field.
+    bare_204: the FastAPI handler returns an explicit Response(status_code=204), which carries no Content-Type;
+    a FastAPI handler that just returns None on a 204 route sends Content-Type: application/json (the default)."""
+    return lambda fn: Endpoint(fn, method, access, body, response, status, query, file, bare_204)
 
 
 def _parse_body(request, ep: Endpoint):
@@ -104,7 +107,10 @@ def _render(ep: Endpoint, result: Any):
         return result
     if ep.status == 204:
         resp = HttpResponse(status=204)
-        del resp["Content-Type"]  # FastAPI sends no Content-Type on 204 No Content
+        if ep.bare_204:
+            del resp["Content-Type"]
+        else:
+            resp["Content-Type"] = "application/json"
         return resp
     if ep.response is not None:
         data = ep.response.dump_python(ep.response.validate_python(result, from_attributes=True), mode="json")

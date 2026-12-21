@@ -62,3 +62,28 @@ def test_skill_favourite(client):
     assert not UserFavouriteSkill.objects.filter(user_id="user_member").exists()
     assert client.put("/api/skills/nope/favourite", {"favourite": True}, content_type=J, **H("user_member")).json() == {"detail": "Skill not found"}
     assert client.put(url, {"favourite": "maybe"}, content_type=J, **H("user_member")).status_code == 422
+
+
+def test_reward_admin(client):
+    from apps.data.models import Notification
+    seed_all()
+    signin(client, "user_admin"), signin(client, "user_member")
+    dog = new_dog(client, "user_member")
+    c = RewardClaim.objects.create(dog_id=dog["id"], owner_id="user_member", milestone_key_id="trail-dog-starter",
+                                   title="Trail Dog Starter", reward="Patch", physical=True, status="requested")
+    J = "application/json"
+    rows = client.get("/api/admin/reward-claims", **H("user_admin")).json()
+    assert (rows[0]["dog_name"], rows[0]["owner_name"], rows[0]["status"]) == ("Bramble", "Ann", "requested")
+    assert client.get("/api/admin/reward-claims", **H("user_member")).status_code == 403
+    url = f"/api/admin/reward-claims/{c.id}"
+    assert client.patch(url, {"status": "processing"}, content_type=J, **H("user_admin")).status_code == 204
+    assert Notification.objects.count() == 0  # only dispatched/fulfilled notify
+    assert client.patch(url, {"status": "dispatched", "note": " sent "}, content_type=J, **H("user_admin")).status_code == 204
+    client.patch(url, {"status": "dispatched"}, content_type=J, **H("user_admin"))  # same status again: no second notice
+    assert list(Notification.objects.values_list("text", flat=True)) == ["Your “Trail Dog Starter” reward is dispatched."]
+    assert RewardClaim.objects.get(id=c.id).updated_at is not None
+    r = client.put("/api/admin/milestones/trail-dog-starter", {"title": "Starter", "reward": "Badge"}, content_type=J, **H("user_admin"))
+    assert (r.status_code, r.json()) == (400, {"detail": "Rank milestones need a points threshold"})
+    assert client.put("/api/admin/milestones/trail-dog-starter", {"title": "Starter", "threshold": 80, "reward": "Badge"},
+                      content_type=J, **H("user_admin")).status_code == 204
+    assert Milestone.objects.get(key="trail-dog-starter").threshold == 80

@@ -180,7 +180,7 @@ def points_history(request, dog_id: str):
             for d in PointsEntry.objects.filter(dog_id=dog_id).order_by("-created_at")]
 
 
-@endpoint("PUT", access="member", body=FavouriteIn, status=204)
+@endpoint("PUT", access="member", body=FavouriteIn, status=204, bare_204=True)
 def favourite_skill(request, slug: str):
     """Favourite skills are per member (shared across all their dogs) and are listed first."""
     if not get_skill(slug, active_only=True):

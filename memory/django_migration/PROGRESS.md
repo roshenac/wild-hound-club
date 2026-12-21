@@ -294,3 +294,13 @@ served the browser calls. Earlier stages were confirmed this way.
 ## Next: Stage 3 (Training and rewards)
 - Skills on a dog (cards, overview, achievements), levels and stage checks, practice logs and media.
 - Points, passes, certificates, rewards and claims, the skill favourite, admin unlocks and approvals.
+
+### Stage 3, part 2: reward administration (3 endpoints, 40/158 total)
+- `GET /api/admin/reward-claims`, `PATCH /api/admin/reward-claims/{claim_id}`, `PUT /api/admin/milestones/{key}`: `apps/training/admin_rewards.py`.
+- Shared `apps/core/notify.py` (`notify`, `first_name`), to be reused by pods/community/bookings.
+- 204 headers: FastAPI sends `Content-Type: application/json` on a 204 when the handler returns None (38 routes), and no
+  Content-Type when it returns an explicit `Response(status_code=204)` (13 routes: dogs.py:84, pods.py x7, training.py x5).
+  Django `endpoint(..., status=204)` now defaults to the JSON header; pass `bare_204=True` for the explicit-Response ones.
+  This also fixed a silent Stage 1 header difference on `DELETE /api/admin/files/{id}`.
+- Evidence: parity training 75/75, core 47/47, members 82/82; pytest 38 passed, 4 skipped; React admin rewards screen
+  (claims list 200, milestone save 204) served by Django per access log, no console errors.

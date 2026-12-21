@@ -52,3 +52,34 @@
 5. Events, bookings and capacity, payments and fulfilment retry, refunds, the shop and stock.
 6. Everything else: reviews, favourites, reports and moderation, notifications, waitlist, contact, emergency and medical, packing, weather and geo caches, admin, export and purge, reminders.
 7. Remove motor and pymongo, update `.env.example`, write the deployment guide for self-hosted Postgres, run a full regression with the testing agent, and verify a restart reconnects.
+
+## Stage 1 — DONE (schema, migrations, seed)
+- Preview Postgres: PostgreSQL 15 (apt), run by supervisor program `postgres` (/etc/supervisor/conf.d/postgres.conf).
+  Role/password `wildhound`/`wildhound`; databases `wildhound` (app) and `wildhound_test` (pytest rebuilds it).
+  NOTE: apt packages and /etc live outside /app — if the pod is recreated, re-run the apt install + supervisor conf + CREATE ROLE/DATABASE.
+- `DATABASE_URL` in backend/.env (postgres://, postgresql:// and postgresql+asyncpg:// all accepted by lib/pg.py).
+- Code: `backend/orm/` (Base + 5 table modules, 48 tables), `backend/lib/pg.py` (engine, `get_session` dependency,
+  `session_scope()` for loops/scripts), `backend/alembic/` (async env, revision 0001), `backend/lib/seed_pg.py` + `backend/seed.py`.
+- Commands: `cd backend && alembic upgrade head && python seed.py` (seed is idempotent: ON CONFLICT DO NOTHING).
+- Tests: `backend/tests/test_pg_stage1_schema.py` (fresh upgrade, no drift, idempotent seed, integrity rules).
+- The running app is STILL on MongoDB (lib/db.py untouched). Stages 2–6 switch routers over one area at a time.
+
+### Schema decisions the later stages must follow
+- UUID columns are `UUID(as_uuid=False)`: Python sees plain `str`, so route params / Pydantic ids need no conversion.
+- Every datetime column is timestamptz (Base.type_annotation_map) → aware UTC datetimes; no naive/aware TypeErrors.
+- Natural text keys: users.user_id (Clerk ID), skills.slug, milestones.key, app_config.key, shop_products.id ("whc-mug").
+- Arrays → link tables: packs.member_ids → `pack_members`; pack_walks.responses → `pack_walk_responses`;
+  pack message photos → `pack_message_photos`; users.favourite_skills → `user_favourite_skills`;
+  product sizes dict → `shop_product_sizes`; order lines → `shop_order_lines`; training_logs.media → `files.log_id`.
+- walk_bookings + assessment_bookings → one `event_bookings` table with `kind`. booking_locks is gone: lock the
+  event row (`SELECT ... FOR UPDATE`) while counting/creating bookings.
+- Money: shop orders/lines store integer pence (`subtotal_pence`, `delivery_pence`, `total_pence`, `unit_pence`);
+  API models still return *_gbp = pence / 100.
+- payment_transactions: shop cart snapshot `lines` goes in `meta` JSONB (`meta["lines"]`).
+- JSONB only in: app_config.value ("main" holds the old Mongo config doc), site_content.data, skills.stages,
+  weather_cache.data, packs.meeting_point (computed cache), reward_claims.address, payment_transactions.meta, adventures.route.
+- geo_cache is columns (q PK, name, lat, lng; NULL lat/lng = negative cache).
+- Purge: `DELETE FROM users` cascades owned rows; payment_transactions/shop_orders/files keep rows with user NULL
+  (files also get purged=true first so storage objects can be cleaned).
+- waitlist: partial unique index on email WHERE NOT removed (upsert via ON CONFLICT (email) WHERE NOT removed).
+  waitlist_attempts TTL: delete rows older than 24h when inserting.

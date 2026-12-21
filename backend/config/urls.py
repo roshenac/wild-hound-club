@@ -10,6 +10,7 @@ from apps.community.chat import urlpatterns as chat_urls
 from apps.community.pod_admin import urlpatterns as pod_admin_urls
 from apps.community.packs import urlpatterns as pack_urls
 from apps.community.pack_admin import urlpatterns as pack_admin_urls
+from apps.explore.adventures import urlpatterns as adventure_urls
 from apps.community.pack_walks import urlpatterns as pack_walk_urls
 from apps.community.weather import urlpatterns as weather_urls
 from apps.commerce.shop import urlpatterns as shop_urls
@@ -39,6 +40,7 @@ urlpatterns = [
     *pod_admin_urls,
     *pack_urls,
     *pack_admin_urls,
+    *adventure_urls,
     *pack_walk_urls,
     *weather_urls,
     *shop_urls,

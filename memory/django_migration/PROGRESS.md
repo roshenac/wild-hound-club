@@ -474,3 +474,15 @@ exactly-once through the shared `payment_transactions` claim, so either app can 
   admin Walks & assessments, Shop and stuck payments. Paying on Stripe's hosted page with a test card was not
   automated (its card fields are inside Stripe's own frames); the paid path is proven by signed webhook events.
 - Test records created by these runs are deleted; the parity account's terms acceptance is put back as it was.
+
+## Stage 6: Explore, guide, ops and jobs (in progress)
+### Slice A: adventures (7). 140/158
+- `apps/explore/adventures.py`: member list with favourites and approved-review ratings, favourite/unfavourite,
+  admin list/create/update/soft-delete with the file-library image check.
+- Evidence: parity `explore` 32/32 (reads for 4 callers, 15 refusals/validations, TEST_ adventure flow: create,
+  favourite twice, hide, favourite refused while hidden, unfavourite, delete). React on Django: member saves and
+  un-saves a TEST_ adventure on /explore, survives reload, no errors; the TEST_ adventure is deleted afterwards.
+- Parity tokens: `python tests/clerk_helper.py <email> <role> <name>` (see memory/test_credentials.md) for member,
+  member2, parity and admin before each parity run (they expire).
+- Next: reviews (5), guide (7), contact (1), waiting list (5), then the job cut-over (reminders, pack matching,
+  pod housekeeping, fulfilment retry) to Celery with each FastAPI loop switched off in the same change.

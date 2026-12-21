@@ -1119,6 +1119,61 @@ def core_flows(base) -> list:
     return out
 
 
+def explore_cases(ctx):
+    J, x = {"Content-Type": "application/json"}, "7f0c6a2e-0000-4c39-9b1a-1a2b3c4d5e6f"
+    out = []
+    for who in ("member", "parity", "admin", None):
+        out += [(f"adventures {who}", "GET", "/api/adventures", who, {}, None),
+                (f"admin adventures {who}", "GET", "/api/admin/adventures", who, {}, None)]
+    base = {"title": "TEST_ x"}
+    out += [("fav unknown", "PUT", f"/api/adventures/{x}/favourite", "member", {}, None),
+            ("fav bad id", "PUT", "/api/adventures/nope/favourite", "member", {}, None),
+            ("unfav bad id", "DELETE", "/api/adventures/nope/favourite", "member", {}, None),
+            ("fav anon", "PUT", f"/api/adventures/{x}/favourite", None, {}, None),
+            ("create not admin", "POST", "/api/admin/adventures", "member", J, base),
+            ("create empty title", "POST", "/api/admin/adventures", "admin", J, {"title": ""}),
+            ("create http map", "POST", "/api/admin/adventures", "admin", J, {**base, "map_url": "http://x"}),
+            ("create bad pin", "POST", "/api/admin/adventures", "admin", J, {**base, "lat": 10, "lng": 50}),
+            ("create bad difficulty", "POST", "/api/admin/adventures", "admin", J, {**base, "difficulty": "insane"}),
+            ("create bad image", "POST", "/api/admin/adventures", "admin", J, {**base, "image_file_id": x}),
+            ("create bad json", "POST", "/api/admin/adventures", "admin", J, "{"),
+            ("update unknown", "PUT", f"/api/admin/adventures/{x}", "admin", J, base),
+            ("update bad id", "PUT", "/api/admin/adventures/nope", "admin", J, base),
+            ("delete unknown", "DELETE", f"/api/admin/adventures/{x}", "admin", {}, None),
+            ("delete not admin", "DELETE", f"/api/admin/adventures/{x}", "member", {}, None)]
+    return out
+
+
+def explore_flows(base) -> list:
+    """Adventures on TEST_ records only; the member's own favourites on other adventures are left untouched."""
+    A, M, J = tok("admin"), tok("member"), {"Content-Type": "application/json"}
+    req = lambda m, path, who, **kw: httpx.request(m, base + path, timeout=60, headers={**RUN_IP, **J, **who}, **kw)  # noqa: E731
+    out, adv = [], ""
+    try:
+        body = {"title": "TEST_ parity fell", "area": "Lakes", "difficulty": "challenging", "distance_km": 12.5, "duration_hours": 5,
+                "map_url": "https://maps.example/x", "lat": 54.5, "lng": -3.0, "route": [[54.5, -3.0], [54.51, -3.01]]}
+        r = req("POST", "/api/admin/adventures", A, json=body)
+        adv = r.json().get("id", "")
+        out.append(("create", r.status_code, norm(r.json(), (adv,))))
+        mine = lambda: norm([a for a in req("GET", "/api/adventures", M).json() if a["id"] == adv], (adv,))  # noqa: E731
+        out.append(("member sees it", mine()))
+        r = req("PUT", f"/api/adventures/{adv}/favourite", M)
+        out.append(("favourite", r.status_code, r.headers.get("content-type"), mine()))
+        out.append(("favourite again", req("PUT", f"/api/adventures/{adv}/favourite", M).status_code, mine()))
+        r = req("PUT", f"/api/admin/adventures/{adv}", A, json={**body, "title": "TEST_ parity fell 2", "active": False, "route": []})
+        out.append(("update hidden", r.status_code, norm(r.json(), (adv,)), mine()))
+        out.append(("fav hidden", req("PUT", f"/api/adventures/{adv}/favourite", M).json()))
+        out.append(("admin lists hidden", norm([a for a in req("GET", "/api/admin/adventures", A).json() if a["id"] == adv], (adv,))))
+        r = req("DELETE", f"/api/adventures/{adv}/favourite", M)
+        out.append(("unfavourite", r.status_code, sql(f"select count(*) from adventure_favourites where adventure_id = '{adv}'")))
+        r = req("DELETE", f"/api/admin/adventures/{adv}", A)
+        out.append(("delete", r.status_code, r.headers.get("content-type"), req("PUT", f"/api/admin/adventures/{adv}", A, json=body).json(),
+                    [a for a in req("GET", "/api/admin/adventures", A).json() if a["id"] == adv]))
+    finally:
+        sql("delete from adventures where title like 'TEST\\_ parity fell%'")
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--fastapi", default="http://127.0.0.1:8001")
@@ -1150,7 +1205,7 @@ def main():
         ctx.update(dog=mdogs[0]["id"], m2dog=m2dogs[0]["id"] if m2dogs else "7f0c6a2e-0000-4c39-9b1a-1a2b3c4d5e6f",
                    uid=httpx.get(a.fastapi + "/api/me", headers=tok("member"), timeout=30).json()["user_id"],
                    m2=httpx.get(a.fastapi + "/api/me", headers=tok("member2"), timeout=30).json()["user_id"])
-    cases = {"core": core_cases, "members": members_cases, "training": training_cases, "pods": pods_cases, "packs": packs_cases, "packs2": pack_review_cases, "shop": shop_cases, "commerce": commerce_cases}[a.group](ctx)
+    cases = {"core": core_cases, "members": members_cases, "training": training_cases, "pods": pods_cases, "packs": packs_cases, "packs2": pack_review_cases, "shop": shop_cases, "commerce": commerce_cases, "explore": explore_cases}[a.group](ctx)
     failures = 0
     for name, method, path, who, headers, body in cases:
         f, d = call(a.fastapi, method, path, who, headers, body), call(a.django, method, path, who, headers, body)
@@ -1163,7 +1218,7 @@ def main():
             diffs.append(f"body {str(f[1])[:300]} vs {str(d[1])[:300]}")
         diffs += [f"header {k}: {f[2].get(k)!r} vs {d[2].get(k)!r}" for k in sorted(set(f[2]) | set(d[2])) if f[2].get(k) != d[2].get(k)]
         print(f"DIFF  {name}: " + " | ".join(diffs))
-    flows = {"core": core_flows, "members": members_flows, "training": training_flows, "pods": pods_flows, "packs": packs_flows, "packs2": packs2_flows, "shop": shop_flows, "commerce": commerce_flows}[a.group]
+    flows = {"core": core_flows, "members": members_flows, "training": training_flows, "pods": pods_flows, "packs": packs_flows, "packs2": packs2_flows, "shop": shop_flows, "commerce": commerce_flows, "explore": explore_flows}[a.group]
     if True:
         for (name, *fv), (_, *dv) in zip(flows(a.fastapi), flows(a.django)):
             cases.append(name)

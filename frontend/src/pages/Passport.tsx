@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Award, BadgeCheck, Download, Footprints, Mountain, Repeat, Route, ScanSearch, Star, Trophy } from "lucide-react";
+import { Award, BadgeCheck, Download, Footprints, Mountain, Repeat, Route, Star, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { downloadCertificate } from "@/lib/certificate";
-import { EmptyState, PageHeader, Panel, PhaseNote, ProgressBar } from "@/components/ui-kit";
+import { downloadCertificate, downloadSkillCertificate } from "@/lib/certificate";
+import { EmptyState, PageHeader, Panel, ProgressBar } from "@/components/ui-kit";
 import { apiGet } from "@/lib/api";
 import { useActiveDog } from "@/lib/hooks";
 import type { Achievement, TrainingLog } from "@/lib/types";
@@ -13,7 +13,6 @@ const BADGES = [
   { badge: "pack-starter", title: "Pack Starter", how: "Get matched with your first pack", icon: Footprints },
   { badge: "hill-hound", title: "Hill Hound", how: "Attend your first hill walk", icon: Mountain },
   { badge: "consistency-club", title: "Consistency Club", how: "Complete 10 training sessions", icon: Repeat },
-  { badge: "scent-explorer", title: "Scent Explorer", how: "Attend a mantrailing session", icon: ScanSearch },
   { badge: "wild-hound-graduate", title: "Wild Hound Graduate", how: "Complete a four-week training challenge", icon: Trophy },
   { badge: "skill-master", title: "Skill Master", how: "Complete all four levels of a training skill", icon: Award },
   { badge: "stretch-star", title: "Stretch Star", how: "Complete an optional Stretch Goal", icon: Star },
@@ -68,12 +67,18 @@ export default function Passport() {
               <ol className="grid gap-2">
                 {earned!.map((a) => {
                   const podId = a.badge === "wild-hound-graduate" ? a.key.split(":")[1] : null;
+                  const skillSlug = a.badge === "skill-master" ? a.key.split(":")[2] : null;
                   return (
                     <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-tan p-3 text-sm" data-testid={`passport-history-${a.id}`}>
                       <span className="font-medium text-forest">
                         {a.title} <span className="font-normal text-sage">· {a.detail}</span>
                       </span>
                       <span className="flex items-center gap-3">
+                        {skillSlug && (
+                          <Button size="sm" variant="outline" onClick={() => void downloadSkillCertificate(activeDog.id, skillSlug, activeDog.name)} data-testid={`passport-skill-certificate-${a.id}`}>
+                            <Download className="size-3.5" /> Certificate
+                          </Button>
+                        )}
                         {podId && (
                           <Button size="sm" variant="outline" onClick={() => void downloadCertificate(podId, activeDog.name)} data-testid={`passport-certificate-${a.id}`}>
                             <Download className="size-3.5" /> Certificate
@@ -87,7 +92,6 @@ export default function Passport() {
               </ol>
             )}
           </Panel>
-          <PhaseNote>Scent Explorer is awarded once mantrailing sessions are added.</PhaseNote>
         </>
       )}
     </div>

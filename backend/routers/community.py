@@ -276,6 +276,43 @@ async def admin_remove_member(pack_id: str, user_id: str, admin: dict = Depends(
     return await _pack_out({**p, "member_ids": ids}, admin)
 
 
+@router.get("/admin/packs/available", response_model=list[PackMember])
+async def admin_available(admin: dict = Depends(require_role("admin"))):
+    """Opted-in members not in any draft or approved pack this month (for adding to a draft)."""
+    taken = {uid for p in await db.packs.find({"month": month_key(), "status": {"$in": ["draft", "approved"]}},
+                                              {"_id": 0, "member_ids": 1}).to_list(5000) for uid in p["member_ids"]}
+    free = [c for c in await _candidates() if c["user_id"] not in taken]
+    return await _members({"member_ids": [c["user_id"] for c in free]}, admin)
+
+
+@router.post("/admin/packs/{pack_id}/add/{user_id}", response_model=Pack)
+async def admin_add_member(pack_id: str, user_id: str, admin: dict = Depends(require_role("admin"))):
+    """Adds a member to a draft pack; if they're in another draft this month they are moved."""
+    p = await db.packs.find_one({"id": pack_id, "status": "draft"}, {"_id": 0})
+    if not p:
+        raise HTTPException(404, "Draft pack not found")
+    if user_id in p["member_ids"]:
+        raise HTTPException(409, "Already in this pack")
+    if len(p["member_ids"]) >= MAX_PACK:
+        raise HTTPException(409, f"Packs have at most {MAX_PACK} members")
+    cand = next((c for c in await _candidates() if c["user_id"] == user_id), None)
+    if not cand:
+        raise HTTPException(409, "This member isn't opted in to pack matching")
+    if await db.packs.find_one({"month": p["month"], "status": "approved", "member_ids": user_id}):
+        raise HTTPException(409, "This member is already in an approved pack this month")
+    others = {c["user_id"]: c for c in await _candidates() if c["user_id"] in p["member_ids"]}
+    for uid, o in others.items():
+        if not _safe_together(cand, o):
+            u = await db.users.find_one({"user_id": uid}, {"_id": 0, "first_name": 1}) or {}
+            raise HTTPException(409, f"Not a safe dog match with {u.get('first_name') or 'a member'}'s dog (reactivity)")
+    await db.packs.update_many({"month": p["month"], "status": "draft", "id": {"$ne": pack_id}}, {"$pull": {"member_ids": user_id}})
+    ids = [*p["member_ids"], user_id]
+    note = "Edited by the Wild Hound team"
+    reasons = p.get("reasons", []) + ([note] if note not in p.get("reasons", []) else [])
+    await db.packs.update_one({"id": pack_id}, {"$set": {"member_ids": ids, "reasons": reasons}})
+    return await _pack_out({**p, "member_ids": ids, "reasons": reasons}, admin)
+
+
 @router.post("/admin/packs/{pack_id}/{decision}", response_model=Pack)
 async def admin_decide(pack_id: str, decision: str, admin: dict = Depends(require_role("admin"))):
     if decision not in ("approve", "reject"):

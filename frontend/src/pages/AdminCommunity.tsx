@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { EmptyState, Panel } from "@/components/ui-kit";
 import { apiDelete, apiGet, apiPost, apiPut, errorMessage } from "@/lib/api";
 import { DIFF, PackMembers } from "@/pages/Community";
-import type { Adventure, AdventureIn, AdminFile, Difficulty, Pack, RunOut } from "@/lib/types";
+import type { Adventure, AdventureIn, AdminFile, Difficulty, Pack, PackMember, RunOut } from "@/lib/types";
 
 const NONE = "__none__";
 const EMPTY: AdventureIn = { title: "", area: "", terrain: "", difficulty: "moderate", distance_km: 0, duration_hours: 0, dog_suitability: "", description: "", map_url: "", image_file_id: null, active: true };
@@ -79,10 +79,41 @@ function AdventureDialog({ adv, onClose }: { adv: Adventure | "new"; onClose: ()
   );
 }
 
+function AddMember({ pack, drafts }: { pack: Pack; drafts: Pack[] }) {
+  const qc = useQueryClient();
+  const { data: available } = useQuery({ queryKey: ["admin-packs-available"], queryFn: () => apiGet<PackMember[]>("/admin/packs/available") });
+  const add = useMutation({
+    mutationFn: (uid: string) => apiPost<Pack>(`/admin/packs/${pack.id}/add/${uid}`),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["admin-packs"] });
+      await qc.invalidateQueries({ queryKey: ["admin-packs-available"] });
+      toast.success("Pack updated");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const movers = drafts.filter((d) => d.id !== pack.id).flatMap((d) => d.members.map((m) => ({ m, from: d.name })));
+  const options = [...(available ?? []).map((m) => ({ m, from: "" })), ...movers];
+  const label = Object.fromEntries(options.map((o) => [o.m.user_id, `${o.m.first_name} ${o.m.area}${o.from ? ` — move from ${o.from}` : " — not in a pack"}`]));
+  if (pack.members.length >= 5 || options.length === 0) return null;
+  return (
+    <Select value={NONE} onValueChange={(v: string) => v !== NONE && add.mutate(v)}>
+      <SelectTrigger size="sm" className="w-full sm:w-80" data-testid={`admin-pack-add-${pack.id}`}>
+        <SelectValue>{() => (add.isPending ? "Updating…" : "Add or move a member here…")}</SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((o) => <SelectItem key={o.m.user_id} value={o.m.user_id}>{label[o.m.user_id]}</SelectItem>)}
+      </SelectContent>
+    </Select>
+  );
+}
+
 function PackReview() {
   const qc = useQueryClient();
   const { data: packs, isError } = useQuery({ queryKey: ["admin-packs"], queryFn: () => apiGet<Pack[]>("/admin/packs") });
-  const refresh = () => qc.invalidateQueries({ queryKey: ["admin-packs"] });
+  const refresh = async () => {
+    await qc.invalidateQueries({ queryKey: ["admin-packs"] });
+    await qc.invalidateQueries({ queryKey: ["admin-packs-available"] });
+  };
   const run = useMutation({
     mutationFn: () => apiPost<RunOut>("/admin/packs/run"),
     onSuccess: async (r) => { await refresh(); toast.success(`${r.drafts} draft pack(s) for ${r.month}: ${r.matched} matched, ${r.unmatched} not matched`); },
@@ -121,6 +152,7 @@ function PackReview() {
                 </Button>
               ))}
             </div>
+            <div className="mt-2"><AddMember pack={p} drafts={drafts} /></div>
           </div>
         ))}
       </div>

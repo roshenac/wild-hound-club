@@ -384,3 +384,27 @@ async def admin_unlock(dog_id: str, body: UnlockIn, admin: dict = Depends(requir
     await _award(dog, f"unlock:{dog_id}:{skill['slug']}", int(cfg.get("unlock_skill_points", 10)), f"Unlocked {skill['name']}")
     await notify(dog["owner_id"], f"{skill['name']} is now unlocked for {dog['name']}.", f"/skills/{skill['slug']}")
     return {"ok": True}
+
+
+@router.get("/dogs/{dog_id}/skills/{slug}/certificate")
+async def skill_certificate(dog_id: str, slug: str, me: dict = Depends(current_member)):
+    """Skill Master certificate for the caller's own dog once all four formal levels are complete."""
+    from lib.certificate import render_certificate
+    dog = await _own_dog(dog_id, me)
+    skill = await db.skills.find_one({"slug": slug}, {"_id": 0})
+    passed = await db.skill_passes.find_one({"dog_id": dog_id, "skill_slug": slug}, {"_id": 0})
+    if not skill:
+        raise HTTPException(404, "Skill not found")
+    if not passed:
+        raise HTTPException(403, "The certificate unlocks once all four levels of this skill are complete")
+    owner_doc = me if dog["owner_id"] == me["user_id"] else (await db.users.find_one({"user_id": dog["owner_id"]}, {"_id": 0}) or {})
+    owner = " ".join(x for x in [owner_doc.get("first_name"), owner_doc.get("last_name")] if x) or "their owner"
+    done = passed.get("created_at") or passed.get("passed_at") or datetime.now(timezone.utc)
+    pdf = await run_in_threadpool(
+        render_certificate, dog_name=dog["name"], owner_name=owner, pod_name=skill["name"],
+        category="Level 1 Foundation · Level 2 Developing · Level 3 Advanced · Level 4 Mastery", weeks=0,
+        completed_at=done, certificate_id=passed.get("id", f"{dog_id}{slug}"),
+        line=f"trained by {owner}, has mastered all four levels of the skill", badge="SKILL MASTER")
+    safe = "".join(ch for ch in dog["name"] if ch.isalnum() or ch in "-_") or "dog"
+    return Response(content=pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="wild-hound-{slug}-{safe}.pdf"'})

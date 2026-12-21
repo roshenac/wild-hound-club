@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, Clock, Lock, NotebookPen } from "lucide-react";
+import { ArrowLeft, Check, Clock, Download, Lock, NotebookPen } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -9,6 +9,7 @@ import { LogDialog } from "@/components/LogDialog";
 import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
 import { apiGet, apiPost, apiPut, errorMessage } from "@/lib/api";
 import { useActiveDog } from "@/lib/hooks";
+import { downloadSkillCertificate } from "@/lib/certificate";
 import type { SkillProgress, StageState } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -71,7 +72,14 @@ export default function SkillDetail() {
       )}
       {p?.passed && (
         <Panel className="mb-4 bg-forest text-cream" testId="skill-passed-banner">
-          <p className="font-heading text-lg">Skill Master — {activeDog?.name} has passed {p.skill.name}.</p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="font-heading text-lg">Skill Master — {activeDog?.name} has passed {p.skill.name}.</p>
+            {activeDog && (
+              <Button variant="secondary" size="sm" onClick={() => void downloadSkillCertificate(activeDog.id, p.skill.slug, activeDog.name)} data-testid="skill-certificate-button">
+                <Download className="size-4" /> Download certificate
+              </Button>
+            )}
+          </div>
         </Panel>
       )}
       <ol className="relative grid gap-4 border-l-2 border-cream pl-5" data-testid="skill-stages">

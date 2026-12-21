@@ -37,7 +37,8 @@ def _mountains(c: canvas.Canvas, cx: float, cy: float, s: float) -> None:
 
 
 def render_certificate(*, dog_name: str, owner_name: str, pod_name: str, category: str,
-                       weeks: int, completed_at: datetime, certificate_id: str) -> bytes:
+                       weeks: int, completed_at: datetime, certificate_id: str,
+                       line: str | None = None, badge: str = "WILD HOUND GRADUATE") -> bytes:
     buf = io.BytesIO()
     w, h = landscape(A4)
     c = canvas.Canvas(buf, pagesize=(w, h))
@@ -81,7 +82,7 @@ def render_certificate(*, dog_name: str, owner_name: str, pod_name: str, categor
 
     c.setFillColor(SAGE)
     c.setFont("Times-Roman", 14)
-    c.drawCentredString(w / 2, h - 334, f"trained by {owner_name}, has completed the {weeks}-week Training Pod challenge")
+    c.drawCentredString(w / 2, h - 334, line or f"trained by {owner_name}, has completed the {weeks}-week Training Pod challenge")
 
     c.setFillColor(FOREST)
     size = _fit(c, pod_name, "Times-Bold", 24, w - 200)
@@ -96,7 +97,7 @@ def render_certificate(*, dog_name: str, owner_name: str, pod_name: str, categor
     c.roundRect(w / 2 - 105, h - 440, 210, 28, 14, stroke=0, fill=1)
     c.setFillColor(CREAM)
     c.setFont("Helvetica-Bold", 11)
-    c.drawCentredString(w / 2, h - 430, "WILD HOUND GRADUATE")
+    c.drawCentredString(w / 2, h - 430, badge)
 
     # footer
     c.setFillColor(SAGE)

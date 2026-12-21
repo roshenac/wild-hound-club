@@ -20,7 +20,7 @@ from starlette.concurrency import run_in_threadpool
 from lib.auth import current_member, require_role
 from lib.db import db
 from lib.progress import unlocked_slugs
-from models.core import SkillDetail, Stage, UTCDateTime
+from models.core import FavouriteIn, SkillDetail, Stage, UTCDateTime
 from models.pods import LogMedia, PracticeLogIn, TrainingLog
 from routers.pods import MEDIA_TYPES, MAX_VIDEO_BYTES, _first_name, notify
 from storage import APP_NAME, get_object, put_object
@@ -286,6 +286,25 @@ async def edit_skill(slug: str, body: SkillEdit, _: dict = Depends(require_role(
 # ---------- practice logs ----------
 def _log_query(me: dict) -> dict:
     return {"owner_id": me["user_id"], "is_deleted": {"$ne": True}}
+
+
+@router.put("/skills/{slug}/favourite", status_code=204)
+async def favourite_skill(slug: str, body: FavouriteIn, me: dict = Depends(current_member)):
+    """Favourite skills are per member (shared across all their dogs) and are listed first."""
+    if not await db.skills.find_one({"slug": slug, "active": True}):
+        raise HTTPException(404, "Skill not found")
+    op = "$addToSet" if body.favourite else "$pull"
+    await db.users.update_one({"user_id": me["user_id"]}, {op: {"favourite_skills": slug}})
+    return Response(status_code=204)
+
+
+@router.delete("/training-logs/{log_id}", status_code=204)
+async def delete_log(log_id: str, me: dict = Depends(current_member)):
+    res = await db.training_logs.update_one({"id": log_id, "owner_id": me["user_id"], "is_deleted": {"$ne": True}},
+                                            {"$set": {"is_deleted": True, "deleted_at": datetime.now(timezone.utc)}})
+    if not res.matched_count:
+        raise HTTPException(404, "Session not found")
+    return Response(status_code=204)
 
 
 @router.get("/training-logs", response_model=list[TrainingLog])

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { skillBadgeSrc } from "@/components/SkillBadges";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, Clock, Download, Lock, NotebookPen, Share2, Undo2 } from "lucide-react";
@@ -83,7 +84,10 @@ export default function SkillDetail() {
       {p?.passed && (
         <Panel className="mb-4 bg-forest text-cream" testId="skill-passed-banner">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="font-heading text-lg">Skill Master — {activeDog?.name} has passed {p.skill.name}.</p>
+            <div className="flex items-center gap-3">
+              <img src={skillBadgeSrc(p.skill.slug)} alt={`${p.skill.name} badge`} className="size-16 animate-rise rounded-full ring-2 ring-cream/40" data-testid="skill-passed-badge" />
+              <p className="font-heading text-lg">Skill Master — {activeDog?.name} has passed {p.skill.name} and earned its badge.</p>
+            </div>
             {activeDog && (
               <Button variant="secondary" size="sm" onClick={() => void downloadSkillCertificate(activeDog.id, p.skill.slug, activeDog.name)} data-testid="skill-certificate-button">
                 <Download className="size-4" /> Download certificate

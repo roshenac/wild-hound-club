@@ -62,6 +62,7 @@ export interface SkillCard {
   description: string;
   requires_all_previous: boolean;
   status: SkillStatus;
+  is_favourite: boolean;
 }
 
 export interface SkillDetail {
@@ -484,6 +485,8 @@ export interface Product {
   image_file_id: string | null;
   sizes: Record<string, number>; // size -> stock; empty = one size
   members_only: boolean;
+  requires_skill: string | null; // sew-on patch: buyable once one of your dogs passed this skill
+  can_buy: boolean;
 }
 
 export interface ProductIn {
@@ -495,6 +498,7 @@ export interface ProductIn {
   image_file_id: string | null;
   sizes: Record<string, number>;
   members_only: boolean;
+  requires_skill: string | null;
 }
 
 export const SIZES = ["XS", "S", "M", "L", "XL", "XXL"] as const;
@@ -692,6 +696,7 @@ export interface PackMember {
   temperament: Temperament | null;
   behaviour_notes: string;
   is_me: boolean;
+  waiting_since: string | null; // admin view: missed out on a pack since this month (matched first next run)
 }
 
 export interface Pack {

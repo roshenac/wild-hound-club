@@ -159,7 +159,7 @@ function AddMember({ pack, drafts }: { pack: Pack; drafts: Pack[] }) {
   });
   const movers = drafts.filter((d) => d.id !== pack.id).flatMap((d) => d.members.map((m) => ({ m, from: d.name })));
   const options = [...(available ?? []).map((m) => ({ m, from: "" })), ...movers];
-  const label = Object.fromEntries(options.map((o) => [o.m.user_id, `${o.m.first_name} ${o.m.area}${o.from ? ` — move from ${o.from}` : " — not in a pack"}`]));
+  const label = Object.fromEntries(options.map((o) => [o.m.user_id, `${o.m.first_name} ${o.m.area}${o.from ? ` — move from ${o.from}` : o.m.waiting_since ? ` — waiting since ${o.m.waiting_since}` : " — not in a pack"}`]));
   if (pack.members.length >= 5 || options.length === 0) return null;
   return (
     <Select value={NONE} onValueChange={(v: string) => v !== NONE && add.mutate(v)}>
@@ -190,6 +190,8 @@ function PackReview() {
     onSuccess: async () => { await refresh(); toast.success("Pack updated"); },
     onError: (e) => toast.error(errorMessage(e)),
   });
+  const { data: available } = useQuery({ queryKey: ["admin-packs-available"], queryFn: () => apiGet<PackMember[]>("/admin/packs/available") });
+  const waiting = (available ?? []).filter((m) => m.waiting_since);
   const drafts = (packs ?? []).filter((p) => p.status === "draft");
   const decided = (packs ?? []).filter((p) => p.status !== "draft").slice(0, 20);
   return (
@@ -198,7 +200,20 @@ function PackReview() {
         <h2 className="text-lg font-semibold text-forest">Pack matching</h2>
         <Button size="sm" className="ml-auto" disabled={run.isPending} onClick={() => run.mutate()} data-testid="admin-packs-run-button">{run.isPending ? "Matching…" : "Run matching now"}</Button>
       </div>
-      <p className="mb-3 text-xs text-sage">Drafts are created automatically on the 1st of each month (re-running replaces this month's drafts). Members are only notified when you approve a pack.</p>
+      <p className="mb-3 text-xs text-sage">Drafts are created automatically on the 1st of each month (re-running replaces this month's drafts). Members are only notified when you approve a pack. Anyone who can't be matched is told straight away and goes first next month.</p>
+      {waiting.length > 0 && (
+        <div className="mb-3 rounded-xl border border-[#E3C56B] bg-[#FBEFC6]/60 p-3" data-testid="admin-packs-waiting">
+          <b className="text-sm text-forest">Waiting for a pack ({waiting.length})</b>
+          <p className="text-xs text-sage">Not enough members near them yet. Add them to a draft below by hand, or they'll be matched first next month.</p>
+          <ul className="mt-2 flex flex-wrap gap-1.5">
+            {waiting.map((m) => (
+              <li key={m.user_id} className="rounded-full bg-white px-2.5 py-1 text-xs text-forest" data-testid={`admin-pack-waiting-${m.user_id}`}>
+                {m.first_name}{m.area ? ` · ${m.area}` : ""} <span className="text-sage">since {m.waiting_since}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {isError && <EmptyState>Packs couldn't load.</EmptyState>}
       {packs && drafts.length === 0 && <EmptyState testId="admin-packs-empty">No draft packs to review.</EmptyState>}
       <div className="grid gap-3">

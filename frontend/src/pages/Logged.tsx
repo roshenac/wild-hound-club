@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LEVEL_LABEL, LogDialog, LogMediaView, OUTCOMES } from "@/components/LogDialog";
 import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
-import { apiGet, apiPost, errorMessage } from "@/lib/api";
+import { apiDelete, apiGet, apiPost, errorMessage } from "@/lib/api";
 import { useActiveDog } from "@/lib/hooks";
 import { usePendingLogs } from "@/lib/offline";
 import type { SkillRef, TrainingLog } from "@/lib/types";
@@ -52,6 +52,16 @@ export default function Logged() {
       toast.success(`${selected.size} log${selected.size === 1 ? "" : "s"} deleted`);
       setSelected(new Set());
       setSelecting(false);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
+  const delOne = useMutation({
+    mutationFn: (id: string) => apiDelete(`/training-logs/${id}`),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["training-logs"] });
+      await qc.invalidateQueries({ queryKey: ["pod-sessions"] });
+      toast.success("Session deleted");
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -205,9 +215,16 @@ export default function Logged() {
                       )}
                     </div>
                     {!selecting && (
-                      <Button size="icon-sm" variant="ghost" aria-label="Edit log" onClick={() => setEditing(l)} data-testid={`logged-edit-${l.id}`}>
-                        <Pencil className="size-4" />
-                      </Button>
+                      <div className="flex shrink-0 gap-0.5">
+                        <Button size="icon-sm" variant="ghost" aria-label="Edit log" onClick={() => setEditing(l)} data-testid={`logged-edit-${l.id}`}>
+                          <Pencil className="size-4" />
+                        </Button>
+                        <Button size="icon-sm" variant="ghost" aria-label="Delete log" className="text-brick hover:bg-brick/10" disabled={delOne.isPending}
+                          onClick={() => window.confirm(`Delete this ${format(new Date(l.date), "d MMM")} session for ${l.dog_name}?`) && delOne.mutate(l.id)}
+                          data-testid={`logged-delete-${l.id}`}>
+                          <Trash2 className="size-4" />
+                        </Button>
+                      </div>
                     )}
                   </div>
                 </li>

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Backpack, Check, CloudSun, Download, Lock, Printer, RotateCcw, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MedicalCardPanel } from "@/components/MedicalCardPanel";
@@ -86,7 +86,7 @@ function weatherKit(w: Weather): { ids: string[]; reasons: string[] } {
   return { ids: [...ids], reasons };
 }
 
-function WeatherKit({ checked, onApply, pending }: { checked: string[]; onApply: (ids: string[]) => void; pending: boolean }) {
+function WeatherKit({ checked, onKit }: { checked: string[]; onKit: (ids: string[]) => void }) {
   const [params] = useSearchParams();
   const { data: bookings } = useQuery({ queryKey: ["bookings"], queryFn: () => apiGet<Booking[]>("/bookings") });
   const upcoming = (bookings ?? []).filter((b) => b.status === "confirmed" && new Date(b.start_at) > new Date())
@@ -95,8 +95,10 @@ function WeatherKit({ checked, onApply, pending }: { checked: string[]; onApply:
   const sel = upcoming.find((b) => b.id === (picked ?? params.get("booking"))) ?? upcoming[0];
   const q = sel ? new URLSearchParams({ at: sel.start_at, place: sel.location }) : null;
   const { data: w, isLoading } = useQuery({ queryKey: ["weather", q?.toString()], queryFn: () => apiGet<Weather>(`/weather?${q}`), enabled: !!q, staleTime: 30 * 60_000, retry: false });
-  if (!upcoming.length) return null;
   const kit = w?.available ? weatherKit(w) : null;
+  const kitKey = kit?.ids.join(",") ?? "";
+  useEffect(() => { onKit(kitKey ? kitKey.split(",") : []); }, [kitKey, onKit]);
+  if (!upcoming.length) return null;
   const fresh = kit ? kit.ids.filter((i) => !checked.includes(i)) : [];
   return (
     <Panel testId="weather-kit" className="bg-honey-soft/60">
@@ -104,7 +106,7 @@ function WeatherKit({ checked, onApply, pending }: { checked: string[]; onApply:
         <CloudSun className="size-6 text-forest" />
         <div className="min-w-0 flex-1">
           <h2 className="font-heading text-lg text-forest">Kit for the forecast</h2>
-          <p className="text-xs text-sage">Pick a booked walk and we'll pre-tick what the weather calls for.</p>
+          <p className="text-xs text-sage">Pick a booked walk and we'll highlight what the weather calls for.</p>
         </div>
         <Select value={sel?.id ?? ""} onValueChange={(v: string) => setPicked(v)}>
           <SelectTrigger className="w-full sm:w-72" data-testid="weather-kit-walk-select">
@@ -121,9 +123,9 @@ function WeatherKit({ checked, onApply, pending }: { checked: string[]; onApply:
             <p className="text-forest">
               <b>{w.summary}, {w.temp_c}°C</b> at {w.place}{kit.reasons.length ? ` — ${kit.reasons.join(", ")}` : " — a fair-weather day"}.
             </p>
-            <Button size="sm" className="ml-auto" disabled={!fresh.length || pending} onClick={() => onApply([...checked, ...fresh])} data-testid="weather-kit-apply-button">
-              <Sparkles className="size-4" /> {fresh.length ? `Pre-tick ${fresh.length} suggested item${fresh.length > 1 ? "s" : ""}` : "All suggestions ticked"}
-            </Button>
+            <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-[#F6E3A8] px-3 py-1 text-xs font-semibold text-[#7A5A12]" data-testid="weather-kit-highlight-count">
+              <Sparkles className="size-3.5" /> {kit.ids.length ? (fresh.length ? `${fresh.length} suggested item${fresh.length > 1 ? "s" : ""} highlighted below` : "All suggested items packed") : "Nothing extra needed"}
+            </span>
           </div>
         )}
       </div>
@@ -133,6 +135,7 @@ function WeatherKit({ checked, onApply, pending }: { checked: string[]; onApply:
 
 function Checklist() {
   const qc = useQueryClient();
+  const [suggested, setSuggested] = useState<string[]>([]);
   const { data, isError, isLoading } = useQuery({ queryKey: KEY, queryFn: () => apiGet<PackingChecklist>("/guide/checklist") });
   const save = useMutation({
     mutationFn: (checked: string[]) => apiPut<PackingChecklist>("/guide/checklist", { checked }),
@@ -147,11 +150,12 @@ function Checklist() {
   if (isLoading) return <div className="h-64 animate-pulse rounded-[14px] bg-cream" />;
   if (isError || !data) return <EmptyState>Your packing list couldn't load.</EmptyState>;
   const done = new Set(data.checked);
+  const hot = new Set(suggested);
   const toggle = (id: string) => save.mutate(done.has(id) ? data.checked.filter((x) => x !== id) : [...data.checked, id]);
   return (
     <div className="grid gap-5">
       <PrintSheet data={data} />
-      <WeatherKit checked={data.checked} pending={save.isPending} onApply={(ids) => { save.mutate(ids); toast.success("Suggested kit ticked for the forecast"); }} />
+      <WeatherKit checked={data.checked} onKit={setSuggested} />
       <div className="flex flex-wrap items-center gap-3">
         <p className="text-sm text-sage">Ticks are saved to your account, so they follow you from laptop to phone.</p>
         <Button variant="outline" size="sm" className="ml-auto" onClick={() => printSheet("print-sheet")} data-testid="packing-print-button">
@@ -184,9 +188,16 @@ function Checklist() {
                     <ul className="grid gap-1">
                       {g.items.map((i) => (
                         <li key={i.id}>
-                          <label className="flex cursor-pointer items-start gap-2.5 rounded-lg px-1.5 py-1 text-sm transition-colors hover:bg-cream/60">
+                          <label className={cn("flex cursor-pointer items-start gap-2.5 rounded-lg px-1.5 py-1 text-sm transition-colors",
+                            hot.has(i.id) && !done.has(i.id) ? "bg-[#FBEFC6] ring-1 ring-[#E3C56B] hover:bg-[#F8E7B0]" : "hover:bg-cream/60")}
+                            data-suggested={hot.has(i.id)} data-testid={`packing-row-${i.id}`}>
                             <Checkbox className="mt-0.5" checked={done.has(i.id)} onCheckedChange={() => toggle(i.id)} data-testid={`packing-item-${i.id}`} />
-                            <span className={cn("transition-colors", done.has(i.id) ? "text-sage line-through" : "text-forest")}>{i.label}</span>
+                            <span className={cn("transition-colors", done.has(i.id) ? "text-sage" : "text-forest")}>{i.label}</span>
+                            {hot.has(i.id) && (
+                              <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-[#F6E3A8] px-1.5 py-0.5 text-[10px] font-bold text-[#7A5A12]" data-testid={`packing-suggested-${i.id}`}>
+                                <Sparkles className="size-3" /> Forecast
+                              </span>
+                            )}
                           </label>
                         </li>
                       ))}

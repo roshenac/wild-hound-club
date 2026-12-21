@@ -21,14 +21,31 @@ MERCH_V2 = [
     ("whc-mug", "Wild Hound Enamel Mug", "PLACEHOLDER — forest green enamel camp mug with the Wild Hound mark. Built for flask tea on the summit.", 1400, 30, {}, False),
     ("whc-beanie", "Wild Hound Beanie", "PLACEHOLDER — chunky knit beanie with a woven Wild Hound patch. One size.", 1800, 25, {}, False),
     ("whc-hoodie", "Wild Hound Hoodie", "PLACEHOLDER — heavyweight hoodie with the Wild Hound mark on the chest. Choose your size.", 4500, sum(HOODIE_SIZES.values()), HOODIE_SIZES, False),
+    ("whc-suncap", "Wild Hound Sun Cap", "PLACEHOLDER — lightweight cotton cap with a curved peak and an embroidered Wild Hound logo. Adjustable, one size.", 2000, 25, {}, False),
+    ("whc-bottle", "Wild Hound Water Bottle", "PLACEHOLDER — insulated stainless steel bottle, keeps water cold on long summer hill days. 750 ml.", 1800, 30, {}, False),
     ("whc-sticker", "Wild Hound Sticker", "PLACEHOLDER — weatherproof vinyl sticker for bottles, flasks and car windows.", 300, 200, {}, False),
     ("whc-journal", "Dog Training Journal", "PLACEHOLDER — lay-flat hardback journal with ruled pages to log sessions, wins and walks.", 1500, 30, {}, False),
     ("whc-skills-book", "Wild Hound Skills Book", "PLACEHOLDER — printed guide to all 14 Wild Hound skills and their levels. Members only, posted to you.", 2000, 40, {}, True),
 ]
 
 
+PATCH_PENCE, PATCH_STOCK = 600, 50
+
+
+async def passed_skills(user_id: str) -> set[str]:
+    dog_ids = [d["id"] for d in await db.dogs.find({"owner_id": user_id}, {"_id": 0, "id": 1}).to_list(100)]
+    return {p["skill_slug"] for p in await db.skill_passes.find({"dog_id": {"$in": dog_ids}}, {"_id": 0, "skill_slug": 1}).to_list(500)}
+
+
 async def seed_shop() -> None:
     now = datetime.now(timezone.utc)
+    # one sew-on patch per skill badge (inserted once; admin edits kept)
+    for s in await db.skills.find({}, {"_id": 0, "slug": 1, "name": 1, "order": 1}).sort("order", 1).to_list(50):
+        await db.shop_products.update_one({"id": f"whc-patch-{s['slug']}"}, {"$setOnInsert": {
+            "id": f"whc-patch-{s['slug']}", "name": f"{s['name']} Patch",
+            "description": f"Embroidered sew-on patch of the {s['name']} skill badge. Unlocks when one of your dogs passes {s['name']}.",
+            "price_pence": PATCH_PENCE, "stock": PATCH_STOCK, "sizes": {}, "members_only": False, "requires_skill": s["slug"],
+            "active": True, "image_file_id": None, "created_at": now.replace(microsecond=100 + s["order"])}}, upsert=True)
     # new merch range: inserted once by id (never overwrites admin edits or revives a deleted product)
     for i, (pid, name, desc, pence, stock, sizes, members_only) in enumerate(MERCH_V2):
         await db.shop_products.update_one({"id": pid}, {"$setOnInsert": {
@@ -59,9 +76,10 @@ async def _check_image(file_id):
 
 
 @router.get("/shop/products", response_model=list[Product])
-async def list_products(_: dict = Depends(current_member)):
+async def list_products(me: dict = Depends(current_member)):
     docs = await db.shop_products.find({"active": True, "is_deleted": {"$ne": True}}, {"_id": 0}).sort("created_at", 1).to_list(200)
-    return [_product(d) for d in docs]
+    passed = await passed_skills(me["user_id"])
+    return [_product({**d, "can_buy": not d.get("requires_skill") or d["requires_skill"] in passed}) for d in docs]
 
 
 @router.get("/shop/orders", response_model=list[Order])

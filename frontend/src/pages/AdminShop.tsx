@@ -21,7 +21,7 @@ import { SIZES } from "@/lib/types";
 const NONE = "__none__";
 const STATUSES: OrderStatus[] = ["paid", "processing", "dispatched", "fulfilled", "cancelled"];
 const LABEL: Record<OrderStatus, string> = { paid: "Paid", processing: "Processing", dispatched: "Dispatched", fulfilled: "Delivered", cancelled: "Cancelled" };
-const EMPTY: ProductIn = { name: "", description: "", price_gbp: 10, stock: 10, active: true, image_file_id: null, sizes: {}, members_only: false };
+const EMPTY: ProductIn = { name: "", description: "", price_gbp: 10, stock: 10, active: true, image_file_id: null, sizes: {}, members_only: false, requires_skill: null };
 
 function ProductDialog({ product, onClose }: { product: Product | "new" | null; onClose: () => void }) {
   const qc = useQueryClient();

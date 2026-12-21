@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { SkillBadges } from "@/components/SkillBadges";
 import { format } from "date-fns";
 import { Award, BadgeCheck, Download, Share2, Footprints, MessageSquareQuote, Mountain, Repeat, Route, Star, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,8 @@ export default function Passport() {
       {!activeDog && <EmptyState>Add a dog to start their passport.</EmptyState>}
       {activeDog && (
         <>
+          <SkillBadges dogId={activeDog.id} />
+          <h2 className="mb-3 font-heading text-xl font-semibold text-forest">Adventure badges</h2>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" data-testid="passport-badges">
             {BADGES.map((b) => {
               const got = earned?.filter((a) => a.badge === b.badge) ?? [];

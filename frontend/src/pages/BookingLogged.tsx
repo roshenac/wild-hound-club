@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { EventCalendar } from "@/components/EventCalendar";
 import { AdminFreeButton } from "@/components/AdminShortcut";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -142,6 +143,7 @@ export function Booking() {
   const { data: me } = useMe();
   const { dogs } = useActiveDog();
   const [kind, setKind] = useState<string>(ALL);
+  const [view, setView] = useState<"list" | "calendar">("list");
   const { data: events, isError, isLoading } = useQuery({ queryKey: ["events"], queryFn: () => apiGet<WhcEvent[]>("/events") });
   const { data: bookings } = useQuery({ queryKey: ["bookings"], queryFn: () => apiGet<BookingRow[]>("/bookings") });
   const memberActive = me?.membership_status === "active";
@@ -166,8 +168,15 @@ export function Booking() {
       <Panel className="mt-5" testId="booking-available">
         <div className="mb-3 flex flex-wrap items-center gap-3">
           <h2 className="text-lg font-semibold text-forest">Available to Book</h2>
+          <div className="ml-auto flex rounded-lg bg-cream p-1" role="group" aria-label="View">
+            {(["list", "calendar"] as const).map((v) => (
+              <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v}
+                className={`rounded-md px-3 py-1 text-xs font-semibold capitalize transition-colors ${view === v ? "bg-white text-forest shadow-sm" : "text-sage hover:text-forest"}`}
+                data-testid={`booking-view-${v}`}>{v}</button>
+            ))}
+          </div>
           <Select value={kind} onValueChange={(v: string) => setKind(v)}>
-            <SelectTrigger size="sm" className="ml-auto w-44" data-testid="booking-filter-select">
+            <SelectTrigger size="sm" className="w-44" data-testid="booking-filter-select">
               <SelectValue>{(v) => (v === ALL ? "All events" : KIND[v as EventKind])}</SelectValue>
             </SelectTrigger>
             <SelectContent>
@@ -181,7 +190,11 @@ export function Booking() {
         {isLoading && <div className="h-40 animate-pulse rounded-xl bg-cream" />}
         {isError && <EmptyState>Events couldn't load. Please try again shortly.</EmptyState>}
         {events && shown.length === 0 && <EmptyState testId="booking-none">No upcoming events available for booking yet.</EmptyState>}
-        {dogs.length > 0 && <div className="grid gap-4 sm:grid-cols-2">{shown.map((e) => <EventCard key={e.id} ev={e} memberActive={memberActive} />)}</div>}
+        {dogs.length > 0 && events && view === "calendar" && (
+          <EventCalendar events={shown} bookedIds={new Set(upcoming.map((b) => b.event_id))}
+            renderDay={(evs) => <div className="grid gap-4 sm:grid-cols-2">{evs.map((e) => <EventCard key={e.id} ev={e} memberActive={memberActive} />)}</div>} />
+        )}
+        {dogs.length > 0 && view === "list" && <div className="grid gap-4 sm:grid-cols-2">{shown.map((e) => <EventCard key={e.id} ev={e} memberActive={memberActive} />)}</div>}
       </Panel>
       <Panel className="mt-5" title="Past & Completed" testId="booking-past">
         {past.length === 0 ? <EmptyState>Your past walks and assessments will appear here.</EmptyState> : <ul className="grid gap-2">{past.map((b) => <BookingItem key={b.id} b={b} />)}</ul>}

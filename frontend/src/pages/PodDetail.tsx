@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, formatDistanceToNow } from "date-fns";
-import { ArrowLeft, Download, EyeOff, Flag, Paperclip, Send, Trophy } from "lucide-react";
+import { ArrowLeft, Download, EyeOff, Flag, Paperclip, Send, Trash2, Trophy } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -14,7 +14,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { DogAvatar } from "@/components/DogAvatar";
 import { EmptyState, Panel, ProgressBar } from "@/components/ui-kit";
-import { apiBlob, apiGet, apiPatch, apiPost, apiUpload, errorMessage } from "@/lib/api";
+import { apiBlob, apiDelete, apiGet, apiPatch, apiPost, apiUpload, errorMessage } from "@/lib/api";
+import { useMe } from "@/lib/hooks";
 import type { CheckInIn, Dog, Outcome, PodDetail as Pod, PodMessage, TrainingLog, TrainingLogIn } from "@/lib/types";
 import { downloadCertificate } from "@/lib/certificate";
 import { cn } from "@/lib/utils";
@@ -148,6 +149,17 @@ function Sessions({ pod }: { pod: Pod }) {
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
+  const { data: me } = useMe();
+  const del = useMutation({
+    mutationFn: (id: string) => apiDelete(`/training-logs/${id}`),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["pod-sessions", pod.id] });
+      await qc.invalidateQueries({ queryKey: ["pod", pod.id] });
+      await qc.invalidateQueries({ queryKey: ["training-logs"] });
+      toast.success("Session deleted");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <Panel title="Log a session" testId="pod-session-form-panel">
@@ -211,8 +223,14 @@ function Sessions({ pod }: { pod: Pod }) {
                   <span className="font-medium text-forest">
                     {l.owner_name} & {l.dog_name}
                   </span>
-                  <span className="text-xs text-sage">
+                  <span className="flex items-center gap-1 text-xs text-sage">
                     {ddmm(l.date)} · {l.duration_min} min · {OUTCOME[l.outcome]}
+                    {l.owner_id === me?.user_id && (
+                      <Button size="icon-xs" variant="ghost" aria-label="Delete session" className="text-brick hover:bg-brick/10" disabled={del.isPending}
+                        onClick={() => window.confirm("Delete this session?") && del.mutate(l.id)} data-testid={`pod-session-delete-${l.id}`}>
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    )}
                   </span>
                 </div>
                 {(l.location || l.notes) && (
@@ -466,8 +484,8 @@ export default function PodDetail() {
           <Tabs defaultValue="progress">
             <TabsList className="mb-4" data-testid="pod-tabs">
               <TabsTrigger value="progress" data-testid="pod-tab-progress">Progress</TabsTrigger>
-              <TabsTrigger value="checkin" data-testid="pod-tab-checkin">Check-in</TabsTrigger>
               <TabsTrigger value="sessions" data-testid="pod-tab-sessions">Sessions</TabsTrigger>
+              <TabsTrigger value="checkin" data-testid="pod-tab-checkin">Check-in</TabsTrigger>
               <TabsTrigger value="chat" data-testid="pod-tab-chat">Discussion</TabsTrigger>
             </TabsList>
             <TabsContent value="progress">
@@ -481,11 +499,11 @@ export default function PodDetail() {
                 </Panel>
               )}
             </TabsContent>
-            <TabsContent value="checkin">
-              <CheckInPanel pod={pod} />
-            </TabsContent>
             <TabsContent value="sessions">
               <Sessions pod={pod} />
+            </TabsContent>
+            <TabsContent value="checkin">
+              <CheckInPanel pod={pod} />
             </TabsContent>
             <TabsContent value="chat">
               <Discussion pod={pod} />

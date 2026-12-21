@@ -201,6 +201,9 @@ function ProfileForm() {
           <Checkbox checked={f.opted_in} onCheckedChange={(c) => setF({ ...f, opted_in: !!c })} data-testid="pack-optin-checkbox" />
           Include me in monthly pack matching
         </label>
+        <p className="-mt-3 text-xs text-sage" data-testid="pack-unmatched-note">
+          Packs are 2–5 members who live near each other. If there aren't enough members near you one month, we'll let you know and you'll be first in line the next.
+        </p>
         <div className="grid gap-1.5">
           <Label htmlFor="pk-pc">Postcode</Label>
           <Input id="pk-pc" maxLength={8} className="max-w-[12rem] uppercase" value={f.postcode} onChange={(e) => setF({ ...f, postcode: e.target.value })} data-testid="pack-postcode-input" />

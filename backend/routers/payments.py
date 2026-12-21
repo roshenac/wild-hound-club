@@ -351,6 +351,10 @@ async def checkout(body: CheckoutIn, request: Request, me: dict = Depends(curren
                 raise HTTPException(409, "An item in your basket is no longer available")
             if p.get("members_only") and me.get("membership_status") != "active":
                 raise HTTPException(403, f"“{p['name']}” is for members only")
+            if p.get("requires_skill"):
+                from routers.shop import passed_skills
+                if p["requires_skill"] not in await passed_skills(uid):
+                    raise HTTPException(403, f"“{p['name']}” unlocks when one of your dogs passes that skill")
             sizes = p.get("sizes") or {}
             if sizes:
                 if size not in sizes:

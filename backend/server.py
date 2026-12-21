@@ -30,6 +30,7 @@ async def lifespan(app: FastAPI):
     app.state.purge_task = asyncio.create_task(purge_loop())
     app.state.reminder_task = asyncio.create_task(reminder_loop())
     app.state.matching_task = asyncio.create_task(community.matching_loop())
+    app.state.pod_task = asyncio.create_task(pods.housekeeping_loop())
     try:
         await seed_defaults()
         await shop.seed_shop()

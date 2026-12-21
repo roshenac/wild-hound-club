@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { apiGet } from "@/lib/api";
 import type { Achievement, Dog, RewardState } from "@/lib/types";
 import { BADGES } from "@/pages/Passport";
+import { skillBadgeSrc, useDogSkills } from "@/components/SkillBadges";
 
 interface Earned { key: string; title: string; img?: string; Icon?: (typeof BADGES)[number]["icon"]; count: number }
 
@@ -10,17 +11,19 @@ interface Earned { key: string; title: string; img?: string; Icon?: (typeof BADG
 export function BadgeShelf({ dog }: { dog: Dog }) {
   const { data: rewards } = useQuery({ queryKey: ["rewards", dog.id], queryFn: () => apiGet<RewardState[]>(`/dogs/${dog.id}/rewards`) });
   const { data: achievements } = useQuery({ queryKey: ["achievements", dog.id], queryFn: () => apiGet<Achievement[]>(`/dogs/${dog.id}/achievements`) });
-  if (!rewards || !achievements) return <div className="mt-4 h-14 animate-pulse rounded-xl bg-cream/70" />;
+  const { data: skills } = useDogSkills(dog.id);
+  if (!rewards || !achievements || !skills) return <div className="mt-4 h-14 animate-pulse rounded-xl bg-cream/70" />;
 
   const earned: Earned[] = rewards
     .filter((r) => r.claim_status !== null || r.eligible)
     .sort((a, b) => a.order - b.order)
     .map((r) => ({ key: r.key, title: r.title, img: `/badges/${r.key}.png`, count: 1 }));
-  for (const b of BADGES) {
+  for (const s of skills.filter((x) => x.status === "passed")) earned.push({ key: `skill-${s.slug}`, title: `${s.name} — Skill Master`, img: skillBadgeSrc(s.slug), count: 1 });
+  for (const b of BADGES.filter((x) => x.badge !== "skill-master")) {  // each skill has its own badge above
     const n = achievements.filter((a) => a.badge === b.badge).length;
     if (n) earned.push({ key: b.badge, title: b.title, Icon: b.icon, count: n });
   }
-  const total = rewards.length + BADGES.length;
+  const total = rewards.length + skills.length + BADGES.length - 1;
   const shown = earned.slice(0, 7);
 
   return (

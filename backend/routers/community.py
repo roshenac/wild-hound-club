@@ -308,6 +308,10 @@ async def run_matching(month: str) -> RunOut:
     already = {uid for p in await db.packs.find({"month": month, "status": "approved"}, {"_id": 0, "member_ids": 1}).to_list(5000)
                for uid in p["member_ids"]}
     pool = [c for c in await _candidates() if c["user_id"] not in already]
+    waiting = {u["user_id"]: u["pack_waiting_since"] for u in await db.users.find(
+        {"pack_waiting_since": {"$ne": None}}, {"_id": 0, "user_id": 1, "pack_waiting_since": 1}).to_list(20000)}
+    # members who missed out last time go first, so they seed (and are placed in) the first packs
+    pool.sort(key=lambda c: (c["user_id"] not in waiting, waiting.get(c["user_id"], "")))
     recent = await _recent_pairs()
     used: set[str] = set()
     drafts = matched = 0
@@ -338,6 +342,17 @@ async def run_matching(month: str) -> RunOut:
         await db.packs.insert_one({"id": str(uuid.uuid4()), "name": f"{seed['area']} Pack {drafts}", "month": month,
                                    "status": "draft", "member_ids": [g["user_id"] for g in group], "reasons": reasons,
                                    "created_at": now()})
+    for c in pool:
+        if c["user_id"] in used:
+            continue
+        u = await db.users.find_one({"user_id": c["user_id"]}, {"_id": 0, "pack_waiting_notified": 1}) or {}
+        await db.users.update_one({"user_id": c["user_id"], "pack_waiting_since": None}, {"$set": {"pack_waiting_since": month}})
+        if u.get("pack_waiting_notified") != month:  # tell them once per month
+            await db.users.update_one({"user_id": c["user_id"]}, {"$set": {"pack_waiting_notified": month}})
+            await db.notifications.insert_one({
+                "id": str(uuid.uuid4()), "user_id": c["user_id"], "read": False, "created_at": now(), "link": "/connect/pack",
+                "text": "We couldn't find enough members near you for a pack this month. You'll be first in line next month, "
+                        "and the Wild Hound team may place you by hand before then."})
     await db.app_config.update_one({"key": "main"}, {"$set": {"last_pack_run": month}})
     return RunOut(month=month, drafts=drafts, matched=matched, unmatched=len(pool) - matched)
 
@@ -383,7 +398,12 @@ async def admin_available(admin: dict = Depends(require_role("admin"))):
     taken = {uid for p in await db.packs.find({"month": month_key(), "status": {"$in": ["draft", "approved"]}},
                                               {"_id": 0, "member_ids": 1}).to_list(5000) for uid in p["member_ids"]}
     free = [c for c in await _candidates() if c["user_id"] not in taken]
-    return await _members({"member_ids": [c["user_id"] for c in free]}, admin)
+    waiting = {u["user_id"]: u["pack_waiting_since"] for u in await db.users.find(
+        {"user_id": {"$in": [c["user_id"] for c in free]}, "pack_waiting_since": {"$ne": None}},
+        {"_id": 0, "user_id": 1, "pack_waiting_since": 1}).to_list(5000)}
+    out = [m.model_copy(update={"waiting_since": waiting.get(m.user_id)})
+           for m in await _members({"member_ids": [c["user_id"] for c in free]}, admin)]
+    return sorted(out, key=lambda m: (m.waiting_since is None, m.waiting_since or ""))
 
 
 @router.post("/admin/packs/{pack_id}/add/{user_id}", response_model=Pack)
@@ -426,6 +446,7 @@ async def admin_decide(pack_id: str, decision: str, admin: dict = Depends(requir
     status = "approved" if decision == "approve" else "rejected"
     await db.packs.update_one({"id": pack_id}, {"$set": {"status": status, "decided_by": admin["user_id"], "decided_at": now()}})
     if status == "approved":
+        await db.users.update_many({"user_id": {"$in": p["member_ids"]}}, {"$set": {"pack_waiting_since": None}})
         for uid in p["member_ids"]:
             await db.notifications.insert_one({"id": str(uuid.uuid4()), "user_id": uid, "read": False, "created_at": now(),
                                                "text": f"You've been matched with {p['name']}! Say hello in your pack chat.",

@@ -80,6 +80,7 @@ class PackMember(BaseModel):
     temperament: Optional[Temperament] = None  # only when shared (always for admins)
     behaviour_notes: str = ""
     is_me: bool = False
+    waiting_since: Optional[str] = None  # admin view: month they first missed out on a pack (matched first next run)
 
 
 class MeetingPoint(BaseModel):

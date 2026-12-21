@@ -66,6 +66,8 @@ class Product(BaseModel):
     image_file_id: Optional[str] = None
     sizes: dict[str, int] = Field(default_factory=dict)  # size -> stock; empty = one size
     members_only: bool = False
+    requires_skill: Optional[str] = None  # sew-on patches: buyable once one of your dogs has passed this skill
+    can_buy: bool = True  # for the signed-in member (skill patches)
 
 
 class ProductIn(BaseModel):
@@ -77,6 +79,7 @@ class ProductIn(BaseModel):
     image_file_id: Optional[str] = None
     sizes: dict[str, int] = Field(default_factory=dict)
     members_only: bool = False
+    requires_skill: Optional[str] = Field(None, max_length=80)
 
     @field_validator("sizes")
     @classmethod

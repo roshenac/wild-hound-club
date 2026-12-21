@@ -151,8 +151,10 @@ async def dog_skills(dog_id: str, member: dict = Depends(current_member)):
             return "locked"
         return "in_progress" if slug in started else "not_started"
 
+    favs = set(member.get("favourite_skills") or [])
     return [SkillCard(slug=s["slug"], order=s["order"], name=s["name"], description=s["description"],
-                      requires_all_previous=s.get("requires_all_previous", False), status=status(s["slug"])) for s in skills]
+                      requires_all_previous=s.get("requires_all_previous", False), status=status(s["slug"]),
+                      is_favourite=s["slug"] in favs) for s in skills]
 
 
 @router.get("/dogs/{dog_id}/overview", response_model=Overview)

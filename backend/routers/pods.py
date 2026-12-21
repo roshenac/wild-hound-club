@@ -477,3 +477,81 @@ async def resolve_report(report_id: str, body: ResolveIn, _: dict = Depends(requ
         await db[coll].update_one({"id": rep["target_id"]}, {"$set": {"is_deleted": True}})
     await db.reports.update_one({"id": report_id}, {"$set": {"status": "removed" if body.action == "remove_message" else "dismissed"}})
     return Response(status_code=204)
+
+
+# ---------- housekeeping: minimum size + at least one open pod per skill ----------
+MIN_POD = 2
+AUTO_WEEKS, AUTO_CAPACITY, AUTO_TARGET = 4, 5, 3
+SKILL_CATEGORY = {
+    "loose-lead-legends": "Loose Lead Walking", "close-and-behind": "Loose Lead Walking",
+    "reliable-recalls": "Recall", "emergency-stop-check-in": "Recall",
+    "livestock-calm": "Calm Around Distractions", "polite-passes-dogs": "Calm Around Distractions",
+    "polite-passes-people": "Calm Around Distractions", "food-manners": "Calm Around Distractions",
+    "settle-and-wait": "Confidence Building", "crate-or-car-calm": "Confidence Building",
+    "handling-and-vet-confidence": "Confidence Building", "muzzle-training": "Confidence Building",
+}
+
+
+def _next_start(after: date) -> date:
+    """The first Monday at least a week after `after`, so people have time to join."""
+    d = after + timedelta(days=7)
+    return d + timedelta(days=(7 - d.weekday()) % 7)
+
+
+async def _open_pod_for(skill: dict, exclude: str = "") -> dict:
+    """An upcoming pod for this skill with a free place; creates one if needed."""
+    today = _today()
+    for pod in await db.pods.find({"skill_slug": skill["slug"], "cancelled": {"$ne": True}, "is_deleted": {"$ne": True},
+                                   "id": {"$ne": exclude}}, {"_id": 0}).sort("start_date", 1).to_list(50):
+        if _d(pod["start_date"]) > today and len(await _members(pod["id"])) < pod["capacity"]:
+            return pod
+    starts = [_d(p["start_date"]) for p in await db.pods.find(
+        {"skill_slug": skill["slug"], "cancelled": {"$ne": True}, "is_deleted": {"$ne": True}}, {"_id": 0, "start_date": 1}).to_list(50)]
+    start = _next_start(max([today, *[s for s in starts if s > today]]))
+    doc = {"id": str(uuid.uuid4()), "name": f"{skill['name']} Pod — {start.strftime('%-d %b')}",
+           "objective": f"Work through {skill['name']} together: {skill.get('description', '')}".strip()[:600],
+           "category": SKILL_CATEGORY.get(skill["slug"], "Outdoor Adventure Skills"), "skill_slug": skill["slug"],
+           "start_date": start.isoformat(), "duration_weeks": AUTO_WEEKS, "capacity": AUTO_CAPACITY,
+           "weekly_target_sessions": AUTO_TARGET, "cancelled": False, "auto_created": True,
+           "created_by": "system", "created_at": datetime.now(timezone.utc)}
+    await db.pods.insert_one(doc.copy())
+    return doc
+
+
+async def pod_housekeeping() -> None:
+    today = _today()
+    skills = {s["slug"]: s for s in await db.skills.find({"active": {"$ne": False}}, {"_id": 0}).to_list(50)}
+    # 1) pods that have reached their start date with fewer than 2 members: move everyone to the next pod for that skill
+    for pod in await db.pods.find({"cancelled": {"$ne": True}, "is_deleted": {"$ne": True}, "min_checked": {"$ne": True},
+                                   # only pods starting now (today, or yesterday if a run was missed) — pods already under way keep running
+                                   "start_date": {"$lte": today.isoformat(), "$gte": (today - timedelta(days=1)).isoformat()}},
+                                  {"_id": 0}).to_list(500):
+        members = await _members(pod["id"])
+        if len(members) >= MIN_POD or pod.get("skill_slug") not in skills:
+            await db.pods.update_one({"id": pod["id"]}, {"$set": {"min_checked": True}})
+            continue
+        await db.pods.update_one({"id": pod["id"]}, {"$set": {"cancelled": True, "min_checked": True, "cancel_reason": "not_enough_members"}})
+        for m in members:
+            await db.pod_members.update_one({"pod_id": pod["id"], "user_id": m["user_id"]}, {"$set": {"status": "moved"}})
+            target = await _open_pod_for(skills[pod["skill_slug"]], exclude=pod["id"])
+            try:
+                await _add_member(target, m["user_id"], m["dog_id"])
+                msg = (f"Not enough members joined “{pod['name']}”, so we've moved you to “{target['name']}”, "
+                       f"starting {_d(target['start_date']).strftime('%-d %B')}.")
+            except HTTPException:
+                msg = f"Not enough members joined “{pod['name']}”, so it won't run. Join another pod from Connect."
+            await notify(m["user_id"], msg, f"/connect/pods/{target['id']}")
+    # 2) every skill always has at least one upcoming pod open to join
+    for skill in skills.values():
+        await _open_pod_for(skill)
+
+
+async def housekeeping_loop() -> None:
+    import asyncio
+    import logging
+    while True:
+        try:
+            await pod_housekeeping()
+        except Exception as exc:  # keep the loop alive
+            logging.getLogger(__name__).error("pod housekeeping: %s", exc)
+        await asyncio.sleep(3600)

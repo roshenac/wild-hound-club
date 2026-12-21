@@ -1,0 +1,87 @@
+{
+ "passed": 11,
+ "failed": 0,
+ "bugs": [],
+ "action_items": [],
+ "retest_needed": false,
+ "checks": [
+  {
+   "criterion": "Delete logged session API (204/404/401) + favourites API",
+   "name": "test_tscheck_delete_log_favourites.py",
+   "lane": "backend",
+   "status": "passed",
+   "evidence": "DELETE owner 204, other user 404, no auth 401, repeat 404; PUT favourite toggles is_favourite; unknown slug 404"
+  },
+  {
+   "criterion": "Delete a logged session",
+   "name": "logged-delete-session",
+   "lane": "browser",
+   "status": "passed",
+   "evidence": "trash button removes row, stays gone after reload, repeat DELETE 404"
+  },
+  {
+   "criterion": "Pod session delete button",
+   "name": "pod-session-delete-button",
+   "lane": "browser",
+   "status": "passed",
+   "evidence": "pod-session-delete-<id> removes own session"
+  },
+  {
+   "criterion": "Packing forecast highlight",
+   "name": "packing-forecast-highlight-not-struck",
+   "lane": "browser",
+   "status": "passed",
+   "evidence": "pill '10 suggested items highlighted below', 10 data-suggested rows with Forecast tag and gold bg, none auto-ticked, ticked item not line-through; admin membership/booking/dog cleaned up"
+  },
+  {
+   "criterion": "Skills ordering, favourites, passed colour",
+   "name": "skills-favourite-order-passed",
+   "lane": "browser",
+   "status": "passed",
+   "evidence": "favourite moves to first, persists after reload; locked last; passed card green border + green pill"
+  },
+  {
+   "criterion": "Pods tab order, min note, pod per skill",
+   "name": "connect-pods-per-skill-and-pack-note",
+   "lane": "browser",
+   "status": "passed",
+   "evidence": "tabs Progress/Sessions/Check-in/Discussion; pods-min-note visible; 14 skills each have open pod (API)"
+  },
+  {
+   "criterion": "Pack unmatched note",
+   "name": "connect-pods-per-skill-and-pack-note",
+   "lane": "browser",
+   "status": "passed",
+   "evidence": "pack-unmatched-note visible on /connect/pack"
+  },
+  {
+   "criterion": "Admin waiting for a pack",
+   "name": "admin-packs-waiting-list",
+   "lane": "browser",
+   "status": "passed",
+   "evidence": "Packs tab renders; waiting list empty (allowed), not exercised with data"
+  },
+  {
+   "criterion": "Calendar view",
+   "name": "booking-calendar-view",
+   "lane": "browser",
+   "status": "passed",
+   "evidence": "toggle, month nav, 25 Dec walk and 10 Jan assessment shown on day click"
+  },
+  {
+   "criterion": "Shop search/filter",
+   "name": "shop-search-and-filter",
+   "lane": "browser",
+   "status": "passed",
+   "evidence": "mug -> only mug, no-results shown, category chips and in-stock work"
+  },
+  {
+   "criterion": "Shop search via public preview URL",
+   "name": "preview-shop-search",
+   "lane": "browser",
+   "status": "passed",
+   "evidence": "passed on preview ingress"
+  }
+ ],
+ "notes": "Integrations (Stripe/storage/email) not exercised beyond admin-free shortcuts. Packing check left admin's packing list possibly with one ticked item (own test residue). Passed-colour tested on Luna's existing passed skill (read-only)."
+}

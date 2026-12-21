@@ -3,7 +3,7 @@ import { AdminFreeButton } from "@/components/AdminShortcut";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Lock, Minus, Plus, ShoppingBag } from "lucide-react";
+import { Lock, Minus, Plus, Search, ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
@@ -11,11 +11,13 @@ import { apiBlob, apiGet, errorMessage } from "@/lib/api";
 import { gbp, useMe } from "@/lib/hooks";
 import { addToCart, setCartQuantity, startCheckout, useCart, usePricing } from "@/lib/payments";
 import type { Order, Product } from "@/lib/types";
+import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { CLUB_DOG } from "@/lib/photos";
 
 const TEMP_RULES: Record<"shop" | "adventure", [RegExp, string][]> = {
-  shop: [[/hoodie|jumper|sweat/i, "mock-hoodie"], [/beanie|hat\b|cap\b/i, "mock-beanie"], [/mug|cup/i, "mock-mug"], [/sticker/i, "mock-sticker"],
+  shop: [[/sun ?cap|sun ?hat|baseball cap/i, "mock-suncap"], [/hoodie|jumper|sweat/i, "mock-hoodie"], [/beanie|hat\b|cap\b/i, "mock-beanie"], [/mug|cup/i, "mock-mug"], [/sticker/i, "mock-sticker"], [/bottle|flask/i, "mock-bottle"],
     [/journal|notebook/i, "mock-journal"], [/book|guide/i, "mock-skills-book"],
     [/bandana|scarf/i, "mock-bandana"], [/tee|t-shirt|shirt|apparel/i, "mock-tee"], [/treat|pouch|snack|chew/i, "mock-pouch"]],
   adventure: [[/beach|coast|sea|sand|dune|bay|lake|loch|tarn|reservoir|water/i, CLUB_DOG.lake], [/river|stream|beck|falls|waterfall/i, CLUB_DOG.river],
@@ -28,7 +30,7 @@ function tempImage(kind: "shop" | "adventure", hint: string) {
   return { src: `/temp/${name}.jpg`, label: name.startsWith("mock-") ? "Mock-up" : "Temp image" };
 }
 
-export function ProductImage({ fileId, alt, className, kind = "shop", hint = "", compact = false }: { fileId: string | null; alt: string; className?: string; kind?: "shop" | "adventure"; hint?: string; compact?: boolean }) {
+export function ProductImage({ fileId, alt, className, kind = "shop", hint = "", compact = false, design }: { fileId: string | null; alt: string; className?: string; kind?: "shop" | "adventure"; hint?: string; compact?: boolean; design?: string }) {
   const { data, isError } = useQuery({ queryKey: ["admin-file", fileId], queryFn: () => apiBlob(`/files/${fileId}`), enabled: !!fileId, staleTime: Infinity, retry: false });
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -38,11 +40,11 @@ export function ProductImage({ fileId, alt, className, kind = "shop", hint = "",
     return () => URL.revokeObjectURL(u);
   }, [data]);
   if (fileId && !url && !isError) return <div className={cn("animate-pulse bg-cream", className)} />;
-  const temp = tempImage(kind, `${alt} ${hint}`);
+  const temp = design ? { src: design, label: "Patch design" } : tempImage(kind, `${alt} ${hint}`);
   if (!fileId || !url)
     return (
       <div className={cn("relative overflow-hidden bg-cream", className)} data-testid="temp-image">
-        <img src={temp.src} alt={`${temp.label} of ${alt}`} loading="lazy" className={cn("size-full object-cover", temp.label !== "Mock-up" && "opacity-90 saturate-[.8]")} />
+        <img src={temp.src} alt={`${temp.label} of ${alt}`} loading="lazy" className={cn("size-full", design ? "object-contain p-6" : "object-cover", temp.label === "Temp image" && "opacity-90 saturate-[.8]")} />
         {compact ? <span className="absolute inset-x-0 bottom-0 bg-forest/80 text-center text-[8px] font-bold text-white uppercase">{temp.label === "Mock-up" ? "Mock" : "Temp"}</span> : <span className="absolute bottom-2 left-2 rounded-md border border-dashed border-white/80 bg-forest/80 px-1.5 py-0.5 text-[10px] font-bold tracking-[0.12em] text-white uppercase backdrop-blur-sm">
           {temp.label}
         </span>}
@@ -61,7 +63,8 @@ function ProductCard({ p, i, member }: { p: Product; i: number; member: boolean 
   const locked = p.members_only && !member;
   return (
     <article style={{ animationDelay: `${i * 40}ms` }} className="relative flex animate-rise flex-col overflow-hidden rounded-[14px] border border-tan bg-white" data-testid={`shop-product-${p.id}`}>
-      <ProductImage fileId={p.image_file_id} alt={p.name} className="aspect-[4/3] w-full" />
+      <ProductImage fileId={p.image_file_id} alt={p.name} className={cn("aspect-[4/3] w-full", !p.can_buy && "[&_img]:opacity-45 [&_img]:grayscale")}
+        design={p.requires_skill ? `/badges/skill-${p.requires_skill}.png` : undefined} />
       {p.members_only && (
         <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-forest px-2.5 py-1 text-[11px] font-semibold text-cream shadow" data-testid={`shop-members-only-${p.id}`}>
           <Lock className="size-3" /> Members only
@@ -86,7 +89,11 @@ function ProductCard({ p, i, member }: { p: Product; i: number; member: boolean 
         <p className={cn("mt-2 text-xs", soldOut || left <= 0 ? "text-brick" : left <= 5 ? "text-brick/80" : "text-sage")} data-testid={`shop-stock-${p.id}`}>
           {soldOut ? "Sold out" : sized && !size ? "Choose a size" : left <= 0 ? `Size ${size} sold out` : left <= 5 ? `Only ${left} left${size ? ` in ${size}` : ""}` : "In stock"}
         </p>
-        {locked ? (
+        {!p.can_buy ? (
+          <Link to={`/skills/${p.requires_skill}`} className={buttonVariants({ variant: "outline", className: "mt-auto self-start" })} data-testid={`shop-patch-locked-${p.id}`}>
+            <Lock className="size-4" /> Pass the skill to unlock
+          </Link>
+        ) : locked ? (
           <Link to="/account" className={buttonVariants({ variant: "outline", className: "mt-auto self-start" })} data-testid={`shop-join-${p.id}`}>
             <Lock className="size-4" /> Become a member to buy
           </Link>
@@ -105,16 +112,34 @@ function ProductCard({ p, i, member }: { p: Product; i: number; member: boolean 
 
 const useProducts = () => useQuery({ queryKey: ["shop-products"], queryFn: () => apiGet<Product[]>("/shop/products") });
 
+const CATEGORIES: { key: string; label: string; test: (p: Product) => boolean }[] = [
+  { key: "all", label: "All", test: () => true },
+  { key: "clothing", label: "Clothing", test: (p) => !p.requires_skill && /tee|shirt|hoodie|beanie|cap|hat|jumper/i.test(p.name) },
+  { key: "dog", label: "For your dog", test: (p) => !p.requires_skill && /bandana|pouch|lead|collar|bowl|treat/i.test(p.name) },
+  { key: "kit", label: "Drinkware & kit", test: (p) => !p.requires_skill && /mug|bottle|flask|sticker/i.test(p.name) },
+  { key: "books", label: "Books & journals", test: (p) => !p.requires_skill && /book|journal|guide/i.test(p.name) },
+  { key: "patches", label: "Skill patches", test: (p) => !!p.requires_skill },
+];
+
 export default function Shop() {
+  const [q, setQ] = useState("");
+  const [cat, setCat] = useState("all");
+  const [inStock, setInStock] = useState(false);
   const { data: products, isError, isLoading } = useProducts();
   const { data: pricing } = usePricing();
   const cart = useCart();
   const { data: me } = useMe();
+  const term = q.trim().toLowerCase();
+  const catTest = CATEGORIES.find((c) => c.key === cat)!.test;
+  const visible = (products ?? []).filter((p) => catTest(p) && (!inStock || p.stock > 0)
+    && (!term || `${p.name} ${p.description}`.toLowerCase().includes(term)));
+  const patches = visible.filter((p) => p.requires_skill);
+  const allPatches = (products ?? []).filter((p) => p.requires_skill);
   const byId = Object.fromEntries((products ?? []).map((p) => [p.id, p]));
   // drop basket lines for removed products, members-only items once membership ends, or sizes no longer sold
   const lines = cart.filter((c) => {
     const p = byId[c.product_id];
-    return p && (!p.members_only || me?.membership_status === "active") && (Object.keys(p.sizes).length ? !!c.size && c.size in p.sizes : !c.size);
+    return p && p.can_buy && (!p.members_only || me?.membership_status === "active") && (Object.keys(p.sizes).length ? !!c.size && c.size in p.sizes : !c.size);
   });
   const subtotal = lines.reduce((n, c) => n + byId[c.product_id].price_gbp * c.quantity, 0);
   const count = lines.reduce((n, c) => n + c.quantity, 0);
@@ -126,12 +151,41 @@ export default function Shop() {
   return (
     <div>
       <PageHeader title="Wild Hound Shop" intro="Club kit for you and your hound. UK delivery." />
+      <div className="mb-4 flex flex-wrap items-center gap-2" data-testid="shop-filters">
+        <div className="relative w-full sm:w-64">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-sage" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the shop" aria-label="Search the shop" className="pl-8" data-testid="shop-search-input" />
+        </div>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Category">
+          {CATEGORIES.map((c) => (
+            <button key={c.key} type="button" onClick={() => setCat(c.key)} aria-pressed={cat === c.key}
+              className={cn("rounded-full border px-3 py-1 text-xs font-semibold transition-[background-color,color,border-color] duration-150",
+                cat === c.key ? "border-forest bg-forest text-cream" : "border-tan bg-white text-forest hover:border-forest/50")}
+              data-testid={`shop-category-${c.key}`}>{c.label}</button>
+          ))}
+        </div>
+        <label className="ml-auto flex items-center gap-2 text-xs text-forest">
+          <Checkbox checked={inStock} onCheckedChange={(c) => setInStock(!!c)} data-testid="shop-in-stock-checkbox" /> In stock only
+        </label>
+      </div>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid content-start gap-4 sm:grid-cols-2" data-testid="shop-products">
           {isLoading && [0, 1].map((i) => <div key={i} className="h-72 animate-pulse rounded-[14px] bg-cream" />)}
           {isError && <EmptyState>The shop couldn't load. Please try again shortly.</EmptyState>}
           {products?.length === 0 && <EmptyState testId="shop-empty">New kit is on its way — check back soon.</EmptyState>}
-          {products?.map((p, i) => <ProductCard key={p.id} p={p} i={i} member={me?.membership_status === "active"} />)}
+          {!!products?.length && visible.length === 0 && (
+            <div className="sm:col-span-2"><EmptyState testId="shop-no-results">Nothing matches that search. Try another word or category.</EmptyState></div>
+          )}
+          {visible.filter((p) => !p.requires_skill).map((p, i) => <ProductCard key={p.id} p={p} i={i} member={me?.membership_status === "active"} />)}
+          {!!patches.length && (
+            <div className="mt-4 sm:col-span-2" data-testid="shop-patches-section">
+              <h2 className="font-heading text-2xl font-semibold text-forest">Skill patches</h2>
+              <p className="text-sm text-sage" data-testid="shop-patches-intro">
+                Sew-on versions of your skill badges. Each one unlocks when one of your dogs passes that skill · {allPatches.filter((p) => p.can_buy).length} of {allPatches.length} unlocked.
+              </p>
+            </div>
+          )}
+          {[...patches].sort((a, b) => Number(b.can_buy) - Number(a.can_buy)).map((p, i) => <ProductCard key={p.id} p={p} i={i} member={me?.membership_status === "active"} />)}
         </div>
 
         <Panel title="Your basket" className="h-fit lg:sticky lg:top-24" testId="shop-basket">

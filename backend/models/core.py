@@ -93,6 +93,11 @@ class SkillCard(BaseModel):
     description: str
     requires_all_previous: bool
     status: SkillStatus
+    is_favourite: bool = False
+
+
+class FavouriteIn(BaseModel):
+    favourite: bool
 
 
 class SkillDetail(BaseModel):

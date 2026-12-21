@@ -161,6 +161,9 @@ export default function Connect() {
           <EmptyState testId="pods-open-empty">No pods are taking members right now. New challenges are added regularly.</EmptyState>
         )}
         <div className="grid gap-4 md:grid-cols-2">{open.map((p) => <PodCard key={p.id} pod={p} onJoin={() => setJoining(p)} />)}</div>
+        <p className="mt-3 text-xs text-sage" data-testid="pods-min-note">
+          Every skill always has a pod open to join. A pod needs at least 2 members to start; if fewer join, we'll move you into the next pod for that skill and let you know.
+        </p>
       </section>
       <Panel className="mt-8 bg-cream/40 text-sm text-sage">
         Finished a challenge? Each dog can be in one pod at a time, so once you complete a pod you can join the next one.

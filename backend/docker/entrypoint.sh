@@ -1,0 +1,30 @@
+#!/bin/sh
+# One image, four roles. Usage: entrypoint.sh web | worker | beat | migrate | <any command>
+set -eu
+
+case "${1:-web}" in
+  web)
+    # GUNICORN_RELOAD=1 (development) restarts on code changes.
+    set -- gunicorn config.wsgi --bind 0.0.0.0:8000 \
+      --workers "${GUNICORN_WORKERS:-3}" --timeout 120 \
+      --access-logfile - --error-logfile -
+    if [ "${GUNICORN_RELOAD:-0}" = "1" ]; then set -- "$@" --reload; fi
+    exec "$@"
+    ;;
+  worker)
+    exec celery -A config worker --loglevel "${LOG_LEVEL:-INFO}" --concurrency "${CELERY_CONCURRENCY:-2}"
+    ;;
+  beat)
+    exec celery -A config beat --loglevel "${LOG_LEVEL:-INFO}" \
+      --schedule /data/celerybeat-schedule --pidfile /tmp/celerybeat.pid
+    ;;
+  migrate)
+    # Safe to run on every start: migrations apply once, the catalogue seed only inserts what is missing.
+    python manage.py migrate --noinput
+    python manage.py seed
+    python manage.py collectstatic --noinput --verbosity 0
+    ;;
+  *)
+    exec "$@"
+    ;;
+esac

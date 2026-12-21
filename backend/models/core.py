@@ -53,6 +53,13 @@ class DogIn(BaseModel):
     def _strip(cls, v: str) -> str:
         return v.strip()
 
+    @field_validator("name")
+    @classmethod
+    def _not_blank(cls, v: str) -> str:
+        if not v:
+            raise ValueError("Please enter your dog's name")
+        return v
+
     @field_validator("date_of_birth")
     @classmethod
     def _not_future(cls, v: Optional[date]) -> Optional[date]:

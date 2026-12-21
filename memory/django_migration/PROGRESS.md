@@ -232,6 +232,25 @@ Retention and deletion rules: `RETENTION.md`.
 **Not yet done:** the 6-hourly purge schedule in Django arrives with Celery Beat (jobs stage). Until then the preview's
 purge is still FastAPI's loop. The Django command is complete and tested.
 
+## Owner decisions after Stage 2 (DONE)
+- **Six-year anonymisation** of payments and orders, with legal holds (`manage.py retention_hold`).
+- **Purge:** waiting-list and contact entries matched by email are deleted, and an audit line records the counts.
+- **ZIP data export** (`GET /api/me/export/archive`); the React button falls back to JSON on FastAPI.
+- **Fixes:** blank dog names refused (in the shared request model, so FastAPI too), `has_photo` correct in the export,
+  and a sweep confirms no endpoint answers 500 to malformed bodies.
+- Rules: `RETENTION.md`. Changes: `API_CHANGES.md`.
+- **Evidence:** 35 Django tests pass; parity members 82/82 and core 47/47; the testing agent passed 6/6
+  (`test_reports/iteration_14.json`).
+
+## Docker infrastructure (DONE; still to run on a Mac, see DOCKER.md)
+- `docker-compose.yml` (base), `docker-compose.override.yml` (dev, automatic), `docker-compose.prod.yml`.
+- `backend/Dockerfile` + `backend/docker/entrypoint.sh` (web | worker | beat | migrate).
+- `frontend/Dockerfile` (dev | prod nginx) + `frontend/nginx.conf`, root `.env.example`, `.github/workflows/docker.yml`.
+- Celery: `config/celery.py` (beat runs the purge at :17 every 6 hours), `apps/accounts/tasks.py`, and an
+  `apps/core/jobs.py` Redis lock.
+- **Checks here:** Compose v2.39 `config` (dev and prod), hadolint, shellcheck, `.env.example` coverage. A real Celery
+  worker and beat booted against Redis.
+
 ## Next: Stage 3 (Training and rewards)
 - Skills on a dog (cards, overview, achievements), levels and stage checks, practice logs and media.
 - Points, passes, certificates, rewards and claims, the skill favourite, admin unlocks and approvals.

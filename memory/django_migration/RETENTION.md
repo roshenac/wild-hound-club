@@ -40,11 +40,36 @@ messages and walks, pod memberships, check-ins and messages, reviews, favourites
 the requesting member's data and still works while deletion is pending. Internal payment-processing fields
 (`fulfil_*`) are left out.
 
-## Open decisions (owner)
-- **Financial records:** payments and shop orders (including name, email and delivery address) are kept indefinitely,
-  as FastAPI did. UK record-keeping needs 6 years. Option: blank the personal fields automatically 6 years after the
-  order.
-- **Waiting-list and contact entries** made before signing up aren't linked to an account, so a purge doesn't remove
-  them.
-- **Export contents:** the export lists photos but doesn't include the image files themselves, and the dogs section
-  reports `has_photo: false` (an existing FastAPI quirk, kept for parity).
+## Payments and shop orders (owner decision: six-year review point)
+- Payments and orders are financial records. They are kept with no member attached once the account is purged.
+- **After 6 years** (counted from the later of the purchase and any refund), personal details are anonymised. This
+  runs in every purge run (`apps/commerce/retention.py`).
+  - **Removed:** the member and dog links, the Stripe customer id, the dog's name in descriptions ("Reliable recalls
+    for Bramble" becomes "Reliable recalls"), and the order's customer name, email, delivery address and note.
+  - **Kept:** amounts, currency, dates, status, refund facts, Stripe payment and subscription ids (needed to
+    reconcile with Stripe and the accounts), and the product lines.
+- **Exceptions (legal holds)** cover a dispute, a legal claim or an accountant's request.
+  - Place one with `python manage.py retention_hold <stripe session id> --reason "chargeback dispute"`.
+  - The hold is stored on the payment, with its reason and date, and also covers the matching order.
+  - Lift it with `--release`; the record is then anonymised at the next run.
+- Six years is the default review point. Confirm it with your accountant against the current HMRC and legal
+  requirements.
+
+## Waiting-list and contact entries (owner decision)
+At purge, entries made with the member's email but not linked to the account are deleted: waiting-list sign-ups,
+and contact messages sent before signing up or while signed out (matching on either email field, ignoring case).
+Messages sent while signed in are removed with the account. There is no documented reason to keep any of them once
+the account is gone. Rate-limit records (`waitlist_attempts`: an IP address and a time) can't be linked to a person
+and are not touched.
+
+## Deletion audit
+Every purge writes a `deletion_log` row (date, number of dogs) and a log line
+`purge audit: deletion_log=<id> dogs=… files_erased=… waitlist_entries=… contact_messages_unlinked=… contact_messages_linked=…`.
+Both hold counts only, never names or emails. The audit counts live in the log because the database structure stays
+identical to today's until the switch-over. After the switch, these counts can get their own columns in
+`deletion_log`.
+
+## Data export (owner decision: ZIP with photos)
+**Download my data** now gives a ZIP: `data.json` (the same content as before), `photos/profile.<ext>`,
+`photos/dogs/<name>-<id>.<ext>` and a `README.txt`. A photo that can't be read is listed in the README rather than
+failing the download. While the app is still on the old API, the button falls back to the JSON file.

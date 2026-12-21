@@ -87,7 +87,7 @@ async def export_my_data(member: dict = Depends(current_member)):
     dog_ids = [d["id"] for d in dogs]
     return {
         "profile": Profile(**member).model_dump(mode="json"),
-        "dogs": [Dog(**d).model_dump(mode="json") for d in dogs],
+        "dogs": [Dog(**{**d, "has_photo": bool(d.get("photo_path"))}).model_dump(mode="json") for d in dogs],
         "event_bookings": await bookings_repo.find_bookings(owner_id=uid),
         "skill_unlocks": await progress.unlocks_for(dog_ids),
         "points_ledger": await progress.points_entries(dog_ids),

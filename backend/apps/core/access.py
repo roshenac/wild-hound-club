@@ -16,7 +16,8 @@ ROLES = ["admin", "member"]  # highest first
 DEFAULT_ROLE = "member"
 RETIRED_ROLES: dict[str, str] = {}
 # While a deletion request is pending the account is hidden: only these stay reachable.
-PENDING_DELETION_ALLOWED = {("GET", "/api/me"), ("POST", "/api/me/restore"), ("GET", "/api/me/export")}
+PENDING_DELETION_ALLOWED = {("GET", "/api/me"), ("POST", "/api/me/restore"), ("GET", "/api/me/export"),
+                            ("GET", "/api/me/export/archive")}
 
 
 def env_name() -> str:

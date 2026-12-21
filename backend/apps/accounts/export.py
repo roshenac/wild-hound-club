@@ -2,7 +2,7 @@
 FastAPI export (routers/me.py export_my_data). Other members' data is never included."""
 from django.db.models import F
 
-from apps.accounts.members import dogs_of
+from apps.accounts.members import dog_out, dogs_of
 from apps.core.api import row
 from apps.data.models import (Achievement, AdventureFavourite, AdventureReview, EmergencyPlan, EventBooking, File,
                               MedicalCard, Notification, PackingChecklist, PackMessage, PackProfile, PackWalk,
@@ -58,7 +58,7 @@ def build_export(member: dict) -> dict:
     ids = [d["id"] for d in dogs]
     return {
         "profile": Profile(**member).model_dump(mode="json"),
-        "dogs": [Dog(**d).model_dump(mode="json") for d in dogs],
+        "dogs": [Dog(**dog_out(d)).model_dump(mode="json") for d in dogs],
         "event_bookings": _rows(EventBooking.objects.filter(owner_id=uid).order_by("created_at")[:LIMIT]),
         "skill_unlocks": _rows(SkillUnlock.objects.filter(dog_id__in=ids)),
         "points_ledger": _rows(PointsEntry.objects.filter(dog_id__in=ids).order_by("-created_at")),

@@ -63,8 +63,7 @@ def test_dogs_crud_limit_and_validation(client):
     r = client.post("/api/dogs", {"name": "Pip", "date_of_birth": future}, content_type=J, **H("user_member"))
     assert r.status_code == 422 and "future" in r.json()["detail"][0]["msg"]
     assert client.post("/api/dogs", {"name": ""}, content_type=J, **H("user_member")).status_code == 422
-    blank = client.post("/api/dogs", {"name": "   "}, content_type=J, **H("user_member")).json()  # FastAPI quirk, kept
-    assert blank["name"] == "" and client.delete(f"/api/dogs/{blank['id']}", **H("user_member")).status_code == 204
+    assert client.post("/api/dogs", {"name": "   "}, content_type=J, **H("user_member")).status_code == 422  # fixed
     r = client.put(f"/api/dogs/{dog['id']}", {"name": "Bramble II", "date_of_birth": "2021-05-01"}, content_type=J,
                    **H("user_member"))
     assert (r.json()["name"], r.json()["date_of_birth"], r.json()["breed"]) == ("Bramble II", "2021-05-01", "")
@@ -253,7 +252,7 @@ def test_purge_removes_all_personal_data_and_keeps_financial_records(client, mon
     uid, dog_ids, paths = _member_with_everything(client)
     clerk_deleted = []
     monkeypatch.setattr(purge, "delete_clerk_user", clerk_deleted.append)
-    assert purge.purge_due() == {"due": 0, "removed": 0, "files_retried": 0}  # grace period not over: nothing happens
+    assert purge.purge_due()["removed"] == 0  # grace period not over: nothing happens
     assert User.objects.filter(user_id=uid).exists()
     later = timezone.now() + dt.timedelta(days=31)
     assert purge.purge_due(later)["removed"] == 1

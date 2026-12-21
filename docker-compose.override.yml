@@ -1,0 +1,65 @@
+# Development additions, loaded automatically by `docker compose up` (not by the production command).
+# Everything listens on 127.0.0.1 only, so other machines on your network can't reach it.
+services:
+  django:
+    environment:
+      GUNICORN_RELOAD: "1"
+      GUNICORN_WORKERS: "2"
+      EMAIL_BACKEND: ${EMAIL_BACKEND:-smtp}
+      EMAIL_SMTP_HOST: mailpit
+      EMAIL_SMTP_PORT: "1025"
+    volumes:
+      - ./backend:/app        # live code: saving a file restarts the API
+      - appdata:/data
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  worker:
+    environment:
+      EMAIL_BACKEND: ${EMAIL_BACKEND:-smtp}
+      EMAIL_SMTP_HOST: mailpit
+      EMAIL_SMTP_PORT: "1025"
+    volumes:
+      - ./backend:/app
+      - appdata:/data
+
+  beat:
+    volumes:
+      - ./backend:/app
+      - appdata:/data
+
+  # Catches every email the app sends; read them at http://localhost:8025 (nothing leaves your Mac).
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "127.0.0.1:8025:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      target: dev
+    image: wildhound-frontend:dev
+    environment:
+      API_PROXY_TARGET: http://django:8000
+      DJANGO_PROXY_TARGET: http://django:8000
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules     # keep the container's own node_modules (built for Linux)
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 10
+    depends_on:
+      django:
+        condition: service_healthy
+    restart: unless-stopped

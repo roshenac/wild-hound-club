@@ -11,6 +11,7 @@ from django.utils import timezone
 from pydantic import BaseModel
 
 from apps.accounts import members as m
+from apps.accounts.archive import archive_response
 from apps.accounts.export import build_export
 from apps.core.access import ROLES, effective_role
 from apps.core.api import ApiError, api_path, endpoint, jsonable, row
@@ -79,6 +80,12 @@ def remove_my_photo(request):
 def export_my_data(request):
     """GDPR: a copy of everything the app stores about this member (allowed while deletion is pending)."""
     return jsonable(build_export(request.member))
+
+
+@endpoint("GET", access="member")
+def export_my_data_archive(request):
+    """The export as a ZIP with the profile and dog photos (allowed while deletion is pending)."""
+    return archive_response(request.member)
 
 
 @endpoint("POST", access="member", body=DeletionIn, response=Profile)
@@ -224,6 +231,7 @@ urlpatterns = [
     api_path("me", get_me, update_me),
     api_path("me/photo", upload_my_photo, my_photo, remove_my_photo),
     api_path("me/export", export_my_data),
+    api_path("me/export/archive", export_my_data_archive),
     api_path("me/delete-request", request_deletion),
     api_path("me/restore", restore_account),
     api_path("dogs", list_dogs, create_dog),

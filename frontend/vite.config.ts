@@ -6,7 +6,7 @@ function djangoRoutes(): Record<string, { target: string; changeOrigin: boolean 
   if (!fs.existsSync(file)) return {};
   const routes = JSON.parse(fs.readFileSync(file, "utf8")) as string[];
   return Object.fromEntries(
-    routes.map((r) => [`^${r}`, { target: "http://localhost:8002", changeOrigin: true }]),
+    routes.map((r) => [`^${r}`, { target: process.env.DJANGO_PROXY_TARGET || "http://localhost:8002", changeOrigin: true }]),
   );
 }
 import { defineConfig, type UserConfig } from "vite";
@@ -116,7 +116,8 @@ export default defineConfig(async () => {
         // everything else to FastAPI on :8001. Delete the file to send everything back to FastAPI (rollback).
         ...djangoRoutes(),
         "/api": {
-          target: "http://localhost:8001",
+          // Docker Compose sets API_PROXY_TARGET=http://django:8000 (everything goes to Django there).
+          target: process.env.API_PROXY_TARGET || "http://localhost:8001",
           changeOrigin: true,
         },
       },

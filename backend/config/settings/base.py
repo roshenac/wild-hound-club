@@ -120,6 +120,16 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 110 * 1024 * 1024  # largest upload (training vide
 FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 REDIS_URL = env("REDIS_URL")
 
+# Celery (background jobs; config/celery.py). Broker = Redis; results are not stored (jobs log what they did).
+CELERY_BROKER_URL = REDIS_URL or "redis://127.0.0.1:6379/0"
+CELERY_TASK_IGNORE_RESULT = True
+CELERY_TASK_ACKS_LATE = True             # a job interrupted by a restart runs again (jobs are idempotent)
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_TASK_TIME_LIMIT = 1800
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+CELERY_TIMEZONE = TIME_ZONE
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,

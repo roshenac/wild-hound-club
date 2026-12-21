@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeader, Panel } from "@/components/ui-kit";
-import { apiGet, apiPatch, apiPost, errorMessage } from "@/lib/api";
+import { ApiError, apiBlob, apiGet, apiPatch, apiPost, errorMessage } from "@/lib/api";
 import { OFFLINE_BOOT } from "@/lib/offline";
 import { gbp, useConfig, useMe } from "@/lib/hooks";
 import { openBillingPortal, startCheckout } from "@/lib/payments";
@@ -101,12 +101,21 @@ export default function Account() {
   });
 
   const exportData = useMutation({
-    mutationFn: () => apiGet<unknown>("/me/export"),
-    onSuccess: (data) => {
-      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+    // ZIP with data + photos; the plain JSON file where the server has no ZIP (rollback to the old API)
+    mutationFn: async (): Promise<{ blob: Blob; name: string }> => {
+      try {
+        return { blob: await apiBlob("/me/export/archive"), name: "wild-hound-club-my-data.zip" };
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.status !== 404) throw e;
+        const data = await apiGet<unknown>("/me/export");
+        return { blob: new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }), name: "wild-hound-club-my-data.json" };
+      }
+    },
+    onSuccess: ({ blob, name }) => {
+      const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "wild-hound-club-my-data.json";
+      a.download = name;
       a.click();
       URL.revokeObjectURL(url);
     },

@@ -200,6 +200,7 @@ Unlock purchases, Stripe, membership codes, bookings, assessments, merch shop, c
   Stage 1 done (sign-in, roles, errors, rate limits, settings, files; live R2 + Resend checked).
   Stage 2 done: My Account, dogs and photos, export, delete/restore, purge (`manage.py purge_accounts`), admin members
   and roles (apps/accounts). Retention rules: memory/django_migration/RETENTION.md.
+- Docker (Django stack): DOCKER.md; docker-compose.yml + override (dev) + prod; Celery worker/beat (config/celery.py).
 - Local dev routing: frontend/django-routes.json sends migrated paths to Django :8002. Delete it to roll back to FastAPI.
   Existing files: `manage.py copy_legacy_storage` copies them from the old storage.
 - Django: Python 3.13 venv /app/.venv-django; `cd backend && ../.venv-django/bin/python manage.py ...`;

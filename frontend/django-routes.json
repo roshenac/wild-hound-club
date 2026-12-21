@@ -10,7 +10,7 @@
   "/api/admin/files(/[^/?]+)?(\\?|$)",
   "/api/files/[^/?]+(\\?|$)",
   "/api/signup-status(\\?|$)",
-  "/api/me(/(photo|export|delete-request|restore))?(\\?|$)",
+  "/api/me(/(photo|export|export/archive|delete-request|restore))?(\\?|$)",
   "/api/dogs(\\?|$)",
   "/api/dogs/[^/?]+(/photo)?(\\?|$)",
   "/api/admin/members(/[^/?]+/(dogs|role))?(\\?|$)"

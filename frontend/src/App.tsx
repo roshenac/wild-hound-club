@@ -19,6 +19,8 @@ import { SignInPage, SignUpPage } from "@/pages/AuthPages";
 import Connect, { ComingNext } from "@/pages/Connect";
 import PodDetail from "@/pages/PodDetail";
 import Passport from "@/pages/Passport";
+import Shop, { MyOrders } from "@/pages/Shop";
+import { PaymentCancel, PaymentSuccess } from "@/pages/Payment";
 
 function Protected({ children }: { children: React.ReactNode }) {
   if (OFFLINE_BOOT) return <ActiveDogProvider>{children}</ActiveDogProvider>;
@@ -48,6 +50,8 @@ export default function App() {
       <Routes>
         <Route path="/sign-in/*" element={OFFLINE_BOOT ? <OfflineNotice /> : <SignInPage />} />
         <Route path="/sign-up/*" element={OFFLINE_BOOT ? <OfflineNotice /> : <SignUpPage />} />
+        <Route path="/payment/success" element={<PaymentSuccess />} />
+        <Route path="/payment/cancel" element={<PaymentCancel />} />
         <Route
           path="/admin"
           element={
@@ -102,6 +106,8 @@ export default function App() {
             }
           />
           <Route path="/progress/passport" element={<Passport />} />
+          <Route path="/shop" element={<Shop />} />
+          <Route path="/shop/orders" element={<MyOrders />} />
           <Route path="/dogs" element={<Dogs />} />
           <Route path="/account" element={<Account />} />
           <Route path="/account/security/*" element={<AccountSecurity />} />

@@ -31,8 +31,8 @@ export const SECTIONS = [
   },
   {
     key: "explore", label: "Explore", icon: Mountain, to: "/booking",
-    match: (p: string) => p.startsWith("/booking") || p.startsWith("/explore"),
-    tabs: [{ to: "/booking", label: "Walks & Assessments" }, { to: "/explore", label: "Adventures" }],
+    match: (p: string) => p.startsWith("/booking") || p.startsWith("/explore") || p.startsWith("/shop"),
+    tabs: [{ to: "/booking", label: "Walks & Assessments" }, { to: "/explore", label: "Adventures" }, { to: "/shop", label: "Shop", end: true }],
   },
   {
     key: "progress", label: "Progress", icon: Award, to: "/rewards",

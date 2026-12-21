@@ -50,6 +50,9 @@ async def create_dog(body: DogIn, member: dict = Depends(current_member)):
         raise HTTPException(400, f"You can add up to {MAX_DOGS} dogs")
     dog = Dog(owner_id=member["user_id"], name=body.name, breed=body.breed, date_of_birth=body.date_of_birth)
     await db.dogs.insert_one({**dog.model_dump(), **_to_db(body), "photo_path": None})
+    if member.get("membership_status") == "active":
+        from routers.payments import grant_membership  # members' new dogs get every skill too
+        await grant_membership({**dog.model_dump(), "owner_id": member["user_id"]})
     return dog
 
 

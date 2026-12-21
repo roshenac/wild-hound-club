@@ -26,6 +26,7 @@ class Profile(BaseModel):
     created_at: Optional[UTCDateTime] = None
     deletion_requested_at: Optional[UTCDateTime] = None
     deletion_scheduled_for: Optional[UTCDateTime] = None
+    membership_cancels_at_period_end: bool = False
 
 
 class ProfileUpdate(BaseModel):

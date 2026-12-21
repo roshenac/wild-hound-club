@@ -1,9 +1,11 @@
 import { Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Lock } from "lucide-react";
+import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { EmptyState, PageHeader, Panel, PhaseNote } from "@/components/ui-kit";
-import { apiGet } from "@/lib/api";
+import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
+import { apiGet, errorMessage } from "@/lib/api";
+import { openBillingPortal, startCheckout } from "@/lib/payments";
 import { gbp, useActiveDog, useConfig, useMe } from "@/lib/hooks";
 import type { SkillCard } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -25,6 +27,13 @@ export default function Skills() {
     enabled: !!activeDog,
   });
   const membershipActive = me?.membership_status === "active";
+  const hasMembership = !!me && me.membership_status !== "none";
+  const pay = useMutation({
+    mutationFn: (v: { kind: "membership" } | { kind: "skill_unlock"; skill_slug: string }) =>
+      startCheckout(v.kind === "membership" ? v : { ...v, dog_id: activeDog?.id }),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const portal = useMutation({ mutationFn: openBillingPortal, onError: (e) => toast.error(errorMessage(e)) });
 
   return (
     <div>
@@ -43,21 +52,23 @@ export default function Skills() {
 
       <Panel title="Membership" className="border-[#CDBB8A]" testId="skills-membership-panel">
         <p className="text-sm text-sage">
-          Membership is {gbp(cfg?.membership_price_gbp)}/month. It includes one unlock code for full roadmap access and free structured hill walk
-          booking. Bookings are logged automatically.
+          Membership is {gbp(cfg?.membership_price_gbp)}/month. It unlocks every skill for all your dogs (yours to keep, even if you cancel) and
+          includes free structured hill walk booking. Bookings are logged automatically.
         </p>
         <p className="mt-1 text-sm text-sage" data-testid="skills-membership-status">
           Status: {membershipActive ? "Active" : "Not active"}
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button variant="outline" disabled data-testid="skills-membership-code-button">
-            I Have a Membership Code
-          </Button>
-          <Button variant="ghost" disabled data-testid="skills-buy-membership-button">
-            Buy Membership (+{cfg?.membership_points ?? 20} pts)
-          </Button>
+          {hasMembership && me?.membership_status !== "cancelled" && me?.membership_status !== "expired" ? (
+            <Button variant="outline" disabled={portal.isPending} onClick={() => portal.mutate()} data-testid="skills-manage-membership-button">
+              {portal.isPending ? "Opening…" : "Manage membership"}
+            </Button>
+          ) : (
+            <Button disabled={pay.isPending} onClick={() => pay.mutate({ kind: "membership" })} data-testid="skills-buy-membership-button">
+              {pay.isPending && pay.variables?.kind === "membership" ? "Opening secure checkout…" : `Buy Membership (+${cfg?.membership_points ?? 20} pts)`}
+            </Button>
+          )}
         </div>
-        <PhaseNote>Membership purchase and code redemption open in Phase 4 (secure Stripe checkout).</PhaseNote>
       </Panel>
 
       <div className="mt-5 grid gap-4 sm:grid-cols-2" data-testid="skills-grid">
@@ -98,8 +109,15 @@ export default function Skills() {
                     <p className="mt-1 text-xs text-sage/70">Unlocks only after all first 13 skills are passed.</p>
                   </>
                 ) : (
-                  <Button variant="ghost" disabled data-testid={`skill-unlock-${s.slug}`} title="Skill unlocking opens in Phase 4">
-                    Unlock Skill (+{cfg?.unlock_skill_points ?? 10} pts)
+                  <Button
+                    variant="outline"
+                    disabled={pay.isPending}
+                    onClick={() => pay.mutate({ kind: "skill_unlock", skill_slug: s.slug })}
+                    data-testid={`skill-unlock-${s.slug}`}
+                  >
+                    {pay.isPending && pay.variables?.kind === "skill_unlock" && pay.variables.skill_slug === s.slug
+                      ? "Opening checkout…"
+                      : `Unlock for ${gbp(cfg?.skill_unlock_price_gbp)} (+${cfg?.unlock_skill_points ?? 10} pts)`}
                   </Button>
                 )}
               </div>

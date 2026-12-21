@@ -1,0 +1,121 @@
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { CheckCircle2, Clock, XCircle } from "lucide-react";
+import { BrandMark } from "@/components/BrandMark";
+import { buttonVariants } from "@/components/ui/button";
+import { apiGet } from "@/lib/api";
+import { clearCart } from "@/lib/payments";
+import type { PaymentStatus } from "@/lib/types";
+
+const DONE: Record<string, { title: string; body: string; to: string; cta: string }> = {
+  membership: { title: "Welcome to the club!", body: "Your membership is active and every skill is now unlocked for your dogs.", to: "/skills", cta: "See your skills" },
+  skill_unlock: { title: "Skill unlocked", body: "Your new skill is ready. Head to the skills page to start Level 1.", to: "/skills", cta: "Go to skills" },
+  shop: { title: "Order confirmed", body: "Thanks for your order! We'll let you know when it's dispatched.", to: "/shop/orders", cta: "View my orders" },
+};
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="grid min-h-dvh place-items-center bg-canvas px-4">
+      <div className="w-full max-w-md rounded-[18px] border border-tan bg-white p-6 text-center shadow-[0_10px_40px_rgba(29,53,37,0.08)]">
+        <BrandMark className="mx-auto mb-4" />
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function PaymentSuccess() {
+  const [params] = useSearchParams();
+  const qc = useQueryClient();
+  const [state, setState] = useState<"checking" | "paid" | "pending" | "failed" | "expired">("checking");
+  const [kind, setKind] = useState("");
+  useEffect(() => {
+    const id = params.get("session_id");
+    let tries = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      let data: PaymentStatus;
+      try {
+        data = await apiGet<PaymentStatus>(`/payments/status/${id}`);
+      } catch {
+        setState("failed");
+        return;
+      }
+      setKind(data.kind);
+      if (data.payment_status === "paid") {
+        if (data.kind === "shop") clearCart();
+        void qc.invalidateQueries();
+        setState("paid");
+        return;
+      }
+      if (data.payment_status === "failed" || data.payment_status === "expired") {
+        setState(data.payment_status);
+        return;
+      }
+      if (++tries < 10) timer = setTimeout(() => void poll(), 2000);
+      else setState("pending");
+    };
+    if (id) void poll();
+    else setState("failed");
+    return () => clearTimeout(timer);
+  }, [params, qc]);
+
+  const done = DONE[kind] ?? { title: "Payment received", body: "Thank you!", to: "/", cta: "Back to the app" };
+  return (
+    <Shell>
+      <div data-testid="payment-success-page" data-state={state}>
+        {state === "checking" && (
+          <>
+            <Clock className="mx-auto size-10 animate-pulse text-sage" />
+            <h1 className="mt-3 text-2xl font-semibold text-forest">Confirming your payment…</h1>
+            <p className="mt-2 text-sm text-sage">This only takes a moment.</p>
+          </>
+        )}
+        {state === "paid" && (
+          <>
+            <CheckCircle2 className="mx-auto size-10 text-forest" />
+            <h1 className="mt-3 text-2xl font-semibold text-forest" data-testid="payment-success-title">{done.title}</h1>
+            <p className="mt-2 text-sm text-sage">{done.body}</p>
+            <Link to={done.to} className={buttonVariants({ className: "mt-5" })} data-testid="payment-success-continue">
+              {done.cta}
+            </Link>
+          </>
+        )}
+        {state === "pending" && (
+          <>
+            <Clock className="mx-auto size-10 text-sage" />
+            <h1 className="mt-3 text-2xl font-semibold text-forest">Still processing</h1>
+            <p className="mt-2 text-sm text-sage">Your payment is taking a little longer. Refresh this page shortly — you won't be charged twice.</p>
+          </>
+        )}
+        {(state === "failed" || state === "expired") && (
+          <>
+            <XCircle className="mx-auto size-10 text-brick" />
+            <h1 className="mt-3 text-2xl font-semibold text-forest">Payment not completed</h1>
+            <p className="mt-2 text-sm text-sage">Nothing was charged. You can try again whenever you're ready.</p>
+            <Link to="/" className={buttonVariants({ variant: "outline", className: "mt-5" })} data-testid="payment-failed-home">
+              Back to the app
+            </Link>
+          </>
+        )}
+      </div>
+    </Shell>
+  );
+}
+
+export function PaymentCancel() {
+  const [params] = useSearchParams();
+  const back = params.get("kind") === "shop" ? "/shop" : "/skills";
+  return (
+    <Shell>
+      <div data-testid="payment-cancel-page">
+        <h1 className="text-2xl font-semibold text-forest">Checkout cancelled</h1>
+        <p className="mt-2 text-sm text-sage">No payment was taken. Your basket and choices are just as you left them.</p>
+        <Link to={back} className={buttonVariants({ className: "mt-5" })} data-testid="payment-cancel-back">
+          Go back
+        </Link>
+      </div>
+    </Shell>
+  );
+}

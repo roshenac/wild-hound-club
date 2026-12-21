@@ -15,6 +15,7 @@ export interface Profile {
   created_at: string | null;
   deletion_requested_at: string | null;
   deletion_scheduled_for: string | null;
+  membership_cancels_at_period_end: boolean;
 }
 
 export interface ProfileUpdate {
@@ -408,7 +409,15 @@ export interface CountRow {
 export interface ReportSummary {
   generated_at: string;
   members: { total: number; new_30d: number; pending_deletion: number; by_status: CountRow[] };
-  payments: { live: boolean; active_subscriptions: number; note: string };
+  payments: {
+    live: boolean;
+    active_subscriptions: number;
+    note: string;
+    revenue_30d_gbp: number;
+    revenue_total_gbp: number;
+    paid_count: number;
+    by_kind: CountRow[];
+  };
   progress: {
     dogs: number;
     levels_completed: number;
@@ -419,4 +428,86 @@ export interface ReportSummary {
     top_skills: CountRow[];
   };
   claims: { total: number; open: number; by_status: CountRow[] };
+}
+
+// ---------- Payments + shop (models/payments.py) ----------
+export type CheckoutKind = "membership" | "skill_unlock" | "shop";
+export type OrderStatus = "paid" | "processing" | "dispatched" | "fulfilled" | "cancelled";
+
+export interface CartItem {
+  product_id: string;
+  quantity: number;
+}
+
+export interface CheckoutIn {
+  kind: CheckoutKind;
+  origin_url: string;
+  dog_id?: string | null;
+  skill_slug?: string | null;
+  items?: CartItem[];
+}
+
+export interface CheckoutOut {
+  checkout_url: string;
+  session_id: string;
+}
+
+export interface PaymentStatus {
+  session_id: string;
+  kind: string;
+  status: string;
+  payment_status: string;
+}
+
+export interface PortalOut {
+  url: string;
+}
+
+export interface Pricing {
+  membership_gbp: number;
+  skill_unlock_gbp: number;
+  delivery_gbp: number;
+  payments_ready: boolean;
+}
+
+export interface Product {
+  id: string;
+  name: string;
+  description: string;
+  price_gbp: number;
+  stock: number;
+  active: boolean;
+  image_file_id: string | null;
+}
+
+export interface ProductIn {
+  name: string;
+  description: string;
+  price_gbp: number;
+  stock: number;
+  active: boolean;
+  image_file_id: string | null;
+}
+
+export interface OrderLine {
+  product_id: string;
+  name: string;
+  quantity: number;
+  unit_gbp: number;
+}
+
+export interface Order {
+  id: string;
+  user_id: string;
+  customer_name: string;
+  customer_email: string;
+  lines: OrderLine[];
+  subtotal_gbp: number;
+  delivery_gbp: number;
+  total_gbp: number;
+  address: string;
+  status: OrderStatus;
+  note: string;
+  stock_issue: boolean;
+  created_at: string;
 }

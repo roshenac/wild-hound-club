@@ -17,6 +17,7 @@ import { AdminApprovals, AdminSkills, UnlockSkill } from "@/pages/AdminTraining"
 import { AdminRewards } from "@/pages/AdminRewards";
 import { AdminContent } from "@/pages/AdminContent";
 import { AdminInsights } from "@/pages/AdminInsights";
+import { AdminShop } from "@/pages/AdminShop";
 import { apiGet, apiPatch, apiPut, errorMessage } from "@/lib/api";
 import { dogAge, useConfig, useMe } from "@/lib/hooks";
 import type { AppConfig, Dog, MemberRow, MembersResponse, SkillRef } from "@/lib/types";
@@ -162,11 +163,13 @@ export default function Admin() {
             <TabsTrigger value="approvals" data-testid="admin-tab-approvals">Approvals</TabsTrigger>
             <TabsTrigger value="training" data-testid="admin-tab-training">Training</TabsTrigger>
             <TabsTrigger value="rewards" data-testid="admin-tab-rewards">Rewards</TabsTrigger>
+            <TabsTrigger value="shop" data-testid="admin-tab-shop">Shop</TabsTrigger>
             <TabsTrigger value="content" data-testid="admin-tab-content">Content &amp; files</TabsTrigger>
           </TabsList>
           <TabsContent value="pods" className="mt-4"><AdminPods /></TabsContent>
           <TabsContent value="insights" className="mt-4"><AdminInsights /></TabsContent>
           <TabsContent value="content" className="mt-4"><AdminContent /></TabsContent>
+          <TabsContent value="shop" className="mt-4"><AdminShop /></TabsContent>
           <TabsContent value="reports" className="mt-4"><AdminReports /></TabsContent>
           <TabsContent value="approvals" className="mt-4"><AdminApprovals /></TabsContent>
           <TabsContent value="rewards" className="mt-4"><AdminRewards /></TabsContent>
@@ -233,7 +236,7 @@ export default function Admin() {
         </Panel>
           </TabsContent>
         </Tabs>
-        <p className="text-xs text-sage italic">Pack matching review, adventures, bookings and payments are added to this dashboard in later builds.</p>
+        <p className="text-xs text-sage italic">Pack matching review, adventures and bookings are added to this dashboard in later builds. Refunds and subscription changes are made in your Stripe Dashboard.</p>
       </main>
       <MemberDogs member={viewing} onClose={() => setViewing(null)} />
     </div>

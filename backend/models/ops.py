@@ -55,6 +55,10 @@ class PaymentsReport(BaseModel):
     live: bool = False
     active_subscriptions: int
     note: str
+    revenue_30d_gbp: float = 0
+    revenue_total_gbp: float = 0
+    paid_count: int = 0
+    by_kind: list[CountRow] = []
 
 
 class ProgressReport(BaseModel):

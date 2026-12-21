@@ -48,8 +48,16 @@ async def summary(_: dict = Depends(require_role("admin"))):
         by_status=_counts(statuses),
     )
     active = statuses.count("active")
-    payments = PaymentsReport(active_subscriptions=active,
-                              note="Card payments aren't switched on yet (Phase 4). Revenue will appear here once Stripe checkout is live.")
+    paid = await db.payment_transactions.find({"user_id": {"$in": uids}, "payment_status": "paid"},
+                                              {"_id": 0, "kind": 1, "amount_paid_cents": 1, "amount_cents": 1, "created_at": 1}).to_list(100000)
+    cents = lambda t: int(t.get("amount_paid_cents") or t.get("amount_cents") or 0)  # noqa: E731
+    kinds = {"membership": "Membership", "skill_unlock": "Skill unlocks", "shop": "Shop orders"}
+    payments = PaymentsReport(
+        live=True, active_subscriptions=active,
+        note="First payments only: membership renewals are collected by Stripe and shown in your Stripe Dashboard.",
+        revenue_30d_gbp=sum(cents(t) for t in paid if t.get("created_at") and _aware(t["created_at"]) >= since) / 100,
+        revenue_total_gbp=sum(cents(t) for t in paid) / 100, paid_count=len(paid),
+        by_kind=_counts([kinds.get(t.get("kind"), "Other") for t in paid]))
 
     done = await db.stage_progress.find({"dog_id": {"$in": dog_ids}, "status": "completed"},
                                         {"_id": 0, "skill_slug": 1, "stage": 1}).to_list(200000)

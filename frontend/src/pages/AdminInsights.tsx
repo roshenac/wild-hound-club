@@ -95,7 +95,12 @@ export function AdminInsights() {
           <Breakdown rows={r.members.by_status} testId="report-members-breakdown" />
         </ReportPanel>
         <ReportPanel title="Payments" testId="report-payments">
-          <Stat label="Active subscriptions" value={r.payments.active_subscriptions} testId="report-payments-active" />
+          <div className="grid grid-cols-3 gap-3">
+            <Stat label="Active members" value={r.payments.active_subscriptions} testId="report-payments-active" />
+            <Stat label="Revenue (30 days)" value={`£${r.payments.revenue_30d_gbp.toFixed(2)}`} testId="report-payments-30d" />
+            <Stat label="Revenue (all time)" value={`£${r.payments.revenue_total_gbp.toFixed(2)}`} testId="report-payments-total" />
+          </div>
+          <Breakdown rows={r.payments.by_kind} testId="report-payments-breakdown" />
           <p className="mt-3 rounded-lg bg-cream px-3 py-2 text-sm text-forest" data-testid="report-payments-note">{r.payments.note}</p>
         </ReportPanel>
         <ReportPanel title="Training progress" kind="progress" testId="report-progress">

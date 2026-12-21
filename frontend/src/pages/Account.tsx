@@ -9,10 +9,11 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { PageHeader, Panel, PhaseNote } from "@/components/ui-kit";
+import { PageHeader, Panel } from "@/components/ui-kit";
 import { apiGet, apiPatch, apiPost, errorMessage } from "@/lib/api";
 import { OFFLINE_BOOT } from "@/lib/offline";
 import { gbp, useConfig, useMe } from "@/lib/hooks";
+import { openBillingPortal, startCheckout } from "@/lib/payments";
 import { endSession } from "@/lib/session";
 import type { Profile, ProfileUpdate } from "@/lib/types";
 
@@ -117,12 +118,14 @@ export default function Account() {
               </span>
             </div>
             {me?.membership_renews_at && (
-              <p className="mt-2 text-sm text-sage">Renews {format(new Date(me.membership_renews_at), "dd/MM/yyyy")}</p>
+              <p className="mt-2 text-sm text-sage" data-testid="account-membership-renews">
+                {me.membership_cancels_at_period_end ? "Ends" : "Renews"} {format(new Date(me.membership_renews_at), "dd/MM/yyyy")}
+              </p>
             )}
             <p className="mt-3 text-sm text-sage">
               Membership is {gbp(cfg?.membership_price_gbp)}/month: full roadmap unlock code, free structured hill-walk booking and automatic logging.
             </p>
-            <PhaseNote>Subscribing and managing your subscription open in Phase 4.</PhaseNote>
+            <MembershipActions status={me?.membership_status} />
           </Panel>
 
           <Panel title="Security & privacy" testId="account-security-panel">
@@ -199,5 +202,25 @@ export function AccountSecurity() {
         <UserProfile routing="path" path="/account/security" />
       </div>
     </div>
+  );
+}
+
+function MembershipActions({ status }: { status: Profile["membership_status"] | undefined }) {
+  const join = useMutation({ mutationFn: () => startCheckout({ kind: "membership" }), onError: (e) => toast.error(errorMessage(e)) });
+  const manage = useMutation({ mutationFn: openBillingPortal, onError: (e) => toast.error(errorMessage(e)) });
+  if (!status) return null;
+  if (status === "active" || status === "past_due")
+    return (
+      <div className="mt-3 grid gap-2">
+        {status === "past_due" && <p className="text-sm text-brick">Your last payment didn't go through. Update your card to keep your membership.</p>}
+        <Button variant="outline" disabled={manage.isPending} onClick={() => manage.mutate()} data-testid="account-manage-membership-button">
+          {manage.isPending ? "Opening…" : "Manage or cancel membership"}
+        </Button>
+      </div>
+    );
+  return (
+    <Button className="mt-3" disabled={join.isPending} onClick={() => join.mutate()} data-testid="account-join-membership-button">
+      {join.isPending ? "Opening secure checkout…" : "Become a member"}
+    </Button>
   );
 }

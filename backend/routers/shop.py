@@ -1,0 +1,105 @@
+"""Merch shop: product catalogue (admin-editable, stock tracked) and orders."""
+import uuid
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException
+
+from lib.auth import current_member, require_role
+from lib.db import db
+from models.payments import DeliveryIn, Order, OrderUpdate, Product, ProductIn
+
+router = APIRouter()
+
+PLACEHOLDER_PRODUCTS = [
+    ("whc-tee", "Wild Hound Trail Tee", "PLACEHOLDER — organic cotton tee with the Wild Hound mountain mark.", 2400, 25),
+    ("whc-bandana", "Trail Dog Bandana", "PLACEHOLDER — forest green bandana for dogs, one size.", 1200, 40),
+    ("whc-treat-pouch", "Treat Pouch", "PLACEHOLDER — clip-on training treat pouch.", 1800, 15),
+]
+
+
+async def seed_shop() -> None:
+    if await db.shop_products.estimated_document_count():
+        return
+    now = datetime.now(timezone.utc)
+    for pid, name, desc, pence, stock in PLACEHOLDER_PRODUCTS:
+        await db.shop_products.update_one({"id": pid}, {"$setOnInsert": {
+            "id": pid, "name": name, "description": desc, "price_pence": pence, "stock": stock,
+            "active": True, "image_file_id": None, "order": len(PLACEHOLDER_PRODUCTS), "created_at": now}}, upsert=True)
+
+
+def _product(d: dict) -> Product:
+    return Product(**d, price_gbp=d["price_pence"] / 100)
+
+
+async def _check_image(file_id):
+    if file_id and not await db.admin_files.find_one({"id": file_id, "is_deleted": False, "content_type": {"$regex": "^image/"}}):
+        raise HTTPException(422, "Choose an image from the file library")
+
+
+@router.get("/shop/products", response_model=list[Product])
+async def list_products(_: dict = Depends(current_member)):
+    docs = await db.shop_products.find({"active": True, "is_deleted": {"$ne": True}}, {"_id": 0}).sort("created_at", 1).to_list(200)
+    return [_product(d) for d in docs]
+
+
+@router.get("/shop/orders", response_model=list[Order])
+async def my_orders(me: dict = Depends(current_member)):
+    docs = await db.shop_orders.find({"user_id": me["user_id"]}, {"_id": 0}).sort("created_at", -1).to_list(200)
+    return [Order(**d) for d in docs]
+
+
+# ---------- admin ----------
+@router.get("/admin/shop/products", response_model=list[Product])
+async def admin_products(_: dict = Depends(require_role("admin"))):
+    docs = await db.shop_products.find({"is_deleted": {"$ne": True}}, {"_id": 0}).sort("created_at", 1).to_list(500)
+    return [_product(d) for d in docs]
+
+
+@router.post("/admin/shop/products", response_model=Product, status_code=201)
+async def create_product(body: ProductIn, _: dict = Depends(require_role("admin"))):
+    await _check_image(body.image_file_id)
+    doc = {"id": str(uuid.uuid4()), **body.model_dump(exclude={"price_gbp"}), "price_pence": round(body.price_gbp * 100),
+           "created_at": datetime.now(timezone.utc)}
+    await db.shop_products.insert_one(doc.copy())
+    return _product(doc)
+
+
+@router.put("/admin/shop/products/{product_id}", response_model=Product)
+async def update_product(product_id: str, body: ProductIn, _: dict = Depends(require_role("admin"))):
+    await _check_image(body.image_file_id)
+    changes = {**body.model_dump(exclude={"price_gbp"}), "price_pence": round(body.price_gbp * 100)}
+    res = await db.shop_products.update_one({"id": product_id, "is_deleted": {"$ne": True}}, {"$set": changes})
+    if not res.matched_count:
+        raise HTTPException(404, "Product not found")
+    return _product(await db.shop_products.find_one({"id": product_id}, {"_id": 0}))
+
+
+@router.delete("/admin/shop/products/{product_id}", status_code=204)
+async def delete_product(product_id: str, _: dict = Depends(require_role("admin"))):
+    res = await db.shop_products.update_one({"id": product_id}, {"$set": {"is_deleted": True, "active": False}})
+    if not res.matched_count:
+        raise HTTPException(404, "Product not found")
+
+
+@router.get("/admin/shop/orders", response_model=list[Order])
+async def admin_orders(_: dict = Depends(require_role("admin"))):
+    docs = await db.shop_orders.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    return [Order(**d) for d in docs]
+
+
+@router.patch("/admin/shop/orders/{order_id}", status_code=204)
+async def update_order(order_id: str, body: OrderUpdate, _: dict = Depends(require_role("admin"))):
+    o = await db.shop_orders.find_one({"id": order_id}, {"_id": 0})
+    if not o:
+        raise HTTPException(404, "Order not found")
+    await db.shop_orders.update_one({"id": order_id}, {"$set": {"status": body.status, "note": body.note.strip(),
+                                                                "updated_at": datetime.now(timezone.utc)}})
+    if body.status in ("dispatched", "fulfilled") and body.status != o["status"]:
+        await db.notifications.insert_one({"id": str(uuid.uuid4()), "user_id": o["user_id"],
+                                           "text": f"Your Wild Hound order is {body.status}.", "link": "/shop/orders",
+                                           "read": False, "created_at": datetime.now(timezone.utc)})
+
+
+@router.put("/admin/shop/delivery", status_code=204)
+async def set_delivery(body: DeliveryIn, _: dict = Depends(require_role("admin"))):
+    await db.app_config.update_one({"key": "main"}, {"$set": {"shop_delivery_pence": round(body.delivery_gbp * 100)}})

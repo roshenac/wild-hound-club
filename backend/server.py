@@ -17,7 +17,7 @@ from lib.seed import seed_defaults  # noqa: E402
 from clerk_auth import clerk_router  # noqa: E402
 from lib import ratelimit  # noqa: E402
 from lib.purge import purge_loop  # noqa: E402
-from routers import admin, catalog, content, dogs, me, pods, reports, rewards, training  # noqa: E402
+from routers import admin, catalog, content, dogs, me, payments, pods, reports, rewards, shop, training  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -29,6 +29,8 @@ async def lifespan(app: FastAPI):
     app.state.purge_task = asyncio.create_task(purge_loop())
     try:
         await seed_defaults()
+        await shop.seed_shop()
+        await payments.sync_catalog_on_startup()
     except Exception as exc:  # never block boot on seeding
         logger.error("seed_defaults: %s", exc)
     yield
@@ -76,6 +78,8 @@ api_router.include_router(training.router)
 api_router.include_router(rewards.router)
 api_router.include_router(content.router)
 api_router.include_router(reports.router)
+api_router.include_router(payments.router)
+api_router.include_router(shop.router)
 
 _origins = [o.strip() for o in os.environ.get('CORS_ORIGINS', '*').split(',') if o.strip()]
 app.add_middleware(

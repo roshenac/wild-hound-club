@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { parseGpx, routeLength } from "@/lib/geo";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2, UserMinus } from "lucide-react";
 import { toast } from "sonner";
@@ -15,7 +16,7 @@ import { DIFF, PackMembers } from "@/pages/Community";
 import type { Adventure, AdventureIn, AdminFile, Difficulty, Pack, PackMember, Place, RunOut } from "@/lib/types";
 
 const NONE = "__none__";
-const EMPTY: AdventureIn = { title: "", area: "", terrain: "", difficulty: "moderate", distance_km: 0, duration_hours: 0, dog_suitability: "", description: "", map_url: "", image_file_id: null, active: true, lat: null, lng: null };
+const EMPTY: AdventureIn = { title: "", area: "", terrain: "", difficulty: "moderate", distance_km: 0, duration_hours: 0, dog_suitability: "", description: "", map_url: "", image_file_id: null, active: true, lat: null, lng: null, route: [] };
 
 function AdventureDialog({ adv, onClose }: { adv: Adventure | "new"; onClose: () => void }) {
   const qc = useQueryClient();
@@ -71,6 +72,24 @@ function AdventureDialog({ adv, onClose }: { adv: Adventure | "new"; onClose: ()
             <div className="grid gap-1.5"><Label htmlFor="adv-lat">Map pin latitude</Label><Input id="adv-lat" type="number" step="any" value={f.lat ?? ""} onChange={(e) => setF({ ...f, lat: e.target.value === "" ? null : Number(e.target.value) })} data-testid="admin-adventure-lat-input" /></div>
             <div className="grid gap-1.5"><Label htmlFor="adv-lng">Longitude</Label><Input id="adv-lng" type="number" step="any" value={f.lng ?? ""} onChange={(e) => setF({ ...f, lng: e.target.value === "" ? null : Number(e.target.value) })} data-testid="admin-adventure-lng-input" /></div>
             <Button type="button" variant="outline" disabled={!(f.area || f.title).trim() || find.isPending} onClick={() => find.mutate()} data-testid="admin-adventure-find-pin">{find.isPending ? "Finding…" : "Find from area"}</Button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-tan p-2 text-sm" data-testid="admin-adventure-route">
+            <span className="text-forest">{f.route?.length ? `Walking route: ${f.route.length} points · ${routeLength(f.route).toFixed(1)} km` : "No walking route yet"}</span>
+            <label className="ml-auto cursor-pointer rounded-md border border-tan bg-white px-2.5 py-1 font-medium text-forest hover:bg-cream/60">
+              {f.route?.length ? "Replace GPX" : "Upload GPX route"}
+              <input type="file" accept=".gpx,application/gpx+xml" className="sr-only" data-testid="admin-adventure-gpx-input" onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                try {
+                  const route = parseGpx(await file.text());
+                  setF((cur) => ({ ...cur, route, lat: cur.lat ?? route[0][0], lng: cur.lng ?? route[0][1],
+                    distance_km: cur.distance_km || Math.round(routeLength(route) * 10) / 10 }));
+                  toast.success(`Route added (${route.length} points)`);
+                } catch (err) { toast.error(err instanceof Error ? err.message : "Couldn't read that GPX file"); }
+              }} />
+            </label>
+            {!!f.route?.length && <Button type="button" size="sm" variant="ghost" onClick={() => setF({ ...f, route: [] })} data-testid="admin-adventure-route-remove">Remove</Button>}
           </div>
           {text("dog_suitability", "Dog suitability (e.g. livestock on route, lead needed)", 300)}
           {text("map_url", "Map link (https://…)", 500)}

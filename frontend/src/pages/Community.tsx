@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { CalendarCheck, CalendarPlus, Camera, CheckCircle2, Circle, Clock, ExternalLink, Flag, Heart, MapPin, Mountain, Route, Send, X } from "lucide-react";
+import { CalendarCheck, CalendarPlus, Camera, CheckCircle2, Circle, Clock, LocateFixed, Navigation, ExternalLink, Flag, Heart, MapPin, Mountain, Route, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -15,6 +15,7 @@ import { ProductImage } from "@/pages/Shop";
 import type { Adventure, Availability, Difficulty, Interest, Pack, PackMessage, PackProfile, PackWalk, PackWalkIn, Temperament, WalkResponse } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { WeatherChip } from "@/components/WeatherChip";
+import { directionsUrl, km, type LatLng } from "@/lib/geo";
 
 const AdventureMap = lazy(() => import("@/components/AdventureMap"));
 
@@ -49,8 +50,22 @@ export function Explore() {
   const [q, setQ] = useState("");
   const [saved, setSaved] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const [me, setMe] = useState<LatLng | null>(null);
+  const [locating, setLocating] = useState(false);
   const { data, isError, isLoading } = useAdventures();
-  const shown = (data ?? []).filter((a) => (!saved || a.is_favourite) && (diff === ALL || a.difficulty === diff) && `${a.title} ${a.area} ${a.terrain}`.toLowerCase().includes(q.toLowerCase()));
+  const away = (a: Adventure) => (me && a.lat != null && a.lng != null ? km(me, [a.lat, a.lng]) : null);
+  const filtered = (data ?? []).filter((a) => (!saved || a.is_favourite) && (diff === ALL || a.difficulty === diff) && `${a.title} ${a.area} ${a.terrain}`.toLowerCase().includes(q.toLowerCase()));
+  const shown = me ? [...filtered].sort((a, b) => (away(a) ?? 1e9) - (away(b) ?? 1e9)) : filtered;
+  const nearMe = () => {
+    if (me) return setMe(null);
+    if (!navigator.geolocation) return toast.error("Location isn't available on this device");
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (p) => { setLocating(false); setMe([p.coords.latitude, p.coords.longitude]); },
+      () => { setLocating(false); toast.error("Couldn't get your location — check location permission"); },
+      { timeout: 10_000, maximumAge: 300_000 },
+    );
+  };
   return (
     <div>
       <PageHeader title="Adventures" intro="Dog-friendly routes and places picked by the Wild Hound team: hills, woodland, beaches and more." />
@@ -68,12 +83,15 @@ export function Explore() {
         <Button variant={saved ? "default" : "outline"} onClick={() => setSaved(!saved)} aria-pressed={saved} data-testid="explore-saved-toggle">
           <Heart className={cn("size-4", saved && "fill-current")} /> Saved ({(data ?? []).filter((a) => a.is_favourite).length})
         </Button>
+        <Button variant={me ? "default" : "outline"} onClick={nearMe} disabled={locating} aria-pressed={!!me} data-testid="explore-near-me-toggle">
+          <LocateFixed className="size-4" /> {locating ? "Finding you…" : me ? "Nearest first" : "Near me"}
+        </Button>
       </div>
       {isLoading && <div className="h-48 animate-pulse rounded-[14px] bg-cream" />}
       {isError && <EmptyState>Adventures couldn't load.</EmptyState>}
       {data && (
         <Suspense fallback={<div className="mb-5 h-72 animate-pulse rounded-[14px] bg-cream" />}>
-          <AdventureMap adventures={shown} selectedId={selected} onSelect={(id) => {
+          <AdventureMap adventures={shown} selectedId={selected} me={me} onSelect={(id) => {
             setSelected(id);
             document.querySelector(`[data-testid="adventure-${id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
           }} />
@@ -100,7 +118,9 @@ export function Explore() {
                 <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", a.difficulty === "challenging" ? "bg-brick/10 text-brick" : "bg-cream text-forest")}>{DIFF[a.difficulty]}</span>
               </div>
               <ul className="mt-2 grid gap-1 text-sm text-sage">
-                {a.area && <li className="flex items-center gap-1.5"><MapPin className="size-3.5" /> {a.area}</li>}
+                {a.area && <li className="flex items-center gap-1.5"><MapPin className="size-3.5" /> {a.area}
+                  {away(a) != null && <span className="ml-auto rounded-full bg-cream px-2 py-0.5 text-[11px] font-semibold text-forest" data-testid={`adventure-distance-${a.id}`}>{away(a)! < 10 ? away(a)!.toFixed(1) : Math.round(away(a)!)} km away</span>}
+                </li>}
                 {a.terrain && <li className="flex items-center gap-1.5"><Mountain className="size-3.5" /> {a.terrain}</li>}
                 {(a.distance_km > 0 || a.duration_hours > 0) && (
                   <li className="flex items-center gap-1.5"><Route className="size-3.5" /> {a.distance_km > 0 && `${a.distance_km} km`}{a.distance_km > 0 && a.duration_hours > 0 && " · "}{a.duration_hours > 0 && <><Clock className="inline size-3.5" /> {a.duration_hours} h</>}</li>
@@ -108,11 +128,18 @@ export function Explore() {
               </ul>
               {a.dog_suitability && <p className="mt-2 text-sm text-forest"><b>Dogs:</b> {a.dog_suitability}</p>}
               {a.description && <p className="mt-2 text-sm text-sage">{a.description}</p>}
-              {a.map_url && (
-                <a href={a.map_url} target="_blank" rel="noreferrer" className="mt-auto inline-flex items-center gap-1.5 pt-3 text-sm font-semibold text-forest hover:underline" data-testid={`adventure-map-${a.id}`}>
-                  Open map <ExternalLink className="size-3.5" />
-                </a>
-              )}
+              <div className="mt-auto flex flex-wrap gap-x-4 pt-3">
+                {a.lat != null && a.lng != null && (
+                  <a href={directionsUrl(a.lat, a.lng)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm font-semibold text-forest hover:underline" data-testid={`adventure-card-directions-${a.id}`}>
+                    <Navigation className="size-3.5" /> Get directions
+                  </a>
+                )}
+                {a.map_url && (
+                  <a href={a.map_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm font-semibold text-forest hover:underline" data-testid={`adventure-map-${a.id}`}>
+                    Open map <ExternalLink className="size-3.5" />
+                  </a>
+                )}
+              </div>
             </div>
           </article>
         ))}

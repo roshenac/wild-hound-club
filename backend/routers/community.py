@@ -1,11 +1,14 @@
 """Explore adventures (browse-only) and Find Your Pack: opt-in profiles, monthly DRAFT matching
 reviewed by admins, approved packs with chat. Admins see only messages members report."""
 import asyncio
+import math
 import logging
 import re
 import uuid
 from datetime import datetime, timedelta, timezone
+from typing import Optional
 
+import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from starlette.concurrency import run_in_threadpool
 
@@ -172,12 +175,46 @@ async def report_pack_message(pack_id: str, message_id: str, body: ReportIn, me:
 
 
 # ---------- matching ----------
+MATCH_RADIUS_KM = 20  # everyone in a pack lives within this distance of each other
+
+
+def _km(a: tuple, b: tuple) -> float:
+    la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    return 6371 * 2 * math.asin(math.sqrt(h))
+
+
+async def postcode_point(postcode: str) -> Optional[tuple]:
+    """Centre of the UK postcode (or its district, e.g. BB7) via postcodes.io, cached."""
+    pc = re.sub(r"\s+", "", (postcode or "").upper())
+    if len(pc) < 2:
+        return None
+    key = f"pc:{pc}"
+    cached = await db.geo_cache.find_one({"q": key}, {"_id": 0})
+    if cached:
+        return (cached["lat"], cached["lng"]) if cached.get("lat") is not None else None
+    point = None
+    try:
+        async with httpx.AsyncClient(timeout=8) as client:
+            for url in (f"https://api.postcodes.io/postcodes/{pc}", f"https://api.postcodes.io/outcodes/{district_of(postcode).upper()}"):
+                r = await client.get(url)
+                if r.status_code == 200 and (res := r.json().get("result")) and res.get("latitude") is not None:
+                    point = (res["latitude"], res["longitude"])
+                    break
+    except httpx.HTTPError as e:
+        logger.warning("postcode lookup failed: %s", e)
+        return None  # don't cache network failures
+    await db.geo_cache.update_one({"q": key}, {"$set": {"q": key, "lat": point and point[0], "lng": point and point[1]}}, upsert=True)
+    return point
+
+
 async def _candidates() -> list[dict]:
     users = {u["user_id"]: u for u in await db.users.find({**IN_ENV, "deletion_scheduled_for": None}, {"_id": 0}).to_list(20000)}
     out = []
     for p in await db.pack_profiles.find({"opted_in": True}, {"_id": 0}).to_list(20000):
         if p["user_id"] in users and area_of(p.get("postcode", "")) and await db.dogs.count_documents({"owner_id": p["user_id"]}):
-            out.append({**p, "area": area_of(p["postcode"]), "avail": set(p.get("availability", [])), "ints": set(p.get("interests", []))})
+            out.append({**p, "area": area_of(p["postcode"]), "avail": set(p.get("availability", [])), "ints": set(p.get("interests", [])),
+                        "pt": await postcode_point(p["postcode"])})
     return sorted(out, key=lambda c: (c["area"], district_of(c["postcode"]), c["user_id"]))
 
 
@@ -200,9 +237,22 @@ def _safe_together(a: dict, b: dict) -> bool:
     return True
 
 
+def _near(a: dict, b: dict) -> bool:
+    if a["pt"] and b["pt"]:
+        return _km(a["pt"], b["pt"]) <= MATCH_RADIUS_KM
+    return district_of(a["postcode"]) == district_of(b["postcode"])  # no coordinates: same postcode district only
+
+
 def _fits(c: dict, group: list[dict], recent: set) -> bool:
-    return all(c["area"] == g["area"] and c["avail"] & g["avail"] and c["ints"] & g["ints"]
-               and _safe_together(c, g) and frozenset((c["user_id"], g["user_id"])) not in recent for g in group)
+    """Location first (everyone near each other), then dog safety and a shared time to walk. Interests are a tie-breaker."""
+    return all(_near(c, g) and c["avail"] & g["avail"] and _safe_together(c, g)
+               and frozenset((c["user_id"], g["user_id"])) not in recent for g in group)
+
+
+def _closeness(c: dict, group: list[dict]) -> tuple:
+    dist = max((_km(c["pt"], g["pt"]) for g in group if c["pt"] and g["pt"]), default=MATCH_RADIUS_KM)
+    shared = sum(len(c["ints"] & g["ints"]) for g in group)
+    return (round(dist, 1), -shared)
 
 
 async def run_matching(month: str) -> RunOut:
@@ -217,19 +267,22 @@ async def run_matching(month: str) -> RunOut:
         if seed["user_id"] in used:
             continue
         group = [seed]
-        for c in pool:
-            if len(group) >= MAX_PACK:
+        while len(group) < MAX_PACK:
+            options = [c for c in pool if c["user_id"] not in used and c not in group and _fits(c, group, recent)]
+            if not options:
                 break
-            if c["user_id"] not in used and c is not seed and _fits(c, group, recent):
-                group.append(c)
+            group.append(min(options, key=lambda c: _closeness(c, group)))  # nearest first
         if len(group) < MIN_PACK:
             continue
         used |= {g["user_id"] for g in group}
         avail = set.intersection(*[g["avail"] for g in group])
         ints = set.intersection(*[g["ints"] for g in group])
-        reasons = [f"All in the {seed['area']} postcode area",
+        pts = [g["pt"] for g in group if g["pt"]]
+        span = max((_km(a, b) for i, a in enumerate(pts) for b in pts[i + 1:]), default=0)
+        reasons = [f"Everyone lives within {max(1, round(span))} km of each other" if len(pts) == len(group)
+                   else f"All in the {district_of(seed['postcode'])} postcode district",
                    "Can all walk " + (", ".join(LABEL[a] for a in sorted(avail)) or "at overlapping times"),
-                   "Shared interests: " + (", ".join(LABEL[i] for i in sorted(ints)) or "overlapping")]
+                   "Shared interests: " + (", ".join(LABEL[i] for i in sorted(ints)) or "mixed — a chance to try something new")]
         if any(g.get("temperament") != "calm" for g in group):
             reasons.append("Includes a dog that needs space — paired only with calm, dog-friendly dogs")
         drafts += 1

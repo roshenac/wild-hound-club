@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
-import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
+import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
+import { directionsUrl } from "@/lib/geo";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { Adventure } from "@/lib/types";
@@ -35,7 +36,7 @@ function FitBounds({ points }: { points: [number, number][] }) {
 }
 
 /** OpenStreetMap with a pin for each adventure that has a location. */
-export default function AdventureMap({ adventures, selectedId, onSelect }: { adventures: Adventure[]; selectedId: string | null; onSelect: (id: string) => void }) {
+export default function AdventureMap({ adventures, selectedId, onSelect, me }: { adventures: Adventure[]; selectedId: string | null; onSelect: (id: string) => void; me?: [number, number] | null }) {
   const pinned = adventures.filter((a) => a.lat != null && a.lng != null);
   const sig = pinned.map((a) => `${a.id}:${a.lat}:${a.lng}`).join("|");
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -48,12 +49,21 @@ export default function AdventureMap({ adventures, selectedId, onSelect }: { adv
         <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
         <FitBounds points={points} />
         <FlyTo target={target} markers={markers} />
+        {me && <CircleMarker center={me} radius={7} pathOptions={{ color: "#fff", weight: 3, fillColor: "#2563eb", fillOpacity: 1 }} />}
+        {pinned.filter((a) => a.route?.length > 1).map((a) => (
+          <Polyline key={`r-${a.id}-${a.id === selectedId}`} positions={a.route} eventHandlers={{ click: () => onSelect(a.id) }}
+            pathOptions={a.id === selectedId ? { color: "#9C2A2A", weight: 5, opacity: 0.95 } : { color: "#1D3525", weight: 3, opacity: 0.6, dashArray: "6 6" }} />
+        ))}
         {pinned.map((a) => (
           <Marker key={a.id} ref={(m) => { markers.current[a.id] = m; }} position={[a.lat!, a.lng!]} icon={a.id === selectedId ? activePin : pin}
             zIndexOffset={a.id === selectedId ? 1000 : 0} eventHandlers={{ click: () => onSelect(a.id) }}>
             <Popup>
               <b>{a.title}</b>
               {a.area && <div>{a.area}</div>}
+              <a href={directionsUrl(a.lat!, a.lng!)} target="_blank" rel="noreferrer" data-testid={`adventure-directions-${a.id}`}
+                style={{ display: "inline-block", marginTop: 6, padding: "5px 10px", borderRadius: 999, background: "#1D3525", color: "#EFE8D3", fontWeight: 600, textDecoration: "none" }}>
+                Get directions
+              </a>
             </Popup>
           </Marker>
         ))}

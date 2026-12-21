@@ -591,6 +591,7 @@ export interface AdventureIn {
   active: boolean;
   lat: number | null;
   lng: number | null;
+  route: [number, number][];
 }
 
 export interface Adventure extends AdventureIn {

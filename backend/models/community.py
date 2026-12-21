@@ -26,6 +26,7 @@ class AdventureIn(BaseModel):
     active: bool = True
     lat: Optional[float] = Field(None, ge=49, le=61.5)   # UK map pin
     lng: Optional[float] = Field(None, ge=-9, le=2.5)
+    route: list[tuple[float, float]] = Field(default_factory=list, max_length=2000)  # walking route [lat, lng] points (from GPX)
 
     @field_validator("map_url")
     @classmethod

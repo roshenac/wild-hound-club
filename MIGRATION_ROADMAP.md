@@ -4,7 +4,7 @@ Updated by the migration agent at every milestone. Details: `memory/django_migra
 API_CHANGES.md, ASSESSMENT.md). Running locally: `DOCKER.md`.
 
 ## Current stage
-**Stage 6: Explore, guide, ops and jobs (in progress).** Stages 0-5 passed.
+**Stage 7: Django Admin (next).** Stages 0-6 passed.
 
 ## Endpoint progress (158 application endpoints; 164 routes including the API root and 5 Clerk proxy routes)
 | Stage | Scope | Endpoints | On Django | Status |
@@ -15,10 +15,10 @@ API_CHANGES.md, ASSESSMENT.md). Running locally: `DOCKER.md`.
 | 3 | Training and rewards (training 17, rewards 6, dog skills/overview/achievements 3, reports 2) | 28 | 28 | **Passed** |
 | 4 | Pods and community (pods 26, packs 19, weather/geocode 2) | 47 | 47 | **Passed** |
 | 5 | Payments, bookings and shop (payments 8, bookings 10, shop 9) | 27 | 27 | **Passed** |
-| 6 | Explore, guide, ops (adventures 7, reviews 5, guide 7, contact 1, waiting list 5) + jobs | 25 | 25 | Endpoints done; job cut-over in progress |
+| 6 | Explore, guide, ops (adventures 7, reviews 5, guide 7, contact 1, waiting list 5) + jobs | 25 | 25 | **Passed** (jobs on Celery, proven equal) |
 | 7 | Django Admin | 0 | — | Not started |
 | 8 | Cut-over and clean-up (Docker files done early; Mac run pending) | 0 | — | In progress |
-| | **Total** | **158** | **158** | **all endpoints on Django; jobs next** |
+| | **Total** | **158** | **158** | **all endpoints and jobs on Django** |
 
 Scheduled jobs (5): all five still run only on FastAPI in the preview (Celery beat is not started there, so nothing
 runs twice). Account purge already has its Celery task + beat entry (used by the Docker setup, which has no FastAPI).
@@ -60,3 +60,18 @@ None at present.
    everything and give you exact steps; I never change production myself.
 5. **Fresh-Mac Docker run:** the 8-point checklist in `DOCKER.md`.
 6. **Optional, after cut-over:** audit columns on `deletion_log` (a schema change).
+
+## Background jobs: who runs them where (until cut-over)
+
+| Job | FastAPI loop (hosted preview today) | Celery task (Docker today; everywhere after cut-over) | Schedule |
+| --- | --- | --- | --- |
+| Account purge | `purge_loop` | `apps.accounts.tasks.purge_accounts` | every 6 h (:17) |
+| Booking reminders | `reminder_loop` | `apps.commerce.tasks.send_reminders` | hourly (:05) |
+| Stuck payment retry | `fulfilment_retry_loop` | `apps.commerce.tasks.retry_stuck_payments` | every 10 min |
+| Pod housekeeping | `housekeeping_loop` | `apps.community.tasks.pod_housekeeping` | hourly (:25) |
+| Monthly pack matching | `matching_loop` | `apps.community.tasks.pack_matching` | every 3 h (:40), acts on the 1st once |
+
+Only one side runs against a database: the hosted preview has no Celery worker, and Docker has no FastAPI. Each job
+also claims its rows before acting (reminder_sent, min_checked, the payment row, last_pack_run) and holds a Redis
+lock, so an overlap at cut-over cannot double-send or double-act. The FastAPI loops are switched off in the same
+change that starts the Django jobs on the hosted app (Stage 8), never before.

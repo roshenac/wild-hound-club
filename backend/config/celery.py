@@ -14,10 +14,27 @@ app.config_from_object("django.conf:settings", namespace="CELERY")
 app.autodiscover_tasks()
 
 # Timetable (UK time, settings.CELERY_TIMEZONE). Every job is idempotent and takes a Redis lock, so a missed or
-# doubled tick is harmless. More jobs join as their stages move to Django (reminders, pack matching, ...).
+# doubled tick is harmless. These replace FastAPI's in-process loops (server.py lifespan); only one of the two may run
+# against a database: Docker runs Django + Celery only, and the hosted preview runs FastAPI's loops until cut-over.
 app.conf.beat_schedule = {
     "purge-accounts-every-6-hours": {
         "task": "apps.accounts.tasks.purge_accounts",
         "schedule": crontab(minute=17, hour="*/6"),
+    },
+    "booking-reminders-hourly": {  # FastAPI: reminder_loop, hourly
+        "task": "apps.commerce.tasks.send_reminders",
+        "schedule": crontab(minute=5),
+    },
+    "retry-stuck-payments-every-10-min": {  # FastAPI: fulfilment_retry_loop, every 10 minutes
+        "task": "apps.commerce.tasks.retry_stuck_payments",
+        "schedule": crontab(minute="*/10"),
+    },
+    "pod-housekeeping-hourly": {  # FastAPI: housekeeping_loop, hourly
+        "task": "apps.community.tasks.pod_housekeeping",
+        "schedule": crontab(minute=25),
+    },
+    "pack-matching-every-3-hours": {  # FastAPI: matching_loop, every 3 hours; acts only on the 1st, once a month
+        "task": "apps.community.tasks.pack_matching",
+        "schedule": crontab(minute=40, hour="*/3"),
     },
 }

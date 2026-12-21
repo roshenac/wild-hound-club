@@ -508,5 +508,23 @@ exactly-once through the shared `payment_transactions` claim, so either app can 
   to CONTACT_EMAIL (subject "[Wild Hound contact] General question — "); its two rows were deleted and contact
   success is now tested only offline (pytest, memory email). Note: a name of only spaces passes validation in both
   backends (strip runs after the length check); kept identical to FastAPI.
-- Next: the job cut-over (reminders, pack matching,
-  pod housekeeping, fulfilment retry) to Celery with each FastAPI loop switched off in the same change.
+### Slice D: background jobs on Celery. Stage 6 PASSED
+- `apps/commerce/reminders.py` + `tasks.send_reminders` (hourly), `tasks.retry_stuck_payments` (10 min),
+  `apps/community/housekeeping.py` + `tasks.pod_housekeeping` (hourly), `tasks.pack_matching` (3-hourly, acts on
+  the 1st once a month). Beat timetable in `config/celery.py`; every task has a Redis single-run lock, retries on
+  database/connection errors and acks late.
+- Evidence: `apps/core/job_parity.py` runs FastAPI's job function and Django's on the same TEST_ set-up (emails
+  captured, never sent) and compares: reminders SAME (2 emails: walk + assessment in the window; not the cancelled
+  booking, the 50h walk or the already-reminded one; a second tick sends 0; same DB marks), pod housekeeping SAME
+  (under-filled TEST_ pod cancelled, member moved to the next pod with the same notice; full pod only checked).
+  Preconditions checked first: no real booking in the window, no real pod due. Nothing left behind.
+  pytest 74 passed (7 new: schedule = FastAPI cadence, reminders once + failed send released, retry job hands over
+  once, housekeeping opens one Monday pod per skill and is idempotent, under-filled move, matching only on the 1st
+  and once). Real worker smoke: Redis broker, `pack_matching` received and succeeded (`{'ran': False}`, not the 1st).
+- Found and fixed while comparing: Django's email logo block had drifted (round crop); now FastAPI's exact style
+  (the logo URL stays self-hosted, as documented in Stage 1).
+- Who runs the jobs until cut-over: see MIGRATION_ROADMAP.md "Background jobs". FastAPI loops stay on in the hosted
+  preview (no Celery there); Docker runs Celery only.
+- Stage 8 note: the Emergent hosting starts `uvicorn server:app` on :8001 and has no Celery worker. Cut-over plan:
+  `server.py` becomes a thin ASGI entry that serves Django, and the five jobs run from platform cron webhooks
+  (`.emergent/crons.yml`, scheduled-recurring-tasks skill) that call the same task functions; Docker keeps Celery.

@@ -24,4 +24,4 @@ def email_logo_html() -> str:
     if not url:  # local development (http): emails go without the logo (email links must be https)
         return ""
     return (f'<div style="text-align:center;margin:0 0 20px"><img src="{url}" width="96" height="96" '
-            f'alt="Wild Hound Club" style="display:inline-block;border:0;border-radius:50%"></div>')
+            'alt="Wild Hound Club" style="display:inline-block;border:0;border-radius:16px;width:96px;height:96px"></div>')

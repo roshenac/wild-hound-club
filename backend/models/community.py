@@ -41,6 +41,8 @@ class Adventure(AdventureIn):
     id: str
     created_at: UTCDateTime
     is_favourite: bool = False
+    rating_avg: Optional[float] = None  # approved reviews only
+    rating_count: int = 0
 
 
 class PackProfileIn(BaseModel):

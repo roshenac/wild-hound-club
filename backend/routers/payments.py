@@ -15,7 +15,7 @@ from pymongo.errors import DuplicateKeyError
 from starlette.concurrency import run_in_threadpool
 
 from lib.terms import require_terms
-from lib.auth import current_member
+from lib.auth import current_member, effective_role
 from lib.db import db
 from lib.progress import active_skills, unlocked_slugs
 from models.payments import CheckoutIn, CheckoutOut, PaymentStatus, PortalIn, PortalOut, Pricing
@@ -252,11 +252,42 @@ def _check_origin(origin_url: str, request: Request) -> str:
     return origin_url.rstrip("/")
 
 
+def require_admin_free(me: dict, admin_free: bool) -> bool:
+    if admin_free and effective_role(me.get("role")) != "admin":
+        raise HTTPException(403, "Only admins can skip payment")
+    return admin_free
+
+
+async def _admin_fulfil(tx: dict, uid: str, origin: str) -> CheckoutOut:
+    """Admin shortcut: record a zero-amount transaction and fulfil it now, then show the normal success page."""
+    sid = f"admin-{uuid.uuid4()}"
+    doc = {**tx, "session_id": sid, "user_id": uid, "amount_cents": 0, "currency": CURRENCY, "status": "completed",
+           "payment_status": "paid", "fulfilled": True, "admin_free": True, "created_at": now(), "updated_at": now()}
+    if doc.get("kind") == "shop":
+        doc.update(subtotal_pence=0, delivery_pence=0)
+    await db.payment_transactions.insert_one(doc.copy())
+    await fulfil(doc, {})
+    if doc.get("kind") == "shop":
+        await db.shop_orders.update_one({"session_id": sid}, {"$set": {"note": "Admin shortcut — no payment taken"}})
+    return CheckoutOut(checkout_url=f"{origin}/payment/success?session_id={sid}", session_id=sid)
+
+
+@router.post("/admin/shortcuts/end-membership", status_code=204)
+async def admin_end_membership(me: dict = Depends(current_member)):
+    """Admins can switch off a membership they gave themselves (no Stripe subscription) to see the non-member view."""
+    require_admin_free(me, True)
+    if me.get("stripe_subscription_id") and me.get("membership_status") in ("active", "past_due"):
+        raise HTTPException(409, "This membership is a real Stripe subscription. Cancel it from Manage membership.")
+    await db.users.update_one({"user_id": me["user_id"]}, {"$set": {"membership_status": "cancelled", "membership_renews_at": None}})
+
+
 @router.post("/payments/checkout", response_model=CheckoutOut)
 async def checkout(body: CheckoutIn, request: Request, me: dict = Depends(current_member)):
     origin = _check_origin(body.origin_url, request)
-    await require_terms(me, body.terms_version)
-    stripe_ready()
+    free = require_admin_free(me, body.admin_free)
+    if not free:
+        await require_terms(me, body.terms_version)
+        stripe_ready()
     uid = me["user_id"]
     meta = {"user_id": uid, "kind": body.kind}
     tx: dict = {"kind": body.kind}
@@ -268,13 +299,15 @@ async def checkout(body: CheckoutIn, request: Request, me: dict = Depends(curren
         kwargs["customer_email"] = me["email"]
 
     if body.kind in LOOKUP:
-        prices = (await run_in_threadpool(stripe.Price.list, lookup_keys=[LOOKUP[body.kind]], active=True, limit=1,
-                                          expand=["data.product"])).data
-        if not prices or prices[0].product.metadata.get("emergent_product_id") not in CATALOG_IDS:
-            raise HTTPException(503, "This product isn't available right now")
-        price = prices[0]
-        kwargs["line_items"] = [{"price": price.id, "quantity": 1}]
-        amount = price.unit_amount or 0
+        amount = 0
+        if not free:
+            prices = (await run_in_threadpool(stripe.Price.list, lookup_keys=[LOOKUP[body.kind]], active=True, limit=1,
+                                              expand=["data.product"])).data
+            if not prices or prices[0].product.metadata.get("emergent_product_id") not in CATALOG_IDS:
+                raise HTTPException(503, "This product isn't available right now")
+            price = prices[0]
+            kwargs["line_items"] = [{"price": price.id, "quantity": 1}]
+            amount = price.unit_amount or 0
         tax_mode = TAX_DIGITAL
         if body.kind == "membership":
             if me.get("membership_status") in ("active", "past_due"):
@@ -324,6 +357,8 @@ async def checkout(body: CheckoutIn, request: Request, me: dict = Depends(curren
         tx.update(lines=lines, subtotal_pence=subtotal, delivery_pence=delivery,
                   description=", ".join(f"{l['quantity']}× {l['name']}" for l in lines))
 
+    if free:
+        return await _admin_fulfil(tx, uid, origin)
     kwargs["metadata"] = meta
     try:
         session = await run_in_threadpool(create_session, kwargs, tax_mode)

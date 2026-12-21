@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { AdminFreeButton } from "@/components/AdminShortcut";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { UserProfile } from "@clerk/react";
@@ -255,7 +256,13 @@ export function AccountSecurity() {
 }
 
 function MembershipActions({ status }: { status: Profile["membership_status"] | undefined }) {
-  const join = useMutation({ mutationFn: () => startCheckout({ kind: "membership" }), onError: (e) => toast.error(errorMessage(e)) });
+  const qc = useQueryClient();
+  const join = useMutation({ mutationFn: (admin_free: boolean) => startCheckout({ kind: "membership", admin_free }), onError: (e) => toast.error(errorMessage(e)) });
+  const end = useMutation({
+    mutationFn: () => apiPost<void>("/admin/shortcuts/end-membership"),
+    onSuccess: async () => { await qc.invalidateQueries(); toast.success("Membership switched off (admin shortcut)"); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
   const manage = useMutation({ mutationFn: openBillingPortal, onError: (e) => toast.error(errorMessage(e)) });
   if (!status) return null;
   if (status === "active" || status === "past_due")
@@ -265,11 +272,15 @@ function MembershipActions({ status }: { status: Profile["membership_status"] | 
         <Button variant="outline" disabled={manage.isPending} onClick={() => manage.mutate()} data-testid="account-manage-membership-button">
           {manage.isPending ? "Opening…" : "Manage or cancel membership"}
         </Button>
+        <AdminFreeButton label="switch membership off" pending={end.isPending} onClick={() => end.mutate()} testId="account-admin-end-membership" className="w-fit" />
       </div>
     );
   return (
-    <Button className="mt-3" disabled={join.isPending} onClick={() => join.mutate()} data-testid="account-join-membership-button">
-      {join.isPending ? "Opening secure checkout…" : "Become a member"}
-    </Button>
+    <div className="mt-3 flex flex-wrap gap-2">
+      <Button disabled={join.isPending} onClick={() => join.mutate(false)} data-testid="account-join-membership-button">
+        {join.isPending && !join.variables ? "Opening secure checkout…" : "Become a member"}
+      </Button>
+      <AdminFreeButton label="activate free" pending={join.isPending && join.variables} onClick={() => join.mutate(true)} testId="account-admin-free-membership" />
+    </div>
   );
 }

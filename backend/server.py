@@ -18,7 +18,7 @@ from clerk_auth import clerk_router  # noqa: E402
 from lib import ratelimit  # noqa: E402
 from lib.purge import purge_loop  # noqa: E402
 from lib.reminders import reminder_loop  # noqa: E402
-from routers import admin, bookings, brand, guide, catalog, community, content, weather, dogs, me, payments, pods, reports, rewards, shop, training  # noqa: E402
+from routers import admin, bookings, brand, guide, catalog, community, content, weather, dogs, me, payments, pods, reports, reviews, rewards, shop, training  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -88,6 +88,7 @@ api_router.include_router(community.router)
 api_router.include_router(weather.router)
 api_router.include_router(brand.router)
 api_router.include_router(guide.router)
+api_router.include_router(reviews.router)
 
 @app.middleware("http")
 async def security_headers(request, call_next):

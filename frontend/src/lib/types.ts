@@ -447,6 +447,7 @@ export interface CheckoutIn {
   skill_slug?: string | null;
   items?: CartItem[];
   terms_version: string;
+  admin_free?: boolean;
 }
 
 export interface CheckoutOut {
@@ -599,6 +600,42 @@ export interface Adventure extends AdventureIn {
   id: string;
   created_at: string;
   is_favourite: boolean;
+  rating_avg: number | null;
+  rating_count: number;
+}
+
+// ---- walk reviews (backend/models/reviews.py) ----
+export type ReviewStatus = "pending" | "approved" | "rejected";
+
+export interface ReviewIn {
+  rating: number;
+  text: string;
+  tip: string;
+  dog_id: string | null;
+}
+
+export interface Review {
+  id: string;
+  adventure_id: string;
+  author_name: string;
+  dog_name: string;
+  rating: number;
+  text: string;
+  tip: string;
+  status: ReviewStatus;
+  admin_note: string;
+  mine: boolean;
+  created_at: string;
+}
+
+export interface AdminReview extends Review {
+  adventure_title: string;
+  author_email: string;
+}
+
+export interface ReviewDecision {
+  status: "approved" | "rejected";
+  note: string;
 }
 
 export type WalkResponse = "in" | "maybe" | "out";

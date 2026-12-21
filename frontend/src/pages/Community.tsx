@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { ReviewsButton } from "@/components/WalkReviews";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { CalendarCheck, CalendarPlus, Camera, CheckCircle2, Circle, Clock, LocateFixed, Navigation, ExternalLink, Flag, Heart, MapPin, Mountain, Route, Send, X, Download } from "lucide-react";
@@ -128,7 +129,8 @@ export function Explore() {
               </ul>
               {a.dog_suitability && <p className="mt-2 text-sm text-forest"><b>Dogs:</b> {a.dog_suitability}</p>}
               {a.description && <p className="mt-2 text-sm text-sage">{a.description}</p>}
-              <div className="mt-auto flex flex-wrap gap-x-4 pt-3">
+              <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1.5 pt-3">
+                <ReviewsButton adv={a} />
                 {a.lat != null && a.lng != null && (
                   <a href={directionsUrl(a.lat, a.lng)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm font-semibold text-forest hover:underline" data-testid={`adventure-card-directions-${a.id}`}>
                     <Navigation className="size-3.5" /> Get directions

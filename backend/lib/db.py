@@ -40,6 +40,8 @@ INDEXES: dict[str, list[IndexModel]] = {
     "assessment_bookings": [IndexModel([("dog_id", ASCENDING), ("status", ASCENDING)], name="dog_status"),
                             IndexModel([("event_id", ASCENDING), ("status", ASCENDING)], name="event_status"),
                             IndexModel([("owner_id", ASCENDING)], name="owner")],
+    "adventure_reviews": [IndexModel([("adventure_id", ASCENDING), ("user_id", ASCENDING)], name="adv_user", unique=True),
+                          IndexModel([("id", ASCENDING)], name="id", unique=True)],
     "adventure_favourites": [IndexModel([("user_id", ASCENDING), ("adventure_id", ASCENDING)], name="user_adv", unique=True)],
     "pack_walks": [IndexModel([("id", ASCENDING)], name="id", unique=True),
                    IndexModel([("pack_id", ASCENDING), ("start_at", ASCENDING)], name="pack_start")],

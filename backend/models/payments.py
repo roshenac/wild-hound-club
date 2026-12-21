@@ -21,6 +21,7 @@ class CheckoutIn(BaseModel):
     skill_slug: Optional[str] = None
     items: list[CartItem] = Field(default_factory=list, max_length=30)
     terms_version: str = Field("", max_length=20)
+    admin_free: bool = False  # admins only: skip Stripe and fulfil straight away (testing / comps)
 
 
 class CheckoutOut(BaseModel):

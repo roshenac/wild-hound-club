@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AdminFreeButton } from "@/components/AdminShortcut";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Backpack, CalendarDays, Clock, MapPin, Users } from "lucide-react";
@@ -24,8 +25,8 @@ function EventCard({ ev, memberActive }: { ev: WhcEvent; memberActive: boolean }
   const [dogId, setDogId] = useState(activeDog?.id ?? "");
   const free = ev.member_free && memberActive;
   const book = useMutation({
-    mutationFn: async () => ((await confirmTerms())
-      ? apiPost<BookOut>(`/events/${ev.id}/book`, { dog_id: dogId, origin_url: window.location.origin, terms_version: TERMS_VERSION })
+    mutationFn: async (admin_free: boolean) => ((admin_free || await confirmTerms())
+      ? apiPost<BookOut>(`/events/${ev.id}/book`, { dog_id: dogId, origin_url: window.location.origin, terms_version: TERMS_VERSION, admin_free })
       : null),
     onSuccess: async (r) => {
       if (!r) return;
@@ -76,9 +77,12 @@ function EventCard({ ev, memberActive }: { ev: WhcEvent; memberActive: boolean }
             </SelectContent>
           </Select>
         )}
-        <Button disabled={!dogId || already || ev.spots_left === 0 || book.isPending} onClick={() => book.mutate()} data-testid={`event-book-${ev.id}`}>
+        <Button disabled={!dogId || already || ev.spots_left === 0 || book.isPending} onClick={() => book.mutate(false)} data-testid={`event-book-${ev.id}`}>
           {already ? "Booked" : book.isPending ? "Booking…" : free ? `Book ${names[dogId] ?? ""} free` : `Book & pay ${gbp(ev.price_gbp)}`}
         </Button>
+        {!free && !already && ev.spots_left > 0 && (
+          <AdminFreeButton label="book free" disabled={!dogId} pending={book.isPending && book.variables} onClick={() => book.mutate(true)} testId={`event-admin-free-book-${ev.id}`} />
+        )}
       </div>
     </article>
   );

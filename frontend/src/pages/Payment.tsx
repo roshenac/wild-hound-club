@@ -79,6 +79,9 @@ export function PaymentSuccess() {
             <CheckCircle2 className="mx-auto size-10 text-forest" />
             <h1 className="mt-3 text-2xl font-semibold text-forest" data-testid="payment-success-title">{done.title}</h1>
             <p className="mt-2 text-sm text-sage">{done.body}</p>
+            {params.get("session_id")?.startsWith("admin-") && (
+              <p className="mt-2 rounded-lg bg-[#F6EBD3] px-3 py-1.5 text-xs font-semibold text-[#8A6418]" data-testid="payment-admin-shortcut-note">Admin shortcut — no payment was taken.</p>
+            )}
             <Link to={done.to} className={buttonVariants({ className: "mt-5" })} data-testid="payment-success-continue">
               {done.cta}
             </Link>

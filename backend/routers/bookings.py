@@ -14,7 +14,7 @@ from lib.terms import require_terms
 from lib.auth import current_member, require_role
 from lib.db import db
 from models.bookings import (AttendanceIn, BookIn, BookOut, Booking, CancelOut, Event, EventIn)
-from routers.payments import _check_origin, award, create_session, logger, notify, stripe_ready, unlock
+from routers.payments import _check_origin, award, create_session, logger, notify, require_admin_free, stripe_ready, unlock
 
 router = APIRouter()
 COLL = {"walk": "walk_bookings", "assessment": "assessment_bookings"}
@@ -154,7 +154,9 @@ async def upcoming(me: dict = Depends(current_member)):
 @router.post("/events/{event_id}/book", response_model=BookOut)
 async def book(event_id: str, body: BookIn, request: Request, me: dict = Depends(current_member)):
     origin = _check_origin(body.origin_url, request)
-    await require_terms(me, body.terms_version)
+    admin_free = require_admin_free(me, body.admin_free)
+    if not admin_free:
+        await require_terms(me, body.terms_version)
     ev = await _get_event(event_id)
     if ev.get("cancelled") or _aware(ev["start_at"]) <= now():
         raise HTTPException(409, "This event is no longer open for booking")
@@ -166,7 +168,7 @@ async def book(event_id: str, body: BookIn, request: Request, me: dict = Depends
         raise HTTPException(409, f"{dog['name']} is already booked on this {LABEL[ev['kind']]}")
     if await _taken(ev) >= ev["capacity"]:
         raise HTTPException(409, "Sorry, this event is full")
-    free = ev["kind"] == "walk" and me.get("membership_status") == "active"
+    free = admin_free or (ev["kind"] == "walk" and me.get("membership_status") == "active")
     amount = 0 if free else await _price_pence(ev["kind"])
     bid = str(uuid.uuid4())
     await coll.insert_one({"id": bid, "event_id": event_id, "dog_id": dog["id"], "owner_id": me["user_id"],

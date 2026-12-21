@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { AdminFreeButton } from "@/components/AdminShortcut";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Lock } from "lucide-react";
 import { toast } from "sonner";
@@ -29,7 +30,7 @@ export default function Skills() {
   const membershipActive = me?.membership_status === "active";
   const hasMembership = !!me && me.membership_status !== "none";
   const pay = useMutation({
-    mutationFn: (v: { kind: "membership" } | { kind: "skill_unlock"; skill_slug: string }) =>
+    mutationFn: (v: ({ kind: "membership" } | { kind: "skill_unlock"; skill_slug: string }) & { admin_free?: boolean }) =>
       startCheckout(v.kind === "membership" ? v : { ...v, dog_id: activeDog?.id }),
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -67,6 +68,10 @@ export default function Skills() {
             <Button disabled={pay.isPending} onClick={() => pay.mutate({ kind: "membership" })} data-testid="skills-buy-membership-button">
               {pay.isPending && pay.variables?.kind === "membership" ? "Opening secure checkout…" : `Buy Membership (+${cfg?.membership_points ?? 20} pts)`}
             </Button>
+          )}
+          {!membershipActive && (
+            <AdminFreeButton label="activate membership free" pending={pay.isPending && pay.variables?.kind === "membership" && pay.variables.admin_free}
+              onClick={() => pay.mutate({ kind: "membership", admin_free: true })} testId="skills-admin-free-membership" />
           )}
         </div>
       </Panel>
@@ -109,6 +114,7 @@ export default function Skills() {
                     <p className="mt-1 text-xs text-sage/70">Unlocks only after all first 13 skills are passed.</p>
                   </>
                 ) : (
+                  <div className="flex flex-wrap gap-2">
                   <Button
                     variant="outline"
                     disabled={pay.isPending}
@@ -119,6 +125,9 @@ export default function Skills() {
                       ? "Opening checkout…"
                       : `Unlock for ${gbp(cfg?.skill_unlock_price_gbp)} (+${cfg?.unlock_skill_points ?? 10} pts)`}
                   </Button>
+                  <AdminFreeButton label="unlock free" disabled={pay.isPending} onClick={() => pay.mutate({ kind: "skill_unlock", skill_slug: s.slug, admin_free: true })}
+                    testId={`skill-admin-free-unlock-${s.slug}`} />
+                  </div>
                 )}
               </div>
             </article>

@@ -48,7 +48,10 @@ def district_of(postcode: str) -> str:
 async def list_adventures(me: dict = Depends(current_member)):
     docs = await db.adventures.find({"active": True, "is_deleted": {"$ne": True}}, {"_id": 0}).sort("created_at", -1).to_list(300)
     favs = {f["adventure_id"] for f in await db.adventure_favourites.find({"user_id": me["user_id"]}, {"_id": 0}).to_list(500)}
-    return [Adventure(**d, is_favourite=d["id"] in favs) for d in docs]
+    from routers.reviews import rating_summary
+    ratings = await rating_summary([d["id"] for d in docs])
+    return [Adventure(**d, is_favourite=d["id"] in favs, rating_avg=ratings.get(d["id"], (None, 0))[0],
+                      rating_count=ratings.get(d["id"], (None, 0))[1]) for d in docs]
 
 
 @router.put("/adventures/{adv_id}/favourite", status_code=204)

@@ -33,7 +33,7 @@ async function downloadGuide() {
 
 function GuideCard({ member }: { member: boolean }) {
   const dl = useMutation({ mutationFn: downloadGuide, onError: (e) => toast.error(errorMessage(e)) });
-  const join = useMutation({ mutationFn: () => startCheckout({ kind: "membership" }), onError: (e) => toast.error(errorMessage(e)) });
+  const join = useMutation({ mutationFn: (admin_free: boolean) => startCheckout({ kind: "membership", admin_free }), onError: (e) => toast.error(errorMessage(e)) });
   return (
     <Panel className="relative overflow-hidden bg-forest text-cream" testId="guide-card">
       <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
@@ -48,7 +48,7 @@ function GuideCard({ member }: { member: boolean }) {
             <Download className="size-4" /> {dl.isPending ? "Preparing…" : "Download PDF"}
           </Button>
         ) : (
-          <Button variant="secondary" className="shrink-0" disabled={join.isPending} onClick={() => join.mutate()} data-testid="guide-join-button">
+          <Button variant="secondary" className="shrink-0" disabled={join.isPending} onClick={() => join.mutate(false)} data-testid="guide-join-button">
             <Lock className="size-4" /> {join.isPending ? "Opening checkout…" : "Become a member"}
           </Button>
         )}

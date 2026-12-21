@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { AdminFreeButton } from "@/components/AdminShortcut";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -59,7 +60,7 @@ export default function Shop() {
   const subtotal = lines.reduce((n, c) => n + byId[c.product_id].price_gbp * c.quantity, 0);
   const count = lines.reduce((n, c) => n + c.quantity, 0);
   const pay = useMutation({
-    mutationFn: () => startCheckout({ kind: "shop", items: lines }),
+    mutationFn: (admin_free: boolean) => startCheckout({ kind: "shop", items: lines, admin_free }),
     onError: (e) => toast.error(errorMessage(e)),
   });
 
@@ -133,9 +134,10 @@ export default function Shop() {
                 <div className="flex justify-between"><dt className="text-sage">UK delivery</dt><dd data-testid="shop-delivery">{gbp(pricing?.delivery_gbp)}</dd></div>
                 <div className="flex justify-between font-semibold text-forest"><dt>Total</dt><dd data-testid="shop-total">{gbp(subtotal + (pricing?.delivery_gbp ?? 0))}</dd></div>
               </dl>
-              <Button className="mt-4 w-full" disabled={pay.isPending || pricing?.payments_ready === false} onClick={() => pay.mutate()} data-testid="shop-checkout-button">
-                {pay.isPending ? "Opening secure checkout…" : "Checkout securely"}
+              <Button className="mt-4 w-full" disabled={pay.isPending || pricing?.payments_ready === false} onClick={() => pay.mutate(false)} data-testid="shop-checkout-button">
+                {pay.isPending && !pay.variables ? "Opening secure checkout…" : "Checkout securely"}
               </Button>
+              <AdminFreeButton label="place order free" pending={pay.isPending && pay.variables} onClick={() => pay.mutate(true)} testId="shop-admin-free-checkout" className="mt-2 w-full" />
               <p className="mt-2 text-xs text-sage">You'll add your UK delivery address on Stripe's secure payment page.</p>
             </>
           )}

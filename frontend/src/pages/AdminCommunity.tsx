@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { parseGpx, routeLength } from "@/lib/geo";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2, UserMinus } from "lucide-react";
+import { Camera, Check, Plus, Star, Trash2, UserMinus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -11,9 +11,29 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { EmptyState, Panel } from "@/components/ui-kit";
-import { apiDelete, apiGet, apiPost, apiPut, errorMessage } from "@/lib/api";
+import { apiDelete, apiGet, apiPost, apiPut, apiUpload, errorMessage } from "@/lib/api";
+import { compress } from "@/lib/image";
+import { ProductImage } from "@/pages/Shop";
+import { Stars } from "@/components/WalkReviews";
 import { DIFF, PackMembers } from "@/pages/Community";
-import type { Adventure, AdventureIn, AdminFile, Difficulty, Pack, PackMember, Place, RunOut } from "@/lib/types";
+import type { AdminReview, Adventure, AdventureIn, AdminFile, Difficulty, Pack, PackMember, Place, ReviewDecision, RunOut } from "@/lib/types";
+
+/** Uploads a walk photo to the file library (resized to a light JPEG) and returns its file record. */
+async function uploadWalkPhoto(file: File, title: string): Promise<AdminFile> {
+  const form = new FormData();
+  form.append("file", await compress(file), `${title.replace(/[^\w\- ]+/g, "").trim().slice(0, 60) || "walk"}.jpg`);
+  return apiUpload<AdminFile>("/admin/files", form);
+}
+
+function PhotoUploadLabel({ busy, onFile, label, testId, className }: { busy: boolean; onFile: (f: File) => void; label: string; testId: string; className?: string }) {
+  return (
+    <label className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-tan bg-white px-2.5 py-1 text-sm font-medium text-forest transition-colors hover:bg-cream/60 ${busy ? "pointer-events-none opacity-60" : ""} ${className ?? ""}`}>
+      <Camera className="size-3.5" /> {busy ? "Uploading…" : label}
+      <input type="file" accept="image/*" className="sr-only" disabled={busy} data-testid={testId}
+        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onFile(f); }} />
+    </label>
+  );
+}
 
 const NONE = "__none__";
 const EMPTY: AdventureIn = { title: "", area: "", terrain: "", difficulty: "moderate", distance_km: 0, duration_hours: 0, dog_suitability: "", description: "", map_url: "", image_file_id: null, active: true, lat: null, lng: null, route: [] };
@@ -24,6 +44,15 @@ function AdventureDialog({ adv, onClose }: { adv: Adventure | "new"; onClose: ()
   const [f, setF] = useState<AdventureIn>(editing ? { ...editing } : EMPTY);
   const { data: files } = useQuery({ queryKey: ["admin-files"], queryFn: () => apiGet<AdminFile[]>("/admin/files") });
   const images = (files ?? []).filter((x) => x.content_type.startsWith("image/"));
+  const upload = useMutation({
+    mutationFn: (file: File) => uploadWalkPhoto(file, f.title),
+    onSuccess: async (file) => {
+      await qc.invalidateQueries({ queryKey: ["admin-files"] });
+      setF((cur) => ({ ...cur, image_file_id: file.id }));
+      toast.success("Photo uploaded — press Save to keep it");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
   const names = Object.fromEntries(images.map((x) => [x.id, x.name]));
   const save = useMutation({
     mutationFn: () => (editing ? apiPut(`/admin/adventures/${editing.id}`, f) : apiPost("/admin/adventures", f)),
@@ -94,7 +123,11 @@ function AdventureDialog({ adv, onClose }: { adv: Adventure | "new"; onClose: ()
           {text("dog_suitability", "Dog suitability (e.g. livestock on route, lead needed)", 300)}
           {text("map_url", "Map link (https://…)", 500)}
           <div className="grid gap-1.5">
-            <Label>Photo</Label>
+            <div className="flex items-center gap-2">
+              <Label>Photo</Label>
+              <PhotoUploadLabel busy={upload.isPending} onFile={(file) => upload.mutate(file)} label="Upload new photo" testId="admin-adventure-photo-input" className="ml-auto" />
+            </div>
+            {f.image_file_id && <ProductImage fileId={f.image_file_id} alt={f.title} kind="adventure" className="aspect-[16/9] w-full rounded-lg" />}
             <Select value={f.image_file_id ?? NONE} onValueChange={(v: string) => setF({ ...f, image_file_id: v === NONE ? null : v })}>
               <SelectTrigger className="w-full" data-testid="admin-adventure-image-select"><SelectValue>{(v) => (v === NONE ? "No photo" : names[v as string] ?? "Photo")}</SelectValue></SelectTrigger>
               <SelectContent><SelectItem value={NONE}>No photo</SelectItem>{images.map((x) => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}</SelectContent>
@@ -198,6 +231,104 @@ function PackReview() {
   );
 }
 
+function AdventureRow({ a, onEdit, onDelete }: { a: Adventure; onEdit: () => void; onDelete: () => void }) {
+  const qc = useQueryClient();
+  const upload = useMutation({
+    mutationFn: async (file: File) => {
+      const f = await uploadWalkPhoto(file, a.title);
+      const body: AdventureIn = { title: a.title, area: a.area, terrain: a.terrain, difficulty: a.difficulty, distance_km: a.distance_km,
+        duration_hours: a.duration_hours, dog_suitability: a.dog_suitability, description: a.description, map_url: a.map_url,
+        image_file_id: f.id, active: a.active, lat: a.lat, lng: a.lng, route: a.route };
+      return apiPut<Adventure>(`/admin/adventures/${a.id}`, body);
+    },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["admin-adventures"] });
+      await qc.invalidateQueries({ queryKey: ["adventures"] });
+      await qc.invalidateQueries({ queryKey: ["admin-files"] });
+      toast.success(`Photo added to ${a.title}`);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <li className="flex items-center gap-3 rounded-xl border border-tan p-2.5" data-testid={`admin-adventure-${a.id}`}>
+      {a.image_file_id
+        ? <ProductImage fileId={a.image_file_id} alt={a.title} kind="adventure" compact className="size-12 shrink-0 rounded-lg" />
+        : <div className="grid size-12 shrink-0 place-items-center rounded-lg border border-dashed border-tan text-sage" data-testid={`admin-adventure-nophoto-${a.id}`}><Camera className="size-4" /></div>}
+      <button className="min-w-0 flex-1 text-left" onClick={onEdit} data-testid={`admin-adventure-edit-${a.id}`}>
+        <div className="truncate font-medium text-forest">{a.title}{!a.active && <span className="ml-2 text-xs text-sage">(hidden)</span>}</div>
+        <div className="text-xs text-sage">{a.area} · {DIFF[a.difficulty]}</div>
+      </button>
+      <PhotoUploadLabel busy={upload.isPending} onFile={(f) => upload.mutate(f)} label={a.image_file_id ? "Change" : "Add photo"} testId={`admin-adventure-photo-upload-${a.id}`} className="shrink-0" />
+      <Button size="icon-sm" variant="ghost" aria-label={`Remove ${a.title}`} onClick={onDelete} data-testid={`admin-adventure-delete-${a.id}`}><Trash2 className="size-4" /></Button>
+    </li>
+  );
+}
+
+const REVIEW_TABS = [["pending", "Waiting"], ["approved", "Live"], ["rejected", "Not published"]] as const;
+
+function ReviewModeration() {
+  const qc = useQueryClient();
+  const [tab, setTab] = useState<(typeof REVIEW_TABS)[number][0]>("pending");
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const { data, isError } = useQuery({ queryKey: ["admin-reviews", tab], queryFn: () => apiGet<AdminReview[]>(`/admin/reviews?status=${tab}`) });
+  const decide = useMutation({
+    mutationFn: (v: { id: string } & ReviewDecision) => apiPost(`/admin/reviews/${v.id}/decision`, { status: v.status, note: v.note }),
+    onSuccess: async (_, v) => {
+      await qc.invalidateQueries({ queryKey: ["admin-reviews"] });
+      await qc.invalidateQueries({ queryKey: ["adventures"] });
+      await qc.invalidateQueries({ queryKey: ["reviews"] });
+      toast.success(v.status === "approved" ? "Review published" : "Review hidden");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <Panel testId="admin-reviews-panel">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <h2 className="flex items-center gap-2 text-lg font-semibold text-forest"><Star className="size-4" /> Walk reviews</h2>
+        <div className="ml-auto flex gap-1 rounded-lg bg-cream p-1">
+          {REVIEW_TABS.map(([k, label]) => (
+            <button key={k} type="button" onClick={() => setTab(k)} aria-pressed={tab === k}
+              className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${tab === k ? "bg-white text-forest shadow-sm" : "text-sage hover:text-forest"}`}
+              data-testid={`admin-reviews-tab-${k}`}>{label}</button>
+          ))}
+        </div>
+      </div>
+      {isError && <EmptyState>Reviews couldn't load.</EmptyState>}
+      {data?.length === 0 && <EmptyState testId="admin-reviews-empty">{tab === "pending" ? "No reviews waiting for approval." : "Nothing here yet."}</EmptyState>}
+      <ul className="grid gap-2">
+        {data?.map((r) => (
+          <li key={r.id} className="rounded-xl border border-tan p-3" data-testid={`admin-review-${r.id}`}>
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <Stars value={r.rating} />
+              <b className="text-forest">{r.adventure_title}</b>
+              <span className="text-sage">by {r.author_name}{r.dog_name ? ` with ${r.dog_name}` : ""} · {r.author_email}</span>
+            </div>
+            {r.text && <p className="mt-1.5 whitespace-pre-line text-sm text-forest">{r.text}</p>}
+            {r.tip && <p className="mt-1 text-sm text-sage"><b>Tip:</b> {r.tip}</p>}
+            {r.admin_note && <p className="mt-1 text-xs text-sage">Your note: {r.admin_note}</p>}
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {tab !== "approved" && (
+                <Button size="sm" disabled={decide.isPending} onClick={() => decide.mutate({ id: r.id, status: "approved", note: "" })} data-testid={`admin-review-approve-${r.id}`}>
+                  <Check className="size-3.5" /> Approve
+                </Button>
+              )}
+              {tab !== "rejected" && (
+                <>
+                  <Input className="h-8 w-full text-sm sm:w-64" maxLength={300} placeholder="Reason for the member (optional)" value={notes[r.id] ?? ""}
+                    onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} data-testid={`admin-review-note-${r.id}`} />
+                  <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ id: r.id, status: "rejected", note: notes[r.id] ?? "" })} data-testid={`admin-review-reject-${r.id}`}>
+                    <X className="size-3.5" /> {tab === "approved" ? "Unpublish" : "Don't publish"}
+                  </Button>
+                </>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
 export function AdminCommunity() {
   const qc = useQueryClient();
   const [editing, setEditing] = useState<Adventure | "new" | null>(null);
@@ -210,22 +341,20 @@ export function AdminCommunity() {
   return (
     <div className="grid gap-4">
       <PackReview />
+      <ReviewModeration />
       <Panel testId="admin-adventures-panel">
         <div className="mb-3 flex items-center gap-3">
           <h2 className="text-lg font-semibold text-forest">Adventures</h2>
           <Button size="sm" className="ml-auto" onClick={() => setEditing("new")} data-testid="admin-adventure-add-button"><Plus className="size-4" /> Add adventure</Button>
         </div>
         {advs?.length === 0 && <EmptyState>No adventures yet.</EmptyState>}
+        {!!advs?.length && (
+          <p className="mb-3 text-xs text-sage" data-testid="admin-adventures-photo-count">
+            {advs.filter((a) => a.image_file_id).length} of {advs.length} walks have a photo. Tap “Add photo” on any walk to upload one from your phone or computer.
+          </p>
+        )}
         <ul className="grid gap-2">
-          {advs?.map((a) => (
-            <li key={a.id} className="flex items-center gap-3 rounded-xl border border-tan p-2.5" data-testid={`admin-adventure-${a.id}`}>
-              <button className="min-w-0 flex-1 text-left" onClick={() => setEditing(a)} data-testid={`admin-adventure-edit-${a.id}`}>
-                <div className="truncate font-medium text-forest">{a.title}{!a.active && <span className="ml-2 text-xs text-sage">(hidden)</span>}</div>
-                <div className="text-xs text-sage">{a.area} · {DIFF[a.difficulty]}</div>
-              </button>
-              <Button size="icon-sm" variant="ghost" aria-label={`Remove ${a.title}`} onClick={() => del.mutate(a.id)} data-testid={`admin-adventure-delete-${a.id}`}><Trash2 className="size-4" /></Button>
-            </li>
-          ))}
+          {advs?.map((a) => <AdventureRow key={a.id} a={a} onEdit={() => setEditing(a)} onDelete={() => del.mutate(a.id)} />)}
         </ul>
       </Panel>
       {editing && <AdventureDialog key={editing === "new" ? "new" : editing.id} adv={editing} onClose={() => setEditing(null)} />}

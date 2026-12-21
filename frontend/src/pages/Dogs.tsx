@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DogAvatar } from "@/components/DogAvatar";
 import { DogFormDialog } from "@/components/DogFormDialog";
+import { BadgeShelf } from "@/components/BadgeShelf";
 import { EmptyState, PageHeader } from "@/components/ui-kit";
 import { apiDelete, errorMessage } from "@/lib/api";
 import { dogAge, useActiveDog } from "@/lib/hooks";
@@ -61,6 +62,7 @@ export default function Dogs() {
                   </p>
                 </div>
               </div>
+              <BadgeShelf dog={d} />
               <div className="mt-4 flex items-center gap-2">
                 {active ? (
                   <span className="rounded-full bg-moss-soft px-3 py-1 text-xs font-semibold text-forest">Active dog</span>

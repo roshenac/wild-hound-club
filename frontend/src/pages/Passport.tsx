@@ -11,7 +11,7 @@ import { useActiveDog } from "@/lib/hooks";
 import type { Achievement, TrainingLog } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const BADGES = [
+export const BADGES = [
   { badge: "pack-starter", title: "Pack Starter", how: "Get matched with your first pack", icon: Footprints },
   { badge: "hill-hound", title: "Hill Hound", how: "Attend your first hill walk", icon: Mountain },
   { badge: "consistency-club", title: "Consistency Club", how: "Complete 10 training sessions", icon: Repeat },

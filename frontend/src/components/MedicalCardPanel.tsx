@@ -13,12 +13,14 @@ import { useEmergencyPlan } from "@/components/EmergencyPlanCard";
 import { apiGet, apiPut, errorMessage } from "@/lib/api";
 import { useActiveDog, useDogPhoto } from "@/lib/hooks";
 import { printSheet } from "@/lib/print";
-import type { Dog, MedicalCard, MedicalCardOut } from "@/lib/types";
+import type { Dog, MedicalCardIn, MedicalCardOut } from "@/lib/types";
 
-const EMPTY: MedicalCard = { microchip: "", owner_phone: "", insurer: "", policy_no: "", allergies: "", medication: "", conditions: "" };
-const FIELDS: { k: keyof MedicalCard; label: string; ph?: string; type?: string }[] = [
+const EMPTY: Required<MedicalCardIn> = { vet_name: "", vet_phone: "", microchip: "", owner_phone: "", insurer: "", policy_no: "", allergies: "", medication: "", conditions: "" };
+const FIELDS: { k: keyof MedicalCardIn; label: string; ph?: string; type?: string }[] = [
   { k: "microchip", label: "Microchip number", ph: "15 digits" },
   { k: "owner_phone", label: "Owner phone (if found)", type: "tel" },
+  { k: "vet_name", label: "Vet practice" },
+  { k: "vet_phone", label: "Vet phone", type: "tel" },
   { k: "insurer", label: "Insurer" },
   { k: "policy_no", label: "Policy number" },
   { k: "allergies", label: "Allergies", ph: "None known" },
@@ -78,11 +80,11 @@ export function MedicalCardPanel() {
   const key = ["medical-card", activeDog?.id];
   const { data, isLoading } = useQuery({ queryKey: key, queryFn: () => apiGet<MedicalCardOut>(`/guide/medical-card/${activeDog!.id}`), enabled: !!activeDog });
   const [editing, setEditing] = useState(false);
-  const [f, setF] = useState<MedicalCard>(EMPTY);
+  const [f, setF] = useState<Required<MedicalCardIn>>(EMPTY);
   useEffect(() => { if (data) setF({ ...EMPTY, ...data }); }, [data]);
   const save = useMutation({
     mutationFn: () => apiPut<MedicalCardOut>(`/guide/medical-card/${activeDog!.id}`, f),
-    onSuccess: (d) => { qc.setQueryData(key, d); setEditing(false); toast.success(`${d.dog_name}'s medical card saved`); },
+    onSuccess: (d) => { qc.setQueryData(key, d); void qc.invalidateQueries({ queryKey: ["emergency-plan"] }); setEditing(false); toast.success(`${d.dog_name}'s medical card saved`); },
     onError: (e) => toast.error(errorMessage(e)),
   });
   if (!activeDog) return null;
@@ -95,7 +97,7 @@ export function MedicalCardPanel() {
         <DogAvatar dog={activeDog} className="size-12" />
         <div className="min-w-0 flex-1">
           <h2 className="flex items-center gap-2 font-heading text-xl text-forest"><HeartPulse className="size-5 text-brick" /> {data.dog_name}'s medical card</h2>
-          <p className="text-xs text-sage">A wallet-sized card for the kit bag. Vet details come from your emergency plan.</p>
+          <p className="text-xs text-sage">A wallet-sized card for the kit bag. Also editable in My Dogs; vet details are shared with your emergency plan.</p>
         </div>
         {!editing && (
           <div className="flex gap-2">
@@ -109,7 +111,7 @@ export function MedicalCardPanel() {
           {FIELDS.map((x) => (
             <div key={x.k} className={x.k === "conditions" ? "grid gap-1.5 sm:col-span-2" : "grid gap-1.5"}>
               <Label htmlFor={`mc-${x.k}`}>{x.label}</Label>
-              <Input id={`mc-${x.k}`} type={x.type ?? "text"} placeholder={x.ph} maxLength={x.k === "conditions" ? 300 : 200} value={f[x.k]}
+              <Input id={`mc-${x.k}`} type={x.type ?? "text"} placeholder={x.ph} maxLength={x.k === "conditions" ? 300 : 200} value={f[x.k] ?? ""}
                 onChange={(e) => setF({ ...f, [x.k]: e.target.value })} data-testid={`medical-${x.k}`} />
             </div>
           ))}

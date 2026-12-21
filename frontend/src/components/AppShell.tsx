@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Compass, Info, Mountain, Plus, Settings, Shield, LogOut, Dog as DogIcon, ChevronDown, Users, Award } from "lucide-react";
+import { Compass, Info, ShoppingBag, Mountain, Plus, Settings, Shield, LogOut, Dog as DogIcon, ChevronDown, Users, Award } from "lucide-react";
 import { NotificationBell } from "@/components/NotificationBell";
 import { DeletionPending, OfflineSync } from "@/components/OfflineSync";
 import { BrandMark } from "@/components/BrandMark";
@@ -32,8 +32,13 @@ export const SECTIONS = [
   },
   {
     key: "explore", label: "Explore", icon: Mountain, to: "/booking",
-    match: (p: string) => p.startsWith("/booking") || p.startsWith("/explore") || p.startsWith("/shop"),
-    tabs: [{ to: "/booking", label: "Walks & Assessments", short: "Walks" }, { to: "/explore", label: "Adventures", end: true }, { to: "/explore/packing", label: "Packing List", short: "Packing" }, { to: "/shop", label: "Shop", end: true }],
+    match: (p: string) => p.startsWith("/booking") || p.startsWith("/explore"),
+    tabs: [{ to: "/booking", label: "Walks & Assessments", short: "Walks" }, { to: "/explore", label: "Adventures", end: true }, { to: "/explore/packing", label: "Packing List", short: "Packing" }],
+  },
+  {
+    key: "shop", label: "Shop", icon: ShoppingBag, to: "/shop",
+    match: (p: string) => p.startsWith("/shop"),
+    tabs: [{ to: "/shop", label: "Shop", end: true }, { to: "/shop/orders", label: "My orders" }],
   },
   {
     key: "progress", label: "Progress", icon: Award, to: "/rewards",
@@ -192,7 +197,7 @@ export default function AppShell() {
         aria-label="Main"
         className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-tan bg-white/95 backdrop-blur-md lg:hidden"
       >
-        <ul className="mx-auto grid max-w-xl grid-cols-5">
+        <ul className="mx-auto grid max-w-xl grid-cols-6">
           {SECTIONS.map((n) => {
             const isActive = n.match(pathname);
             return (

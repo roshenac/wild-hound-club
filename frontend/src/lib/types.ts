@@ -733,6 +733,10 @@ export interface MedicalCard {
   medication: string;
   conditions: string;
 }
+export interface MedicalCardIn extends MedicalCard {
+  vet_name?: string | null;
+  vet_phone?: string | null;
+}
 export interface MedicalCardOut extends MedicalCard {
   dog_id: string;
   dog_name: string;

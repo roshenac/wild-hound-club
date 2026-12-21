@@ -202,6 +202,29 @@ async def complete_stage(dog_id: str, slug: str, n: int, me: dict = Depends(curr
     return await _progress(dog, skill)
 
 
+@router.post("/dogs/{dog_id}/skills/{slug}/stages/{n}/undo", response_model=SkillProgress)
+async def undo_stage(dog_id: str, slug: str, n: int, me: dict = Depends(current_member)):
+    """Undo an accidental 'Complete level' (or withdraw a Mastery submission). Only the latest step can be undone:
+    the next level must not be completed or submitted yet. Approved Mastery can only be changed by a trainer."""
+    dog, skill = await _own_dog(dog_id, {**me, "role": "member"}), await _skill(slug)
+    p = await _progress(dog, skill)
+    s = _state(p, n)
+    if n == MASTERY and s.status == "completed":
+        raise HTTPException(409, "Mastery has been approved by a trainer — contact the Wild Hound team to change it")
+    if s.status not in ("completed", "pending_approval"):
+        raise HTTPException(409, "This level isn't completed")
+    if n != STRETCH:
+        later = [x for x in p.stages if x.number > n and x.number != STRETCH and x.status in ("completed", "pending_approval")]
+        if later:
+            raise HTTPException(409, "Undo the later level first")
+    await db.stage_progress.update_one({"dog_id": dog_id, "skill_slug": slug, "stage": n},
+                                       {"$set": {"status": "in_progress", "completed_at": None, "submitted_at": None}})
+    await db.points_ledger.delete_one({"source_key": f"stage:{dog_id}:{slug}:{n}", "dog_id": dog_id})
+    if n == STRETCH:
+        await db.achievements.delete_one({"key": f"stretch:{dog_id}:{slug}", "dog_id": dog_id})
+    return await _progress(dog, skill)
+
+
 # ---------- admin: Mastery approvals + skill content ----------
 @router.get("/admin/approvals", response_model=list[Approval])
 async def approvals(_: dict = Depends(require_role("admin"))):

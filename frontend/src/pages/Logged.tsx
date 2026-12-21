@@ -150,11 +150,11 @@ export default function Logged() {
               </SelectContent>
             </Select>
           </div>
-          <div className="grid gap-1.5">
+          <div className="grid min-w-0 gap-1.5">
             <Label htmlFor="lf-from">From</Label>
             <Input id="lf-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} data-testid="logged-filter-from" />
           </div>
-          <div className="grid gap-1.5">
+          <div className="grid min-w-0 gap-1.5">
             <Label htmlFor="lf-to">To</Label>
             <Input id="lf-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} data-testid="logged-filter-to" />
           </div>

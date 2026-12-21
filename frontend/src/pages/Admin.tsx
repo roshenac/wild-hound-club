@@ -134,7 +134,7 @@ export default function Admin() {
           </Link>
         </div>
       </header>
-      <main className="mx-auto grid max-w-[1120px] gap-5 px-4 py-6 md:px-6">
+      <main className="mx-auto grid max-w-[1120px] grid-cols-[minmax(0,1fr)] gap-5 px-4 py-6 md:px-6">
         <div className="grid gap-3 sm:grid-cols-3">
           <Panel>
             <div className="text-[11px] tracking-[0.08em] text-sage uppercase">Registered members</div>
@@ -156,8 +156,9 @@ export default function Admin() {
           </Panel>
         </div>
 
-        <Tabs defaultValue="members">
-          <TabsList className="h-auto flex-wrap" data-testid="admin-tabs">
+        <Tabs defaultValue="members" className="min-w-0">
+          <div className="-mx-4 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:px-0">
+          <TabsList className="h-auto w-max flex-nowrap lg:w-auto lg:flex-wrap" data-testid="admin-tabs">
             <TabsTrigger value="members" data-testid="admin-tab-members">Members</TabsTrigger>
             <TabsTrigger value="pods" data-testid="admin-tab-pods">Training Pods</TabsTrigger>
             <TabsTrigger value="insights" data-testid="admin-tab-insights">Reports</TabsTrigger>
@@ -170,6 +171,7 @@ export default function Admin() {
             <TabsTrigger value="shop" data-testid="admin-tab-shop">Shop</TabsTrigger>
             <TabsTrigger value="content" data-testid="admin-tab-content">Content &amp; files</TabsTrigger>
           </TabsList>
+          </div>
           <TabsContent value="pods" className="mt-4"><AdminPods /></TabsContent>
           <TabsContent value="insights" className="mt-4"><AdminInsights /></TabsContent>
           <TabsContent value="content" className="mt-4"><AdminContent /></TabsContent>

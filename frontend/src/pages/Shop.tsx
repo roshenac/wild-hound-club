@@ -65,12 +65,7 @@ export default function Shop() {
 
   return (
     <div>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <PageHeader title="Wild Hound Shop" intro="Club kit for you and your hound. UK delivery." />
-        <Link to="/shop/orders" className={buttonVariants({ variant: "outline", size: "sm", className: "mt-1" })} data-testid="shop-orders-link">
-          My orders
-        </Link>
-      </div>
+      <PageHeader title="Wild Hound Shop" intro="Club kit for you and your hound. UK delivery." />
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid content-start gap-4 sm:grid-cols-2" data-testid="shop-products">
           {isLoading && [0, 1].map((i) => <div key={i} className="h-72 animate-pulse rounded-[14px] bg-cream" />)}

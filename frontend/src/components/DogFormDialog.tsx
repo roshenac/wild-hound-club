@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { MedicalCardIn, MedicalCardOut } from "@/lib/types";
+import { apiGet as apiGetHealth } from "@/lib/api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -32,6 +34,15 @@ export function DogFormDialog({ open, onOpenChange, dog }: { open: boolean; onOp
   const [dob, setDob] = useState(dog?.date_of_birth ?? "");
   const [file, setFile] = useState<File | null>(null);
   const [photoVersion, setPhotoVersion] = useState(0);
+  const EMPTY_H: Required<MedicalCardIn> = { microchip: "", owner_phone: "", insurer: "", policy_no: "", allergies: "", medication: "", conditions: "", vet_name: "", vet_phone: "" };
+  const [health, setHealth] = useState<Required<MedicalCardIn>>(EMPTY_H);
+  const [healthDirty, setHealthDirty] = useState(false);
+  const { data: card } = useQuery({ queryKey: ["medical-card", dog?.id], queryFn: () => apiGetHealth<MedicalCardOut>(`/guide/medical-card/${dog!.id}`), enabled: open && !!dog });
+  useEffect(() => {
+    if (card && !healthDirty) setHealth({ microchip: card.microchip, owner_phone: card.owner_phone, insurer: card.insurer, policy_no: card.policy_no,
+      allergies: card.allergies, medication: card.medication, conditions: card.conditions, vet_name: card.vet_name, vet_phone: card.vet_phone });
+  }, [card, healthDirty]);
+  const setH = (k: keyof MedicalCardIn) => (e: React.ChangeEvent<HTMLInputElement>) => { setHealthDirty(true); setHealth({ ...health, [k]: e.target.value }); };
   const preview = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
   useEffect(() => () => {
     if (preview) URL.revokeObjectURL(preview);
@@ -41,6 +52,7 @@ export function DogFormDialog({ open, onOpenChange, dog }: { open: boolean; onOp
     mutationFn: async () => {
       const body: DogIn = { name: name.trim(), breed: breed.trim(), date_of_birth: dob || null };
       const saved = dog ? await apiPut<Dog>(`/dogs/${dog.id}`, body) : await apiPost<Dog>("/dogs", body);
+      if (healthDirty) await apiPut<MedicalCardOut>(`/guide/medical-card/${saved.id}`, health);
       if (file) {
         const form = new FormData();
         const blob = await compress(file);
@@ -58,6 +70,9 @@ export function DogFormDialog({ open, onOpenChange, dog }: { open: boolean; onOp
     onSuccess: async (saved) => {
       await qc.invalidateQueries({ queryKey: ["dogs"] });
       await qc.invalidateQueries({ queryKey: ["dog-photo", saved.id] });
+      await qc.invalidateQueries({ queryKey: ["medical-card"] });
+      await qc.invalidateQueries({ queryKey: ["emergency-plan"] });
+      setHealthDirty(false);
       setPhotoVersion((v) => v + 1);
       if (!dog) setActiveDogId(saved.id);
       toast.success(dog ? `${saved.name}'s profile updated` : `${saved.name} has joined the pack`);
@@ -117,6 +132,25 @@ export function DogFormDialog({ open, onOpenChange, dog }: { open: boolean; onOp
             <Label htmlFor="dog-dob">Date of birth</Label>
             <Input id="dog-dob" type="date" value={dob} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setDob(e.target.value)} data-testid="dog-form-dob-input" />
           </div>
+          <details className="group rounded-xl border border-tan p-3" data-testid="dog-form-health-section">
+            <summary className="cursor-pointer list-none text-sm font-semibold text-forest">
+              Health, vet &amp; insurance <span className="font-normal text-sage">(optional · used on the medical card and emergency plan)</span>
+            </summary>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {([["microchip", "Microchip number"], ["owner_phone", "Owner phone (if found)"], ["vet_name", "Vet practice"], ["vet_phone", "Vet phone"],
+                ["insurer", "Insurer"], ["policy_no", "Policy number"], ["allergies", "Allergies"], ["medication", "Medication"]] as [keyof MedicalCardIn, string][]).map(([k, label]) => (
+                <div key={k} className="grid min-w-0 gap-1.5">
+                  <Label htmlFor={`dog-h-${k}`}>{label}</Label>
+                  <Input id={`dog-h-${k}`} type={k.endsWith("phone") ? "tel" : "text"} maxLength={200} value={health[k] ?? ""} onChange={setH(k)} data-testid={`dog-form-${k}`} />
+                </div>
+              ))}
+              <div className="grid gap-1.5 sm:col-span-2">
+                <Label htmlFor="dog-h-conditions">Conditions / notes for a vet</Label>
+                <Input id="dog-h-conditions" maxLength={300} value={health.conditions} onChange={setH("conditions")} data-testid="dog-form-conditions" />
+              </div>
+              <p className="text-xs text-sage sm:col-span-2">Vet details are shared by all your dogs and your emergency plan.</p>
+            </div>
+          </details>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} data-testid="dog-form-cancel-button">
               Cancel

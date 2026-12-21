@@ -174,3 +174,37 @@
   .print-active { display: block !important; }
   #splash { display: none !important; }
 }
+
+/* iOS Safari gives date/time inputs a wide intrinsic width, so side-by-side fields overflow and overlap. */
+input[type="date"],
+input[type="datetime-local"],
+input[type="time"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+input::-webkit-date-and-time-value {
+  text-align: left;
+  min-width: 0;
+}
+/* Let any grid/flex cell holding a date/time field shrink, so it never pushes into the field beside it. */
+:where(.grid, .flex) > :has(> input[type="date"], > input[type="datetime-local"], > input[type="time"]),
+:where(.grid, .flex) > :has(> div > input[type="time"]) {
+  min-width: 0;
+}
+input[type="date"],
+input[type="datetime-local"],
+input[type="time"] {
+  line-height: 1.25;
+}
+
+/* Field errors: browser checks (required, min/max, email…) after the user has interacted, plus server 422s (aria-invalid). */
+input:user-invalid,
+textarea:user-invalid,
+select:user-invalid,
+[aria-invalid="true"] {
+  border-color: var(--color-brick) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brick) 22%, transparent) !important;
+}

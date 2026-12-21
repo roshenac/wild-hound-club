@@ -105,7 +105,7 @@ export function EmergencyPlanCard() {
   const empty = !!data && !data.vet_phone && !data.ice_phone && !data.route;
   const save = useMutation({
     mutationFn: () => apiPut<EmergencyPlanOut>("/guide/emergency-plan", f),
-    onSuccess: (d) => { qc.setQueryData(PLAN_KEY, d); setEditing(false); toast.success("Emergency plan saved"); },
+    onSuccess: (d) => { qc.setQueryData(PLAN_KEY, d); void qc.invalidateQueries({ queryKey: ["medical-card"] }); setEditing(false); toast.success("Emergency plan saved"); },
     onError: (e) => toast.error(errorMessage(e)),
   });
   const locate = () => {

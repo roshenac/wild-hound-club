@@ -55,6 +55,12 @@ class MedicalCard(BaseModel):
     conditions: str = Field("", max_length=300)
 
 
+class MedicalCardIn(MedicalCard):
+    # Vet details live on the owner's emergency plan; saving them here updates the plan too.
+    vet_name: Optional[str] = Field(None, max_length=120)
+    vet_phone: Optional[str] = Field(None, max_length=30, pattern=PHONE)
+
+
 class MedicalCardOut(MedicalCard):
     dog_id: str
     dog_name: str

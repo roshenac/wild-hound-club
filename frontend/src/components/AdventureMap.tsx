@@ -5,15 +5,18 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { Adventure } from "@/lib/types";
 
-const makePin = (size: number, color: string) => L.divIcon({
+const HEART = '<svg viewBox="0 0 24 24" width="55%" height="55%" style="transform:rotate(45deg)" fill="#fff"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>';
+const makePin = (size: number, color: string, fav = false) => L.divIcon({
   className: "",
-  html: `<div style="width:${size}px;height:${size}px;border-radius:50% 50% 50% 0;background:${color};transform:rotate(-45deg);border:3px solid #EFE8D3;box-shadow:0 4px 10px rgba(29,53,37,.35);transition:transform .2s"></div>`,
+  html: `<div style="width:${size}px;height:${size}px;border-radius:50% 50% 50% 0;background:${color};transform:rotate(-45deg);border:3px solid #EFE8D3;box-shadow:0 4px 10px rgba(29,53,37,.35);transition:transform .2s;display:grid;place-items:center">${fav ? HEART : ""}</div>`,
   iconSize: [size, size],
   iconAnchor: [size / 2, size],
   popupAnchor: [0, -size + 2],
 });
 const pin = makePin(26, "#1D3525");
 const activePin = makePin(34, "#9C2A2A");
+const favPin = makePin(30, "#C2410C", true);
+const favActivePin = makePin(36, "#9C2A2A", true);
 
 function FlyTo({ target, markers }: { target: Adventure | undefined; markers: React.RefObject<Record<string, L.Marker | null>> }) {
   const map = useMap();
@@ -55,7 +58,7 @@ export default function AdventureMap({ adventures, selectedId, onSelect, me }: {
             pathOptions={a.id === selectedId ? { color: "#9C2A2A", weight: 5, opacity: 0.95 } : { color: "#1D3525", weight: 3, opacity: 0.6, dashArray: "6 6" }} />
         ))}
         {pinned.map((a) => (
-          <Marker key={a.id} ref={(m) => { markers.current[a.id] = m; }} position={[a.lat!, a.lng!]} icon={a.id === selectedId ? activePin : pin}
+          <Marker key={a.id} ref={(m) => { markers.current[a.id] = m; }} position={[a.lat!, a.lng!]} icon={a.id === selectedId ? (a.is_favourite ? favActivePin : activePin) : a.is_favourite ? favPin : pin}
             zIndexOffset={a.id === selectedId ? 1000 : 0} eventHandlers={{ click: () => onSelect(a.id) }}>
             <Popup>
               <b>{a.title}</b>
@@ -68,6 +71,12 @@ export default function AdventureMap({ adventures, selectedId, onSelect, me }: {
           </Marker>
         ))}
       </MapContainer>
+      {pinned.some((a) => a.is_favourite) && (
+        <div className="pointer-events-none absolute top-3 right-3 z-[500] flex items-center gap-1.5 rounded-full bg-white/90 px-2.5 py-1 text-xs text-forest shadow-sm" data-testid="explore-map-legend">
+          <span className="inline-block size-2.5 rounded-full bg-[#C2410C]" /> Saved
+          <span className="ml-1.5 inline-block size-2.5 rounded-full bg-forest" /> Other
+        </div>
+      )}
       {pinned.length === 0 && (
         <div className="pointer-events-none absolute inset-x-0 bottom-3 z-[500] mx-auto w-fit rounded-full bg-white/90 px-3 py-1 text-xs text-sage">No adventures have a map pin yet</div>
       )}

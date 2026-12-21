@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 
 from lib.auth import current_member
 from lib.db import db
-from models.guide import ChecklistGroup, ChecklistIn, ChecklistItem, ChecklistSection, EmergencyPlan, EmergencyPlanOut, MedicalCard, MedicalCardOut, PackingChecklist
+from models.guide import ChecklistGroup, ChecklistIn, ChecklistItem, ChecklistSection, EmergencyPlan, EmergencyPlanOut, MedicalCard, MedicalCardIn, MedicalCardOut, PackingChecklist
 
 router = APIRouter(prefix="/guide", tags=["guide"])
 
@@ -104,14 +104,14 @@ PLAN_FIELDS = list(EmergencyPlan.model_fields)
 
 
 @router.get("/emergency-plan", response_model=EmergencyPlanOut)
-async def get_plan(me: dict = Depends(require_guide_member)):
+async def get_plan(me: dict = Depends(current_member)):
     doc = await db.emergency_plans.find_one({"user_id": me["user_id"]}, {"_id": 0}) or {}
     ts = doc.get("updated_at")
     return EmergencyPlanOut(**{k: doc.get(k, "") for k in PLAN_FIELDS}, updated_at=ts.isoformat() if ts else None)
 
 
 @router.put("/emergency-plan", response_model=EmergencyPlanOut)
-async def save_plan(body: EmergencyPlan, me: dict = Depends(require_guide_member)):
+async def save_plan(body: EmergencyPlan, me: dict = Depends(current_member)):
     data = {k: v.strip() for k, v in body.model_dump().items()}
     ts = datetime.now(timezone.utc)
     await db.emergency_plans.update_one({"user_id": me["user_id"]},
@@ -138,14 +138,19 @@ async def _card_out(dog: dict, me: dict) -> MedicalCardOut:
 
 
 @router.get("/medical-card/{dog_id}", response_model=MedicalCardOut)
-async def get_card(dog_id: str, me: dict = Depends(require_guide_member)):
+async def get_card(dog_id: str, me: dict = Depends(current_member)):
     return await _card_out(await _own_dog(dog_id, me), me)
 
 
 @router.put("/medical-card/{dog_id}", response_model=MedicalCardOut)
-async def save_card(dog_id: str, body: MedicalCard, me: dict = Depends(require_guide_member)):
+async def save_card(dog_id: str, body: MedicalCardIn, me: dict = Depends(current_member)):
     dog = await _own_dog(dog_id, me)
-    data = {k: v.strip() for k, v in body.model_dump().items()}
+    raw = body.model_dump()
+    vet = {k: raw.pop(k).strip() for k in ("vet_name", "vet_phone") if raw.get(k) is not None}
+    if vet:
+        await db.emergency_plans.update_one({"user_id": me["user_id"]}, {"$set": {**vet, "updated_at": datetime.now(timezone.utc)},
+                                            "$setOnInsert": {"user_id": me["user_id"]}}, upsert=True)
+    data = {k: v.strip() for k, v in raw.items()}
     await db.medical_cards.update_one({"dog_id": dog["id"], "user_id": me["user_id"]},
                                       {"$set": {**data, "updated_at": datetime.now(timezone.utc)},
                                        "$setOnInsert": {"dog_id": dog["id"], "user_id": me["user_id"]}}, upsert=True)

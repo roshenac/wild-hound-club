@@ -41,6 +41,7 @@ async function request<T>(method: string, path: string, body?: JsonBody): Promis
   // FastAPI reports request-validation failures as 422 with a {detail: [...]} body.
   if (!res.ok) {
     const errBody = await res.json().catch(() => null);
+    if (res.status === 422) highlightInvalidFields(errBody);
     throw new ApiError(res.status, errBody);
   }
 
@@ -77,13 +78,62 @@ export async function apiBlob(path: string): Promise<Blob> {
 }
 
 // Friendly message from an ApiError body ({detail: string | [{msg}]})
+type FieldError = { loc?: (string | number)[]; msg?: string; type?: string };
+
+const fieldName = (e: FieldError) => String((e.loc ?? []).filter((x) => typeof x === "string" && x !== "body").pop() ?? "");
+const human = (f: string) => (f ? f.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) : "");
+
+function friendly(e: FieldError): string {
+  const t = e.type ?? "";
+  if (t === "string_pattern_mismatch") return "contains characters that aren't allowed";
+  if (t === "string_too_long") return "is too long";
+  if (t === "string_too_short" || t === "missing") return "is required";
+  if (t.startsWith("greater_than") || t.startsWith("less_than")) return String(e.msg ?? "is out of range").replace(/^Input should be/, "should be");
+  return String(e.msg ?? "isn't valid").replace(/^Value error, /, "");
+}
+
+// Short names some forms use for a field (data-testid / id fragments).
+const ALIASES: Record<string, string[]> = { distance_km: ["km"], duration_hours: ["hours"], price_gbp: ["price"], start_at: ["start"] };
+let lastForm: HTMLFormElement | null = null;
+if (typeof document !== "undefined") {
+  document.addEventListener("submit", (e) => { lastForm = e.target as HTMLFormElement; }, true);
+}
+
+/** Mark the inputs a 422 response complains about (red outline, scroll + focus the first). */
+function highlightInvalidFields(body: unknown) {
+  const d = (body as { detail?: unknown } | null)?.detail;
+  if (!Array.isArray(d) || typeof document === "undefined") return;
+  const root: ParentNode = (lastForm && document.contains(lastForm) ? lastForm : document.activeElement?.closest("form")) ?? document;
+  const hits: HTMLElement[] = [];
+  for (const e of d as FieldError[]) {
+    const f = fieldName(e);
+    if (!f) continue;
+    const keys = [f, f.replace(/_/g, "-"), ...(ALIASES[f] ?? [])];
+    const els = Array.from(root.querySelectorAll<HTMLElement>("input, textarea, select, button[role='combobox']"));
+    const el = els.find((x) => keys.some((k) => x.getAttribute("name") === k || (x.dataset.testid ?? "").includes(`-${k}`) || x.id.endsWith(`-${k}`)));
+    if (el) hits.push(el);
+  }
+  hits.forEach((el) => {
+    el.setAttribute("aria-invalid", "true");
+    const clear = () => { el.removeAttribute("aria-invalid"); el.removeEventListener("input", clear); el.removeEventListener("change", clear); };
+    el.addEventListener("input", clear);
+    el.addEventListener("change", clear);
+  });
+  if (hits[0]) {
+    hits[0].scrollIntoView({ behavior: "smooth", block: "center" });
+    hits[0].focus({ preventScroll: true });
+  }
+}
+
 export function errorMessage(err: unknown, fallback = "Something went wrong. Please try again."): string {
   if (err instanceof ApiError) {
     const body = err.body as { detail?: unknown } | null;
     const d = body?.detail;
     if (typeof d === "string") return d;
-    if (Array.isArray(d) && d[0] && typeof d[0] === "object" && "msg" in d[0]) {
-      return String((d[0] as { msg: string }).msg).replace(/^Value error, /, "");
+    if (Array.isArray(d) && d[0] && typeof d[0] === "object") {
+      const e = d[0] as FieldError;
+      const f = human(fieldName(e));
+      return f ? `${f} ${friendly(e)} — check the highlighted field` : friendly(e);
     }
   }
   return fallback;

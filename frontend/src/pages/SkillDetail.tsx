@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, Clock, Download, Lock, NotebookPen, Share2 } from "lucide-react";
+import { ArrowLeft, Check, Clock, Download, Lock, NotebookPen, Share2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -44,6 +44,14 @@ export default function SkillDetail() {
   const check = useMutation({
     mutationFn: ({ n, checked }: { n: number; checked: number[] }) => apiPut<SkillProgress>(`/dogs/${activeDog!.id}/skills/${slug}/stages/${n}/checks`, { checked }),
     onSuccess: after,
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const undo = useMutation({
+    mutationFn: (n: number) => apiPost<SkillProgress>(`/dogs/${activeDog!.id}/skills/${slug}/stages/${n}/undo`),
+    onSuccess: (data, n) => {
+      after(data);
+      toast.success(n === 4 ? "Mastery submission withdrawn" : "Level marked as not complete — points removed");
+    },
     onError: (e) => toast.error(errorMessage(e)),
   });
   const complete = useMutation({
@@ -95,6 +103,10 @@ export default function SkillDetail() {
           const done = s.status === "completed";
           const editable = s.accessible && !done && s.status !== "pending_approval";
           const allTicked = s.checked.length >= s.checklist.length;
+          const laterDone = p.stages.some((x) => x.number > st.number && x.number !== 5 && (x.status === "completed" || x.status === "pending_approval"));
+          const canUndo = (s.status === "pending_approval" || (done && st.number !== 4)) && (st.number === 5 || !laterDone);
+          const hidden = !s.accessible && !done && s.status !== "pending_approval";
+          const prev = p.skill.stages.find((x) => x.number === (st.number === 5 ? 4 : st.number - 1));
           return (
             <li key={st.number} className="relative" data-testid={`skill-stage-${st.number}`}>
               <span className={cn("absolute top-5 -left-[29px] flex size-4 items-center justify-center rounded-full border-2", done ? "border-forest bg-forest text-cream" : "border-tan bg-white")}>
@@ -114,6 +126,11 @@ export default function SkillDetail() {
                 </div>
                 {st.optional && <p className="mt-1 text-xs text-sage">Beyond Level 4. Never required to complete the skill, earn the certificate or progress.</p>}
                 {st.number === 4 && <p className="mt-1 text-xs text-sage">Mastery is confirmed by a Wild Hound trainer once you submit it.</p>}
+                {hidden ? (
+                  <p className="mt-3 flex items-center gap-1.5 text-sm text-sage" data-testid={`skill-stage-${st.number}-hidden`}>
+                    <Lock className="size-3.5" /> {p.unlocked ? `Complete ${prev?.title ?? "the previous level"} to see this level.` : "Unlock this skill to see this level."}
+                  </p>
+                ) : (<>
                 <dl className="mt-3 grid gap-2 text-sm">
                   <div>
                     <dt className="text-[11px] tracking-[0.08em] text-sage uppercase">Objectives</dt>
@@ -151,10 +168,18 @@ export default function SkillDetail() {
                     </label>
                   ))}
                 </div>
+                </>)}
                 <div className="mt-4 flex flex-wrap gap-2">
                   {editable && (
                     <Button disabled={!allTicked || complete.isPending} onClick={() => complete.mutate(st.number)} data-testid={`skill-stage-${st.number}-complete-button`}>
                       {st.number === 4 ? "Submit for Mastery approval" : `Complete ${st.optional ? "Stretch Goal" : "level"}`}
+                    </Button>
+                  )}
+                  {canUndo && (
+                    <Button variant="ghost" disabled={undo.isPending}
+                      onClick={() => window.confirm(s.status === "pending_approval" ? "Withdraw your Mastery submission?" : `Mark ${st.title} as not complete? The points for it will be removed.`) && undo.mutate(st.number)}
+                      data-testid={`skill-stage-${st.number}-undo-button`}>
+                      <Undo2 className="size-4" /> {s.status === "pending_approval" ? "Withdraw submission" : "Undo complete"}
                     </Button>
                   )}
                   {s.accessible && (

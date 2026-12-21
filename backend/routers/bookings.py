@@ -1,7 +1,9 @@
 """Hill walks (£25/dog, free for active members, unlocks the walk's skill) and assessment days (£40).
 Capacity counts confirmed bookings plus fresh checkout holds. Cancelling a paid booking 48h+
 before the start refunds through Stripe; admins cancelling an event refunds everyone."""
+import asyncio
 import uuid
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -38,6 +40,26 @@ async def _cfg() -> dict:
 async def _price_pence(kind: str) -> int:
     cfg = await _cfg()
     return round(float(cfg.get("walk_price_gbp" if kind == "walk" else "assessment_price_gbp", 25 if kind == "walk" else 40)) * 100)
+
+
+@asynccontextmanager
+async def event_lock(event_id: str):
+    """Serialises bookings for one event (across requests and server processes) so the capacity check and the
+    insert happen together: no overselling the last place, no booking the same dog twice."""
+    key = f"event:{event_id}"
+    for _ in range(50):  # ~5 s
+        try:
+            await db.booking_locks.insert_one({"_id": key, "until": now() + timedelta(seconds=15)})
+            break
+        except DuplicateKeyError:
+            await db.booking_locks.delete_one({"_id": key, "until": {"$lt": now()}})  # stale lock from a crashed request
+            await asyncio.sleep(0.1)
+    else:
+        raise HTTPException(409, "Lots of people are booking right now — please try again in a moment")
+    try:
+        yield
+    finally:
+        await db.booking_locks.delete_one({"_id": key})
 
 
 def _live(q: dict) -> dict:
@@ -164,16 +186,17 @@ async def book(event_id: str, body: BookIn, request: Request, me: dict = Depends
     if not dog:
         raise HTTPException(404, "Dog not found")
     coll = db[COLL[ev["kind"]]]
-    if await coll.find_one(_live({"event_id": event_id, "dog_id": dog["id"]})):
-        raise HTTPException(409, f"{dog['name']} is already booked on this {LABEL[ev['kind']]}")
-    if await _taken(ev) >= ev["capacity"]:
-        raise HTTPException(409, "Sorry, this event is full")
     free = admin_free or (ev["kind"] == "walk" and me.get("membership_status") == "active")
     amount = 0 if free else await _price_pence(ev["kind"])
     bid = str(uuid.uuid4())
-    await coll.insert_one({"id": bid, "event_id": event_id, "dog_id": dog["id"], "owner_id": me["user_id"],
-                           "status": "pending_payment", "paid": False, "amount_pence": amount, "refunded": False,
-                           "attended": None, "result": None, "created_at": now()})
+    async with event_lock(event_id):
+        if await coll.find_one(_live({"event_id": event_id, "dog_id": dog["id"]})):
+            raise HTTPException(409, f"{dog['name']} is already booked on this {LABEL[ev['kind']]}")
+        if await _taken(ev) >= ev["capacity"]:
+            raise HTTPException(409, "Sorry, this event is full")
+        await coll.insert_one({"id": bid, "event_id": event_id, "dog_id": dog["id"], "owner_id": me["user_id"],
+                               "status": "pending_payment", "paid": False, "amount_pence": amount, "refunded": False,
+                               "attended": None, "result": None, "created_at": now()})
     if free:
         await confirm_booking(ev["kind"], bid)
         return BookOut(status="confirmed", booking_id=bid)

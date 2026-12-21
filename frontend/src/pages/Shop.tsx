@@ -232,7 +232,7 @@ export default function Shop() {
   );
 }
 
-const ORDER_LABEL: Record<Order["status"], string> = { paid: "Paid", processing: "Processing", dispatched: "Dispatched", fulfilled: "Delivered", cancelled: "Cancelled" };
+const ORDER_LABEL: Record<Order["status"], string> = { paid: "Paid", processing: "Processing", dispatched: "Dispatched", fulfilled: "Delivered", cancelled: "Cancelled", refunded: "Refunded" };
 
 export function MyOrders() {
   const { data: orders, isError } = useQuery({ queryKey: ["my-orders"], queryFn: () => apiGet<Order[]>("/shop/orders") });

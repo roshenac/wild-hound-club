@@ -435,12 +435,24 @@ export interface ReportSummary {
 
 // ---------- Payments + shop (models/payments.py) ----------
 export type CheckoutKind = "membership" | "skill_unlock" | "shop";
-export type OrderStatus = "paid" | "processing" | "dispatched" | "fulfilled" | "cancelled";
+export type OrderStatus = "paid" | "processing" | "dispatched" | "fulfilled" | "cancelled" | "refunded";
 
 export interface CartItem {
   product_id: string;
   quantity: number;
   size?: string | null;
+}
+
+export interface StuckPayment {
+  session_id: string;
+  kind: string;
+  description: string;
+  amount_gbp: number;
+  member_email: string;
+  member_name: string;
+  attempts: number;
+  error: string;
+  paid_at: string | null;
 }
 
 export interface CheckoutIn {
@@ -463,6 +475,7 @@ export interface PaymentStatus {
   kind: string;
   status: string;
   payment_status: string;
+  fulfilled: boolean; // what was bought has been handed over
 }
 
 export interface PortalOut {

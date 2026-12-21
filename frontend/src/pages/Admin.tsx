@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { StuckPayments } from "@/components/StuckPayments";
 import { Link, Navigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -156,6 +157,7 @@ export default function Admin() {
           </Panel>
         </div>
 
+        <StuckPayments />
         <Tabs defaultValue="members" className="min-w-0">
           <div className="-mx-4 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:px-0">
           <TabsList className="h-auto w-max flex-nowrap lg:w-auto lg:flex-wrap" data-testid="admin-tabs">

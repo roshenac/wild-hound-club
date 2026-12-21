@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field, field_validator
 from models.core import UTCDateTime
 
 CheckoutKind = Literal["membership", "skill_unlock", "shop"]
-OrderStatus = Literal["paid", "processing", "dispatched", "fulfilled", "cancelled"]
+OrderStatus = Literal["paid", "processing", "dispatched", "fulfilled", "cancelled", "refunded"]
 
 
 SIZES = ("XS", "S", "M", "L", "XL", "XXL")
@@ -38,6 +38,19 @@ class PaymentStatus(BaseModel):
     kind: str
     status: str
     payment_status: str
+    fulfilled: bool = False  # what was bought has been handed over (membership, unlock, booking, order)
+
+
+class StuckPayment(BaseModel):
+    session_id: str
+    kind: str
+    description: str = ""
+    amount_gbp: float
+    member_email: str = ""
+    member_name: str = ""
+    attempts: int = 0
+    error: str = ""
+    paid_at: Optional[UTCDateTime] = None
 
 
 class PortalIn(BaseModel):

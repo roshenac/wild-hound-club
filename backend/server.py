@@ -31,6 +31,7 @@ async def lifespan(app: FastAPI):
     app.state.reminder_task = asyncio.create_task(reminder_loop())
     app.state.matching_task = asyncio.create_task(community.matching_loop())
     app.state.pod_task = asyncio.create_task(pods.housekeeping_loop())
+    app.state.fulfil_task = asyncio.create_task(payments.fulfilment_retry_loop())
     try:
         await seed_defaults()
         await shop.seed_shop()
@@ -38,7 +39,8 @@ async def lifespan(app: FastAPI):
     except Exception as exc:  # never block boot on seeding
         logger.error("seed_defaults: %s", exc)
     yield
-    for task in (app.state.index_task, app.state.purge_task, app.state.reminder_task, app.state.matching_task):
+    for task in (app.state.index_task, app.state.purge_task, app.state.reminder_task, app.state.matching_task,
+                 app.state.pod_task, app.state.fulfil_task):
         task.cancel()
         with suppress(asyncio.CancelledError):
             await task

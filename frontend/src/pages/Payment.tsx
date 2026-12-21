@@ -30,7 +30,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 export function PaymentSuccess() {
   const [params] = useSearchParams();
   const qc = useQueryClient();
-  const [state, setState] = useState<"checking" | "paid" | "pending" | "failed" | "expired">("checking");
+  const [state, setState] = useState<"checking" | "paid" | "settingup" | "pending" | "failed" | "expired">("checking");
   const [kind, setKind] = useState("");
   useEffect(() => {
     const id = params.get("session_id");
@@ -48,7 +48,13 @@ export function PaymentSuccess() {
       if (data.payment_status === "paid") {
         if (data.kind === "shop") clearCart();
         void qc.invalidateQueries();
-        setState("paid");
+        if (data.fulfilled) {
+          setState("paid");
+          return;
+        }
+        // paid, but still being set up (each status check retries the hand-over)
+        setState("settingup");
+        if (++tries < 15) timer = setTimeout(() => void poll(), 3000);
         return;
       }
       if (data.payment_status === "failed" || data.payment_status === "expired") {
@@ -73,6 +79,16 @@ export function PaymentSuccess() {
             <h1 className="mt-3 text-2xl font-semibold text-forest">Confirming your payment…</h1>
             <p className="mt-2 text-sm text-sage">This only takes a moment.</p>
           </>
+        )}
+        {state === "settingup" && (
+          <div data-testid="payment-setting-up">
+            <Clock className="mx-auto size-10 animate-pulse text-sage" />
+            <h1 className="mt-3 text-2xl font-semibold text-forest">Payment received — finishing setup</h1>
+            <p className="mt-2 text-sm text-sage">
+              We're still setting this up for you. It usually takes a few seconds; if it takes longer, we'll keep trying automatically and the Wild Hound team has been alerted. You won't be charged again.
+            </p>
+            <Link to="/" className={buttonVariants({ variant: "outline", className: "mt-5" })} data-testid="payment-settingup-continue">Back to the app</Link>
+          </div>
         )}
         {state === "paid" && (
           <>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { BreedInput } from "@/components/BreedInput";
 import type { MedicalCardIn, MedicalCardOut } from "@/lib/types";
 import { apiGet as apiGetHealth } from "@/lib/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -126,7 +127,7 @@ export function DogFormDialog({ open, onOpenChange, dog }: { open: boolean; onOp
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="dog-breed">Breed</Label>
-            <Input id="dog-breed" maxLength={80} value={breed} onChange={(e) => setBreed(e.target.value)} placeholder="e.g. Border Collie" data-testid="dog-form-breed-input" />
+            <BreedInput id="dog-breed" value={breed} onChange={setBreed} testId="dog-form-breed-input" />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="dog-dob">Date of birth</Label>

@@ -145,3 +145,4 @@ Unlock purchases, Stripe, membership codes, bookings, assessments, merch shop, c
 - Field errors: 422 responses highlight the matching input (aria-invalid via data-testid/id/name match, aliases in lib/api.ts) + friendly toast; :user-invalid inputs get a red ring.
 - Saved adventures: orange heart pins + "Saved / Other" legend on the map.
 - Skill levels: POST /api/dogs/{dog}/skills/{slug}/stages/{n}/undo undoes the latest completed level (removes its points-ledger entry, stretch badge) or withdraws a pending Mastery; approved Mastery → 409. Locked levels hide objectives/instructions/guidance/exercises.
+- Dog breed: BreedInput type-ahead (components/BreedInput.tsx, list in lib/breeds.ts ~170 UK breeds + popular crosses); suggestions as you type, keyboard nav, and a "Use “…” (not listed)" option keeps any custom breed. Breed stays free text in the API (max 80).

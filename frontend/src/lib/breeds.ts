@@ -1,0 +1,27 @@
+// Common UK dog breeds and crosses (Kennel Club groups + popular crosses). Members can still type any breed.
+export const BREEDS = [
+  "Afghan Hound", "Airedale Terrier", "Akita", "Alaskan Malamute", "American Bulldog", "American Cocker Spaniel", "Australian Cattle Dog",
+  "Australian Shepherd", "Basenji", "Basset Hound", "Beagle", "Bearded Collie", "Bedlington Terrier", "Belgian Malinois", "Belgian Shepherd",
+  "Bernese Mountain Dog", "Bichon Frise", "Bloodhound", "Border Collie", "Border Terrier", "Borzoi", "Boston Terrier", "Boxer",
+  "Bracco Italiano", "Briard", "Brittany", "Bull Terrier", "Bulldog", "Bullmastiff", "Cairn Terrier", "Cane Corso", "Cavalier King Charles Spaniel",
+  "Chesapeake Bay Retriever", "Chihuahua", "Chinese Crested", "Chow Chow", "Clumber Spaniel", "Cocker Spaniel", "Collie (Rough)", "Collie (Smooth)",
+  "Curly Coated Retriever", "Dachshund", "Dachshund (Miniature)", "Dalmatian", "Dandie Dinmont Terrier", "Dobermann", "Dogue de Bordeaux",
+  "English Pointer", "English Setter", "English Springer Spaniel", "English Toy Terrier", "Field Spaniel", "Finnish Lapphund", "Flat Coated Retriever",
+  "Fox Terrier (Smooth)", "Fox Terrier (Wire)", "French Bulldog", "German Pinscher", "German Shepherd", "German Shorthaired Pointer",
+  "German Wirehaired Pointer", "Giant Schnauzer", "Golden Retriever", "Gordon Setter", "Great Dane", "Greyhound", "Hamiltonstövare",
+  "Havanese", "Hungarian Vizsla", "Hungarian Wirehaired Vizsla", "Ibizan Hound", "Irish Red and White Setter", "Irish Setter", "Irish Terrier",
+  "Irish Water Spaniel", "Irish Wolfhound", "Italian Greyhound", "Italian Spinone", "Jack Russell Terrier", "Japanese Akita Inu", "Japanese Spitz",
+  "Keeshond", "Kerry Blue Terrier", "King Charles Spaniel", "Labrador Retriever", "Lagotto Romagnolo", "Lakeland Terrier", "Leonberger",
+  "Lhasa Apso", "Lurcher", "Maltese", "Manchester Terrier", "Mastiff", "Miniature Pinscher", "Miniature Schnauzer", "Newfoundland",
+  "Norfolk Terrier", "Norwegian Elkhound", "Norwich Terrier", "Nova Scotia Duck Tolling Retriever", "Old English Sheepdog", "Papillon",
+  "Parson Russell Terrier", "Patterdale Terrier", "Pekingese", "Pharaoh Hound", "Pomeranian", "Poodle (Miniature)", "Poodle (Standard)",
+  "Poodle (Toy)", "Portuguese Water Dog", "Pug", "Pyrenean Mountain Dog", "Rhodesian Ridgeback", "Rottweiler", "Saluki", "Samoyed",
+  "Schnauzer", "Scottish Terrier", "Shar Pei", "Shetland Sheepdog", "Shiba Inu", "Shih Tzu", "Siberian Husky", "Sloughi", "Spanish Water Dog",
+  "Staffordshire Bull Terrier", "Sussex Spaniel", "Swedish Vallhund", "Tibetan Mastiff", "Tibetan Spaniel", "Tibetan Terrier", "Weimaraner",
+  "Welsh Corgi (Cardigan)", "Welsh Corgi (Pembroke)", "Welsh Springer Spaniel", "Welsh Terrier", "West Highland White Terrier", "Whippet",
+  "Yorkshire Terrier",
+  // popular crosses
+  "Beagador", "Bernedoodle", "Bichpoo", "Cavachon", "Cavapoo", "Cockapoo", "Cockador", "Goldador", "Goldendoodle", "Jackapoo", "Jug",
+  "Labradoodle", "Maltipoo", "Pomsky", "Puggle", "Schnoodle", "Sprocker Spaniel", "Sproodle", "Shihpoo", "Springador", "Staffy cross",
+  "Collie cross", "Husky cross", "Mixed breed / crossbreed", "Rescue — breed unknown",
+];

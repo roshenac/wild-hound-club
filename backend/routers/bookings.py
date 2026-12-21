@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from lib.terms import require_terms
 from lib.auth import current_member, require_role
+from lib import members
 from lib.db import db
 from models.bookings import (AttendanceIn, BookIn, BookOut, Booking, CancelOut, Event, EventIn)
 from routers.payments import _check_origin, award, create_session, logger, notify, require_admin_free, stripe_ready, unlock
@@ -97,7 +98,7 @@ async def confirm_booking(kind: str, booking_id: str, payment_intent: Optional[s
     await coll.update_one({"id": booking_id}, {"$set": {"status": "confirmed", "paid": bool(payment_intent) or b.get("paid", False),
                                                         "payment_intent": payment_intent, "confirmed_at": now()}})
     ev = await db.events.find_one({"id": b["event_id"]}, {"_id": 0}) or {}
-    dog = await db.dogs.find_one({"id": b["dog_id"]}, {"_id": 0})
+    dog = await members.get_dog(b["dog_id"])
     if not dog:
         return
     msg = f"{dog['name']} is booked on “{ev.get('title', 'your event')}”."
@@ -135,7 +136,7 @@ async def _cancel(kind: str, b: dict, refund: bool, reason: str) -> bool:
     await db[COLL[kind]].update_one({"id": b["id"]}, {"$set": {"status": "cancelled", "cancelled_at": now(),
                                                                "refunded": refunded, "cancel_reason": reason}})
     if kind == "walk":  # take back the booking points (the skill unlock is kept)
-        dog = await db.dogs.find_one({"id": b["dog_id"]}, {"_id": 0})
+        dog = await members.get_dog(b["dog_id"])
         earned = await db.points_ledger.find_one({"source_key": f"booking:{b['id']}"}, {"_id": 0, "points": 1})
         if dog and earned:
             try:
@@ -149,8 +150,8 @@ async def _cancel(kind: str, b: dict, refund: bool, reason: str) -> bool:
 
 async def _booking_out(kind: str, b: dict, admin: bool = False) -> Booking:
     ev = await db.events.find_one({"id": b["event_id"]}, {"_id": 0}) or {}
-    dog = await db.dogs.find_one({"id": b["dog_id"]}, {"_id": 0, "name": 1}) or {}
-    owner = await db.users.find_one({"user_id": b["owner_id"]}, {"_id": 0}) if admin else None
+    dog = await members.get_dog(b["dog_id"]) or {}
+    owner = await members.get_user(b["owner_id"]) if admin else None
     return Booking(**{k: v for k, v in b.items() if k in Booking.model_fields}, kind=kind,
                    event_title=ev.get("title", "Event"), start_at=ev.get("start_at", b["created_at"]),
                    location=ev.get("location", ""), dog_name=dog.get("name", ""), event_cancelled=bool(ev.get("cancelled")),
@@ -182,7 +183,7 @@ async def book(event_id: str, body: BookIn, request: Request, me: dict = Depends
     ev = await _get_event(event_id)
     if ev.get("cancelled") or _aware(ev["start_at"]) <= now():
         raise HTTPException(409, "This event is no longer open for booking")
-    dog = await db.dogs.find_one({"id": body.dog_id, "owner_id": me["user_id"]}, {"_id": 0})
+    dog = await members.get_dog(body.dog_id, owner_id=me["user_id"])
     if not dog:
         raise HTTPException(404, "Dog not found")
     coll = db[COLL[ev["kind"]]]
@@ -327,7 +328,7 @@ async def mark_attendance(kind: str, booking_id: str, body: AttendanceIn, _: dic
     if kind == "assessment":
         changes["result"] = body.result
     await db[COLL[kind]].update_one({"id": booking_id}, {"$set": changes})
-    dog = await db.dogs.find_one({"id": b["dog_id"]}, {"_id": 0})
+    dog = await members.get_dog(b["dog_id"])
     if dog and kind == "walk" and body.attended:
         n = await db.walk_bookings.count_documents({"dog_id": dog["id"], "attended": True})
         await _badge(dog, f"hill-hound:{dog['id']}", "hill-hound", "Hill Hound", "First hill walk")

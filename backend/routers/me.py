@@ -8,8 +8,10 @@ from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFil
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
-from lib.auth import IN_ENV, current_member, effective_role
+from lib import members
+from lib.auth import current_member, effective_role
 from lib.db import db
+from lib.members import User
 from models.core import Dog, Profile, ProfileUpdate
 from routers.dogs import MAX_PHOTO_BYTES, _sniff_image
 from storage import APP_NAME, IMAGE_TYPES, get_object, put_object
@@ -31,7 +33,7 @@ async def get_me(member: dict = Depends(current_member)):
 @router.patch("/me", response_model=Profile)
 async def update_me(body: ProfileUpdate, member: dict = Depends(current_member)):
     changes = {k: v.strip() for k, v in body.model_dump().items()}
-    await db.users.update_one({"user_id": member["user_id"]}, {"$set": changes})
+    await members.update_user(member["user_id"], **changes)
     return Profile(**{**member, **changes})
 
 
@@ -48,7 +50,7 @@ async def upload_my_photo(file: UploadFile = File(...), member: dict = Depends(c
         result = await run_in_threadpool(put_object, path, data, IMAGE_TYPES[ext])
     except requests.HTTPError:
         raise HTTPException(502, "Photo upload failed — please try again shortly")
-    await db.users.update_one({"user_id": member["user_id"]}, {"$set": {"photo_path": result["path"]}})
+    await members.update_user(member["user_id"], photo_path=result["path"])
     return Profile(**{**member, "photo_path": result["path"]})
 
 
@@ -65,7 +67,7 @@ async def my_photo(member: dict = Depends(current_member)):
 
 @router.delete("/me/photo", response_model=Profile)
 async def remove_my_photo(member: dict = Depends(current_member)):
-    await db.users.update_one({"user_id": member["user_id"]}, {"$unset": {"photo_path": ""}})
+    await members.update_user(member["user_id"], photo_path=None)
     return Profile(**{**member, "photo_path": None})
 
 
@@ -73,7 +75,7 @@ async def remove_my_photo(member: dict = Depends(current_member)):
 async def export_my_data(member: dict = Depends(current_member)):
     """GDPR: a copy of everything the app stores about this member."""
     uid = member["user_id"]
-    dogs = await db.dogs.find({"owner_id": uid}, {"_id": 0}).to_list(100)
+    dogs = await members.dogs_of(uid)
     dog_ids = [d["id"] for d in dogs]
     return {
         "profile": Profile(**member).model_dump(mode="json"),
@@ -110,13 +112,13 @@ async def export_my_data(member: dict = Depends(current_member)):
 async def request_deletion(_: DeletionIn, member: dict = Depends(current_member)):
     """Hides the account now; lib/purge.py removes it for good after the grace period."""
     if member["role"] == "admin":
-        others = await db.users.count_documents({"role": "admin", "user_id": {"$ne": member["user_id"]},
-                                                 "deletion_scheduled_for": None, **IN_ENV})
+        others = await members.count_users(User.role == "admin", User.user_id != member["user_id"],
+                                           User.deletion_scheduled_for.is_(None))
         if others == 0:
             raise HTTPException(409, "You're the only admin. Make someone else an admin before deleting your account.")
     now = datetime.now(timezone.utc)
     changes = {"deletion_requested_at": now, "deletion_scheduled_for": now + timedelta(days=GRACE_DAYS)}
-    await db.users.update_one({"user_id": member["user_id"]}, {"$set": changes})
+    await members.update_user(member["user_id"], **changes)
     await db.pod_members.update_many({"user_id": member["user_id"], "status": "active"},
                                      {"$set": {"status": "left", "left_at": now, "left_reason": "account_deletion"}})
     return Profile(**{**member, **changes, "role": effective_role(member["role"])})
@@ -126,6 +128,5 @@ async def request_deletion(_: DeletionIn, member: dict = Depends(current_member)
 async def restore_account(member: dict = Depends(current_member)):
     if not member.get("deletion_scheduled_for"):
         raise HTTPException(409, "This account isn't scheduled for deletion")
-    await db.users.update_one({"user_id": member["user_id"]},
-                              {"$set": {"deletion_requested_at": None, "deletion_scheduled_for": None}})
+    await members.update_user(member["user_id"], deletion_requested_at=None, deletion_scheduled_for=None)
     return Profile(**{**member, "deletion_requested_at": None, "deletion_scheduled_for": None})

@@ -8,6 +8,7 @@ from html import escape
 from lib.brand import email_logo_html
 
 from emailer import EMAIL_FROM_NAME, send_email
+from lib import members
 from lib.db import db
 
 logger = logging.getLogger(__name__)
@@ -39,8 +40,8 @@ async def send_due_reminders() -> int:
     for ev in events:
         coll = "walk_bookings" if ev["kind"] == "walk" else "assessment_bookings"
         for b in await db[coll].find({"event_id": ev["id"], "status": "confirmed", "reminder_sent": {"$ne": True}}, {"_id": 0}).to_list(200):
-            user = await db.users.find_one({"user_id": b["owner_id"]}, {"_id": 0}) or {}
-            dog = await db.dogs.find_one({"id": b["dog_id"]}, {"_id": 0, "name": 1}) or {}
+            user = await members.get_user(b["owner_id"]) or {}
+            dog = await members.get_dog(b["dog_id"]) or {}
             if not user.get("email") or user.get("deletion_scheduled_for"):
                 continue
             # claim first so a crash or overlap never double-sends

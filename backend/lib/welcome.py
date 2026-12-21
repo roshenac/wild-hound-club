@@ -6,7 +6,7 @@ from html import escape
 from lib.brand import email_logo_html
 
 from emailer import EMAIL_FROM_NAME, send_email
-from lib.db import db
+from lib import members
 
 logger = logging.getLogger(__name__)
 
@@ -31,8 +31,7 @@ def _html(first: str) -> str:
 
 async def send_welcome(uid: str) -> None:
     # claim first so concurrent first requests never double-send
-    member = await db.users.find_one_and_update({"user_id": uid, "welcome_sent": {"$ne": True}},
-                                                {"$set": {"welcome_sent": True}}, projection={"_id": 0})
+    member = await members.claim_welcome(uid)
     if not member or not member.get("email"):
         return
     try:
@@ -40,4 +39,4 @@ async def send_welcome(uid: str) -> None:
                          idempotency_key=f"whc-welcome-{uid}")
     except Exception as exc:
         logger.error("welcome email failed for %s: %s", uid, exc)
-        await db.users.update_one({"user_id": uid}, {"$set": {"welcome_sent": False}})
+        await members.update_user(uid, welcome_sent=False)

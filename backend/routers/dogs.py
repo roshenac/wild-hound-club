@@ -5,6 +5,7 @@ import requests
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 from starlette.concurrency import run_in_threadpool
 
+from lib import members
 from lib.auth import current_member
 from lib.db import db
 from lib.progress import active_skills, dog_points, master_requirements, rank_milestones, unlocked_slugs
@@ -28,9 +29,9 @@ def _sniff_image(data: bytes) -> str:
 MAX_DOGS = 10
 
 
-def _scope(member: dict) -> dict:
-    """Members reach only their own dogs; admins reach every dog."""
-    return {} if member["role"] == "admin" else {"owner_id": member["user_id"]}
+def _scope(member: dict) -> str | None:
+    """Members reach only their own dogs; admins reach every dog. Returns the owner filter (None = any owner)."""
+    return None if member["role"] == "admin" else member["user_id"]
 
 
 def _to_db(body: DogIn) -> dict:
@@ -44,7 +45,7 @@ def _dog(doc: dict) -> Dog:
 
 
 async def _get_dog(dog_id: str, member: dict) -> dict:
-    doc = await db.dogs.find_one({"id": dog_id, **_scope(member)}, {"_id": 0})
+    doc = await members.get_dog(dog_id, owner_id=_scope(member))
     if not doc:
         raise HTTPException(404, "Dog not found")
     return doc
@@ -52,16 +53,15 @@ async def _get_dog(dog_id: str, member: dict) -> dict:
 
 @router.get("/dogs", response_model=list[Dog])
 async def list_dogs(member: dict = Depends(current_member)):
-    docs = await db.dogs.find({"owner_id": member["user_id"]}, {"_id": 0}).sort("created_at", 1).to_list(MAX_DOGS)
+    docs = await members.dogs_of(member["user_id"], limit=MAX_DOGS)
     return [_dog(d) for d in docs]
 
 
 @router.post("/dogs", response_model=Dog, status_code=201)
 async def create_dog(body: DogIn, member: dict = Depends(current_member)):
-    if await db.dogs.count_documents({"owner_id": member["user_id"]}) >= MAX_DOGS:
-        raise HTTPException(400, f"You can add up to {MAX_DOGS} dogs")
     dog = Dog(owner_id=member["user_id"], name=body.name, breed=body.breed, date_of_birth=body.date_of_birth)
-    await db.dogs.insert_one({**dog.model_dump(), **_to_db(body), "photo_path": None})
+    if not await members.create_dog(dog.id, member["user_id"], dog.name, dog.breed, dog.date_of_birth, dog.created_at, MAX_DOGS):
+        raise HTTPException(400, f"You can add up to {MAX_DOGS} dogs")
     if member.get("membership_status") == "active":
         from routers.payments import grant_membership  # members' new dogs get every skill too
         await grant_membership({**dog.model_dump(), "owner_id": member["user_id"]})
@@ -71,18 +71,18 @@ async def create_dog(body: DogIn, member: dict = Depends(current_member)):
 @router.put("/dogs/{dog_id}", response_model=Dog)
 async def update_dog(dog_id: str, body: DogIn, member: dict = Depends(current_member)):
     doc = await _get_dog(dog_id, member)
-    await db.dogs.update_one({"id": dog_id}, {"$set": _to_db(body)})
+    await members.update_dog(dog_id, **_to_db(body))
     return _dog({**doc, **_to_db(body)})
 
 
 @router.delete("/dogs/{dog_id}", status_code=204)
 async def delete_dog(dog_id: str, member: dict = Depends(current_member)):
     await _get_dog(dog_id, {**member, "role": "member"})  # only the owner deletes
-    await db.dogs.delete_one({"id": dog_id})
+    await members.delete_dog(dog_id)  # Postgres: photo files flagged deleted, dog removed
+    # dog data still kept in MongoDB until its stage moves (then ON DELETE CASCADE covers it)
     await db.skill_unlocks.delete_many({"dog_id": dog_id})
     await db.points_ledger.delete_many({"dog_id": dog_id})
     await db.medical_cards.delete_many({"dog_id": dog_id})
-    await db.files.update_many({"dog_id": dog_id}, {"$set": {"is_deleted": True}})
     return Response(status_code=204)
 
 
@@ -103,26 +103,20 @@ async def upload_photo(dog_id: str, file: UploadFile = File(...), member: dict =
         code = exc.response.status_code if exc.response is not None else 0
         msg = "Photo storage is temporarily unavailable. Please try again shortly." if code in (402, 439, 503) else "Photo upload failed"
         raise HTTPException(502, msg)
-    await db.files.update_many({"dog_id": dog_id}, {"$set": {"is_deleted": True}})
-    await db.files.insert_one({
-        "id": str(uuid.uuid4()), "owner_id": member["user_id"], "dog_id": dog_id,
-        "storage_path": result["path"], "original_filename": file.filename,
-        "content_type": IMAGE_TYPES[ext], "size": result.get("size", len(data)),
-        "is_deleted": False, "created_at": datetime.now(timezone.utc),
-    })
-    await db.dogs.update_one({"id": dog_id}, {"$set": {"photo_path": result["path"]}})
+    await members.replace_dog_photo(dog_id, member["user_id"], result["path"], file.filename or "",
+                                    IMAGE_TYPES[ext], result.get("size", len(data)))
     return _dog({**doc, "photo_path": result["path"]})
 
 
 @router.get("/dogs/{dog_id}/photo")
 async def get_photo(dog_id: str, member: dict = Depends(current_member)):
-    doc = await db.dogs.find_one({"id": dog_id, **_scope(member)}, {"_id": 0})
+    doc = await members.get_dog(dog_id, owner_id=_scope(member))
     if not doc:
         # pod co-members may see each other's dog photos (name/photo only; nothing else is exposed)
         theirs = await db.pod_members.find({"dog_id": dog_id, "status": "active"}, {"_id": 0, "pod_id": 1}).to_list(50)
         shared = await db.pod_members.find_one({"pod_id": {"$in": [t["pod_id"] for t in theirs]},
                                                 "user_id": member["user_id"], "status": "active"})
-        doc = await db.dogs.find_one({"id": dog_id}, {"_id": 0}) if shared else None
+        doc = await members.get_dog(dog_id) if shared else None
     if not doc:
         raise HTTPException(404, "Dog not found")
     if not doc.get("photo_path"):

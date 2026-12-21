@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 import requests
 from starlette.concurrency import run_in_threadpool
 
+from lib import members
 from lib.db import db
 
 logger = logging.getLogger(__name__)
@@ -27,7 +28,8 @@ def _delete_clerk_user(user_id: str) -> None:
 
 
 async def purge_member(uid: str) -> None:
-    dog_ids = [d["id"] for d in await db.dogs.find({"owner_id": uid}, {"_id": 0, "id": 1}).to_list(100)]
+    dog_ids = [d["id"] for d in await members.dogs_of(uid)]
+    # data still kept in MongoDB (moves to Postgres in later stages, where ON DELETE CASCADE replaces these)
     by_dog = {"dog_id": {"$in": dog_ids}}
     for coll in ("skill_unlocks", "points_ledger", "stage_progress", "skill_passes", "achievements",
                  "reward_claims", "walk_bookings", "assessment_bookings"):
@@ -37,21 +39,18 @@ async def purge_member(uid: str) -> None:
                         ("pack_messages", "user_id"), ("pack_profiles", "user_id"), ("adventure_favourites", "user_id"), ("adventure_reviews", "user_id"), ("contact_messages", "user_id"),
                         ("pack_walks", "created_by"), ("packing_checklists", "user_id"), ("emergency_plans", "user_id"), ("medical_cards", "user_id")):
         await db[coll].delete_many({field: uid})
-    await db.files.update_many({"owner_id": uid}, {"$set": {"is_deleted": True, "purged": True}})
-    await db.dogs.delete_many({"owner_id": uid})
+    await db.files.update_many({"owner_id": uid}, {"$set": {"is_deleted": True, "purged": True}})  # log + pod media (Mongo for now)
     try:
         await run_in_threadpool(_delete_clerk_user, uid)
     except Exception as exc:  # keep the app-side purge; log so the sign-in account can be removed by hand
         logger.error("purge: Clerk delete failed for %s: %s", uid, exc)
-    await db.users.delete_one({"user_id": uid})
-    await db.deletion_log.insert_one({"purged_at": datetime.now(timezone.utc), "dogs": len(dog_ids)})
+    await members.purge_user(uid)  # Postgres: files flagged purged, dogs + member removed, deletion_log row
 
 
 async def purge_due() -> int:
-    due = await db.users.find({"deletion_scheduled_for": {"$lte": datetime.now(timezone.utc)}},
-                              {"_id": 0, "user_id": 1}).to_list(500)
-    for u in due:
-        await purge_member(u["user_id"])
+    due = await members.due_for_purge()
+    for uid in due:
+        await purge_member(uid)
     return len(due)
 
 

@@ -54,9 +54,13 @@
 7. Remove motor and pymongo, update `.env.example`, write the deployment guide for self-hosted Postgres, run a full regression with the testing agent, and verify a restart reconnects.
 
 ## Stage 1 — DONE (schema, migrations, seed)
-- Preview Postgres: PostgreSQL 15 (apt), run by supervisor program `postgres` (/etc/supervisor/conf.d/postgres.conf).
-  Role/password `wildhound`/`wildhound`; databases `wildhound` (app) and `wildhound_test` (pytest rebuilds it).
-  NOTE: apt packages and /etc live outside /app — if the pod is recreated, re-run the apt install + supervisor conf + CREATE ROLE/DATABASE.
+- Preview Postgres: PostgreSQL 15 (apt), supervisor program `postgres` (/etc/supervisor/conf.d/postgres.conf) runs
+  `backend/scripts/pg_preview.sh`: data dir **/app/.pgdata** (persistent volume, git-ignored; /var/lib was wiped on a pod
+  resume), initdb if empty, creates role `wildhound`/`wildhound` + databases `wildhound`, `wildhound_test` (stage-1 suite
+  rebuilds it) and `wildhound_test_members` (stage-2 suite). Socket: /var/run/postgresql.
+  If the pod image is ever rebuilt without the apt packages / conf: `apt-get install -y postgresql`, copy the conf block
+  from this file's Stage 2 notes, `supervisorctl reread && update`. If supervisord is not running after a resume:
+  `sudo /usr/bin/supervisord -c /etc/supervisor/supervisord.conf`.
 - `DATABASE_URL` in backend/.env (postgres://, postgresql:// and postgresql+asyncpg:// all accepted by lib/pg.py).
 - Code: `backend/orm/` (Base + 5 table modules, 48 tables), `backend/lib/pg.py` (engine, `get_session` dependency,
   `session_scope()` for loops/scripts), `backend/alembic/` (async env, revision 0001), `backend/lib/seed_pg.py` + `backend/seed.py`.
@@ -83,3 +87,24 @@
   (files also get purged=true first so storage objects can be cleaned).
 - waitlist: partial unique index on email WHERE NOT removed (upsert via ON CONFLICT (email) WHERE NOT removed).
   waitlist_attempts TTL: delete rows older than 24h when inserting.
+
+## Stage 2 — DONE (members, sign-in provisioning, sign-up gate, dogs, dog/profile photos)
+- `backend/lib/members.py` = the Postgres repository for users, user_favourite_skills, dogs, dog-photo files and
+  deletion_log. Returns Mongo-shaped dicts (dog date_of_birth ISO str, user["favourite_skills"] list) so routers still
+  on Mongo use it unchanged. `ENV` + `in_env()` (Clerk instance split) live here; lib.auth re-exports ENV (IN_ENV removed).
+- Rewritten: lib/auth.py (provision_user = UPDATE role-if-missing + INSERT ON CONFLICT DO NOTHING), lib/welcome.py
+  (claim_welcome = UPDATE ... WHERE welcome_sent=false RETURNING), lib/terms.py, lib/purge.py (members.purge_user),
+  routers/me.py, routers/dogs.py (create_dog locks the owner row so MAX_DOGS holds under double-clicks), routers/admin.py.
+- Every other `db.users` / `db.dogs` read in training, rewards, bookings, pods, guide, shop, mailers, reminders, payments,
+  reviews, community, waitlist, reports now goes through lib.members (pods.py, community.py, reports.py import it as
+  `member_repo` because they have local variables named `members`).
+- Still on Mongo on purpose: `files` rows for training-log media (training.py) and pod-chat media (pods.py) — their FKs
+  point at training_logs/pods, which move in stages 3/4. Move them then (and drop the Mongo line in lib/purge.py).
+- server.py lifespan: `lib.pg.migrate_and_seed()` runs FIRST (alembic upgrade head + seed_pg.seed_all; disable the
+  migration with DB_AUTO_MIGRATE=false), then the background loops start; engine disposed on shutdown.
+- tests/clerk_helper.py sets the test role in Postgres (and calls 127.0.0.1, not localhost — IPv6 issue).
+- Verified: 32-check API smoke (profile, dogs CRUD, cap, ownership 404s, malformed id 404, photos via real storage,
+  favourites, admin list/dogs/last-admin guards, deletion grace + restore, export), sign-up gate closed/open, 6 parallel
+  first sign-ins -> 1 row, tests/test_pg_stage2_members.py (3) + stage 1 (3) pass in parallel, browser add-dog flow.
+- Expected mixed-state effect: Mongo still holds old notifications/progress keyed by the same Clerk user ids, so the
+  bell count shows legacy Mongo notifications until stage 6. Old Mongo users/dogs are simply no longer read.

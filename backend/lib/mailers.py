@@ -6,6 +6,7 @@ from html import escape
 
 from emailer import EMAIL_FROM_NAME, send_email
 from lib.brand import email_logo_html
+from lib import members
 from lib.db import db
 
 logger = logging.getLogger(__name__)
@@ -60,7 +61,7 @@ def order_html(first: str, order: dict) -> str:
 
 async def send_booking_confirmation(kind: str, booking: dict, ev: dict, dog: dict) -> None:
     try:
-        user = await db.users.find_one({"user_id": booking["owner_id"]}, {"_id": 0}) or {}
+        user = await members.get_user(booking["owner_id"]) or {}
         if not user.get("email"):
             return
         await send_email(to=[user["email"]], subject=f"Booked: {ev.get('title', 'your ' + LABEL[kind])}",
@@ -75,7 +76,7 @@ async def send_order_confirmation(order: dict) -> None:
     try:
         if not order.get("customer_email"):
             return
-        user = await db.users.find_one({"user_id": order["user_id"]}, {"_id": 0, "first_name": 1}) or {}
+        user = await members.get_user(order["user_id"]) or {}
         await send_email(to=[order["customer_email"]], subject="Your Wild Hound Club order",
                          html=order_html(user.get("first_name", ""), order), idempotency_key=f"whc-order-{order['id']}")
     except Exception as exc:

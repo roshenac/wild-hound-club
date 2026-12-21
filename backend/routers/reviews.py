@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from lib.auth import current_member, require_role
+from lib import members
 from lib.db import db
 from models.reviews import AdminReview, Review, ReviewDecision, ReviewIn
 from routers.payments import notify
@@ -19,7 +20,7 @@ async def award_trail_critic(user_id: str) -> None:
     if await db.adventure_reviews.count_documents({"user_id": user_id, "status": "approved"}) < CRITIC_REVIEWS:
         return
     new = 0
-    for dog in await db.dogs.find({"owner_id": user_id}, {"_id": 0, "id": 1}).to_list(100):
+    for dog in await members.dogs_of(user_id):
         res = await db.achievements.update_one(
             {"key": f"trail-critic:{dog['id']}"},
             {"$setOnInsert": {"id": str(uuid.uuid4()), "badge": "trail-critic", "title": "Trail Critic",
@@ -70,7 +71,7 @@ async def save_review(adv_id: str, body: ReviewIn, me: dict = Depends(current_me
     await _adventure(adv_id)
     dog_name = ""
     if body.dog_id:
-        dog = await db.dogs.find_one({"id": body.dog_id, "owner_id": me["user_id"]}, {"_id": 0, "name": 1})
+        dog = await members.get_dog(body.dog_id, owner_id=me["user_id"])
         if not dog:
             raise HTTPException(404, "Dog not found")
         dog_name = dog["name"]
@@ -95,8 +96,7 @@ async def admin_reviews(status: str = Query("pending", pattern="^(pending|approv
     docs = await db.adventure_reviews.find(q, {"_id": 0}).sort("updated_at", -1).to_list(300)
     advs = {a["id"]: a["title"] for a in await db.adventures.find(
         {"id": {"$in": list({d["adventure_id"] for d in docs})}}, {"_id": 0, "id": 1, "title": 1}).to_list(500)}
-    users = {u["user_id"]: u.get("email", "") for u in await db.users.find(
-        {"user_id": {"$in": list({d["user_id"] for d in docs})}}, {"_id": 0, "user_id": 1, "email": 1}).to_list(500)}
+    users = {uid: u.get("email", "") for uid, u in (await members.get_users(d["user_id"] for d in docs)).items()}
     return [AdminReview(**_out(d).model_dump(), adventure_title=advs.get(d["adventure_id"], "Removed adventure"),
                         author_email=users.get(d["user_id"], "")) for d in docs]
 

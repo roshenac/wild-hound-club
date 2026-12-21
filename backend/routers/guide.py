@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 
 from lib.auth import current_member
+from lib import members
 from lib.db import db
 from models.guide import ChecklistGroup, ChecklistIn, ChecklistItem, ChecklistSection, EmergencyPlan, EmergencyPlanOut, MedicalCard, MedicalCardIn, MedicalCardOut, PackingChecklist
 
@@ -123,7 +124,9 @@ CARD_FIELDS = list(MedicalCard.model_fields)
 
 
 async def _own_dog(dog_id: str, me: dict) -> dict:
-    dog = await db.dogs.find_one({"id": dog_id, "owner_id": me["user_id"], "is_deleted": {"$ne": True}}, {"_id": 0})
+    dog = await members.get_dog(dog_id, owner_id=me["user_id"])
+    if dog and dog.get("is_deleted"):
+        dog = None
     if not dog:
         raise HTTPException(404, "Dog not found")
     return dog

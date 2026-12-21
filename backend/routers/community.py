@@ -12,7 +12,9 @@ import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from starlette.concurrency import run_in_threadpool
 
-from lib.auth import IN_ENV, current_member, require_role
+from lib.auth import current_member, require_role
+from lib import members as member_repo
+from lib.members import User
 from lib.db import db
 from storage import APP_NAME, get_object, put_object
 from models.community import (Adventure, AdventureIn, Pack, PackDog, PackMember, PackMessage, PackMessageIn,
@@ -106,7 +108,7 @@ async def save_profile(body: PackProfileIn, me: dict = Depends(current_member)):
         raise HTTPException(422, "Add your postcode, when you can walk and what you enjoy to join matching")
     if body.opted_in and me.get("membership_status") != "active":
         raise HTTPException(403, "Find your pack is for full members. Become a member to join pack matching.")
-    if body.opted_in and not await db.dogs.count_documents({"owner_id": me["user_id"]}):
+    if body.opted_in and not await member_repo.count_dogs(me["user_id"]):
         raise HTTPException(422, "Add a dog before joining pack matching")
     doc = {**body.model_dump(), "user_id": me["user_id"], "updated_at": now()}
     await db.pack_profiles.update_one({"user_id": me["user_id"]}, {"$set": doc}, upsert=True)
@@ -117,10 +119,11 @@ async def save_profile(body: PackProfileIn, me: dict = Depends(current_member)):
 async def _members(pack: dict, viewer: dict) -> list[PackMember]:
     admin = viewer["role"] == "admin"
     out = []
+    users = await member_repo.get_users(pack["member_ids"])
     for uid in pack["member_ids"]:
-        u = await db.users.find_one({"user_id": uid}, {"_id": 0}) or {}
+        u = users.get(uid, {})
         p = await db.pack_profiles.find_one({"user_id": uid}, {"_id": 0}) or {}
-        dogs = await db.dogs.find({"owner_id": uid}, {"_id": 0, "name": 1, "breed": 1}).to_list(10)
+        dogs = [{"name": d["name"], "breed": d["breed"]} for d in await member_repo.dogs_of(uid, limit=10)]
         show = admin or p.get("share_behaviour") or uid == viewer["user_id"]
         out.append(PackMember(user_id=uid, first_name=u.get("first_name") or "Member", area=district_of(p.get("postcode", "")),
                               bio=p.get("bio", ""), dogs=[PackDog(**d) for d in dogs],
@@ -196,11 +199,7 @@ async def _member_pack(pack_id: str, me: dict) -> dict:
 async def pack_messages(pack_id: str, me: dict = Depends(current_member)):
     await _member_pack(pack_id, me)
     docs = await db.pack_messages.find({"pack_id": pack_id, "is_deleted": False}, {"_id": 0}).sort("created_at", -1).to_list(200)
-    names = {}
-    for d in docs:
-        if d["user_id"] not in names:
-            u = await db.users.find_one({"user_id": d["user_id"]}, {"_id": 0, "first_name": 1}) or {}
-            names[d["user_id"]] = u.get("first_name") or "Member"
+    names = {uid: u.get("first_name") or "Member" for uid, u in (await member_repo.get_users(d["user_id"] for d in docs)).items()}
     return [PackMessage(**{k: v for k, v in d.items() if k != "photos"}, photo_ids=[p["id"] for p in d.get("photos", [])],
                         author_name=names[d["user_id"]], is_me=d["user_id"] == me["user_id"]) for d in reversed(docs)]
 
@@ -260,11 +259,11 @@ async def postcode_point(postcode: str) -> Optional[tuple]:
 
 async def _candidates() -> list[dict]:
     # only full (paying) members are matched; lapsed members drop out until they rejoin
-    users = {u["user_id"]: u for u in await db.users.find({**IN_ENV, "deletion_scheduled_for": None, "membership_status": "active"},
-                                                          {"_id": 0}).to_list(20000)}
+    users = {u["user_id"]: u for u in await member_repo.find_users(User.deletion_scheduled_for.is_(None), User.membership_status == "active")}
+    with_dogs = set(await member_repo.dog_counts())
     out = []
     for p in await db.pack_profiles.find({"opted_in": True}, {"_id": 0}).to_list(20000):
-        if p["user_id"] in users and area_of(p.get("postcode", "")) and await db.dogs.count_documents({"owner_id": p["user_id"]}):
+        if p["user_id"] in users and area_of(p.get("postcode", "")) and p["user_id"] in with_dogs:
             out.append({**p, "area": area_of(p["postcode"]), "avail": set(p.get("availability", [])), "ints": set(p.get("interests", [])),
                         "pt": await postcode_point(p["postcode"])})
     return sorted(out, key=lambda c: (c["area"], district_of(c["postcode"]), c["user_id"]))
@@ -312,8 +311,7 @@ async def run_matching(month: str) -> RunOut:
     already = {uid for p in await db.packs.find({"month": month, "status": "approved"}, {"_id": 0, "member_ids": 1}).to_list(5000)
                for uid in p["member_ids"]}
     pool = [c for c in await _candidates() if c["user_id"] not in already]
-    waiting = {u["user_id"]: u["pack_waiting_since"] for u in await db.users.find(
-        {"pack_waiting_since": {"$ne": None}}, {"_id": 0, "user_id": 1, "pack_waiting_since": 1}).to_list(20000)}
+    waiting = {u["user_id"]: u["pack_waiting_since"] for u in await member_repo.find_users(User.pack_waiting_since.is_not(None), env_only=False)}
     # members who missed out last time go first, so they seed (and are placed in) the first packs
     pool.sort(key=lambda c: (c["user_id"] not in waiting, waiting.get(c["user_id"], "")))
     recent = await _recent_pairs()
@@ -349,10 +347,10 @@ async def run_matching(month: str) -> RunOut:
     for c in pool:
         if c["user_id"] in used:
             continue
-        u = await db.users.find_one({"user_id": c["user_id"]}, {"_id": 0, "pack_waiting_notified": 1}) or {}
-        await db.users.update_one({"user_id": c["user_id"], "pack_waiting_since": None}, {"$set": {"pack_waiting_since": month}})
+        u = await member_repo.get_user(c["user_id"]) or {}
+        await member_repo.update_users(User.user_id == c["user_id"], User.pack_waiting_since.is_(None), pack_waiting_since=month)
         if u.get("pack_waiting_notified") != month:  # tell them once per month
-            await db.users.update_one({"user_id": c["user_id"]}, {"$set": {"pack_waiting_notified": month}})
+            await member_repo.update_user(c["user_id"], pack_waiting_notified=month)
             await db.notifications.insert_one({
                 "id": str(uuid.uuid4()), "user_id": c["user_id"], "read": False, "created_at": now(), "link": "/connect/pack",
                 "text": "We couldn't find enough members near you for a pack this month. You'll be first in line next month, "
@@ -402,9 +400,8 @@ async def admin_available(admin: dict = Depends(require_role("admin"))):
     taken = {uid for p in await db.packs.find({"month": month_key(), "status": {"$in": ["draft", "approved"]}},
                                               {"_id": 0, "member_ids": 1}).to_list(5000) for uid in p["member_ids"]}
     free = [c for c in await _candidates() if c["user_id"] not in taken]
-    waiting = {u["user_id"]: u["pack_waiting_since"] for u in await db.users.find(
-        {"user_id": {"$in": [c["user_id"] for c in free]}, "pack_waiting_since": {"$ne": None}},
-        {"_id": 0, "user_id": 1, "pack_waiting_since": 1}).to_list(5000)}
+    waiting = {uid: u["pack_waiting_since"] for uid, u in (await member_repo.get_users(c["user_id"] for c in free)).items()
+               if u.get("pack_waiting_since")}
     out = [m.model_copy(update={"waiting_since": waiting.get(m.user_id)})
            for m in await _members({"member_ids": [c["user_id"] for c in free]}, admin)]
     return sorted(out, key=lambda m: (m.waiting_since is None, m.waiting_since or ""))
@@ -428,7 +425,7 @@ async def admin_add_member(pack_id: str, user_id: str, admin: dict = Depends(req
     others = {c["user_id"]: c for c in await _candidates() if c["user_id"] in p["member_ids"]}
     for uid, o in others.items():
         if not _safe_together(cand, o):
-            u = await db.users.find_one({"user_id": uid}, {"_id": 0, "first_name": 1}) or {}
+            u = await member_repo.get_user(uid) or {}
             raise HTTPException(409, f"Not a safe dog match with {u.get('first_name') or 'a member'}'s dog (reactivity)")
     await db.packs.update_many({"month": p["month"], "status": "draft", "id": {"$ne": pack_id}}, {"$pull": {"member_ids": user_id}})
     ids = [*p["member_ids"], user_id]
@@ -450,12 +447,12 @@ async def admin_decide(pack_id: str, decision: str, admin: dict = Depends(requir
     status = "approved" if decision == "approve" else "rejected"
     await db.packs.update_one({"id": pack_id}, {"$set": {"status": status, "decided_by": admin["user_id"], "decided_at": now()}})
     if status == "approved":
-        await db.users.update_many({"user_id": {"$in": p["member_ids"]}}, {"$set": {"pack_waiting_since": None}})
+        await member_repo.update_users(User.user_id.in_(p["member_ids"]), pack_waiting_since=None)
         for uid in p["member_ids"]:
             await db.notifications.insert_one({"id": str(uuid.uuid4()), "user_id": uid, "read": False, "created_at": now(),
                                                "text": f"You've been matched with {p['name']}! Say hello in your pack chat.",
                                                "link": "/connect/pack"})
-            for dog in await db.dogs.find({"owner_id": uid}, {"_id": 0}).to_list(10):
+            for dog in await member_repo.dogs_of(uid, limit=10):
                 try:
                     await db.achievements.insert_one({"id": str(uuid.uuid4()), "key": f"pack-starter:{dog['id']}", "badge": "pack-starter",
                                                       "title": "Pack Starter", "detail": p["name"], "user_id": uid,
@@ -468,8 +465,7 @@ async def admin_decide(pack_id: str, decision: str, admin: dict = Depends(requir
 # ---------- pack walk planner ----------
 async def _walk_out(w: dict, me: dict) -> PackWalk:
     ids = list({w["created_by"], *w.get("responses", {}).keys()})
-    names = {u["user_id"]: u.get("first_name") or "Member"
-             for u in await db.users.find({"user_id": {"$in": ids}}, {"_id": 0, "user_id": 1, "first_name": 1}).to_list(20)}
+    names = {uid: u.get("first_name") or "Member" for uid, u in (await member_repo.get_users(ids)).items()}
     adv = await db.adventures.find_one({"id": w.get("adventure_id")}, {"_id": 0, "title": 1, "lat": 1, "lng": 1}) if w.get("adventure_id") else None
     resp = w.get("responses", {})
     return PackWalk(**{k: w[k] for k in ("id", "pack_id", "title", "start_at", "meeting_point", "adventure_id", "note", "created_by", "cancelled")},

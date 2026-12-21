@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from lib.auth import current_member, require_role
 from lib.certificate import render_certificate
 from lib.dates import today_iso
+from lib import members as member_repo
 from lib.db import db
 from models.pods import (POD_CATEGORIES, AssignIn, CheckIn, CheckInIn, JoinIn, MessageIn, Notification,
                          PodDetail, PodIn, PodMemberDog, PodMemberView, PodMessage, PodSummary, Report,
@@ -71,7 +72,7 @@ async def _unlocked_by_dog(user_id: str) -> dict[str, set[str]]:
     from lib.progress import active_skills, unlocked_slugs
     skills = await active_skills()
     return {d["id"]: await unlocked_slugs(d["id"], skills)
-            for d in await db.dogs.find({"owner_id": user_id}, {"_id": 0, "id": 1}).to_list(50)}
+            for d in await members.dogs_of(user_id)}
 
 
 def _eligible(pod: dict, unlocked: dict[str, set[str]]) -> list[str]:
@@ -133,7 +134,7 @@ async def _add_member(pod: dict, user_id: str, dog_id: str) -> None:
         raise HTTPException(409, "Already in this pod")
     if len(members) >= pod["capacity"]:
         raise HTTPException(409, "This pod is full")
-    if not await db.dogs.find_one({"id": dog_id, "owner_id": user_id}):
+    if not await members.get_dog(dog_id, owner_id=user_id):
         raise HTTPException(404, "Dog not found")
     if await _dog_busy(dog_id):
         raise HTTPException(409, "This dog is already in an active pod. Finish that challenge first.")
@@ -170,8 +171,8 @@ async def list_pods(me: dict = Depends(current_member)):
 async def get_pod(pod_id: str, me: dict = Depends(current_member)):
     pod, members = await _pod_for_member(pod_id, me)
     summary = await _summary(pod, me, members)
-    users = {u["user_id"]: u for u in await db.users.find({"user_id": {"$in": [m["user_id"] for m in members]}}, {"_id": 0}).to_list(10)}
-    dogs = {d["id"]: d for d in await db.dogs.find({"id": {"$in": [m["dog_id"] for m in members]}}, {"_id": 0}).to_list(10)}
+    users = await member_repo.get_users(m["user_id"] for m in members)
+    dogs = await member_repo.get_dogs(m["dog_id"] for m in members)
     views = []
     for m in members:
         is_me = m["user_id"] == me["user_id"]
@@ -270,7 +271,7 @@ async def log_pod_session(pod_id: str, body: TrainingLogIn, me: dict = Depends(c
     pod, mine = await _require_my_membership(pod_id, me)
     if _timing(pod)[0] != "active":
         raise HTTPException(400, "Sessions can be logged once the challenge has started")
-    dog = await db.dogs.find_one({"id": mine["dog_id"]}, {"_id": 0})
+    dog = await member_repo.get_dog(mine["dog_id"])
     log = TrainingLog(owner_id=me["user_id"], owner_name=_first_name(me), dog_id=mine["dog_id"],
                       dog_name=dog["name"] if dog else "", pod_id=pod_id, skill_slug=pod.get("skill_slug"), **body.model_dump())
     await db.training_logs.insert_one({**log.model_dump(), "date": body.date.isoformat()})
@@ -297,7 +298,7 @@ async def pod_certificate(pod_id: str, me: dict = Depends(current_member)):
         raise HTTPException(404, "Pod not found")
     if not mine.get("completed_at"):
         raise HTTPException(403, "The certificate unlocks once you've completed every weekly check-in")
-    dog = await db.dogs.find_one({"id": mine["dog_id"]}, {"_id": 0})
+    dog = await member_repo.get_dog(mine["dog_id"])
     if not dog:
         raise HTTPException(404, "This dog's profile has been removed")
     ach = await db.achievements.find_one({"key": f"pod-graduate:{pod_id}:{mine['dog_id']}"}, {"_id": 0}) or {}
@@ -312,7 +313,7 @@ async def pod_certificate(pod_id: str, me: dict = Depends(current_member)):
 
 # ---------- discussion ----------
 async def _message_view(docs: list[dict], me: dict) -> list[PodMessage]:
-    users = {u["user_id"]: u for u in await db.users.find({"user_id": {"$in": list({d["user_id"] for d in docs})}}, {"_id": 0}).to_list(50)}
+    users = await member_repo.get_users(d["user_id"] for d in docs)
     return [PodMessage(**d, author_name=_first_name(users.get(d["user_id"])), is_me=d["user_id"] == me["user_id"]) for d in docs]
 
 
@@ -479,8 +480,8 @@ async def list_reports(_: dict = Depends(require_role("admin"))):
         pack = d.get("kind") == "pack_message"
         msg = await db[("pack_messages" if pack else "pod_messages")].find_one({"id": d["target_id"]}, {"_id": 0}) or {}
         pod = await db[("packs" if pack else "pods")].find_one({"id": d["pod_id"]}, {"_id": 0}) or {}
-        rep = await db.users.find_one({"user_id": d["reporter_id"]}, {"_id": 0}) or {}
-        author = await db.users.find_one({"user_id": msg.get("user_id")}, {"_id": 0}) if msg else None
+        rep = await member_repo.get_user(d["reporter_id"]) or {}
+        author = await member_repo.get_user(msg.get("user_id")) if msg else None
         out.append(Report(**d, pod_name=pod.get("name", ""), reporter_email=rep.get("email", ""),
                           message_text=msg.get("text", "") or ("[media]" if msg.get("media_id") else ""),
                           message_author=_first_name(author) if author else ""))

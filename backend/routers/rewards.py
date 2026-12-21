@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from pymongo.errors import DuplicateKeyError
 
 from lib.auth import current_member, require_role
+from lib import members
 from lib.db import db
 from lib.progress import dog_points, master_requirements
 from models.core import UTCDateTime
@@ -95,7 +96,7 @@ async def _eligibility(m: dict, dog: dict, points: int) -> tuple[bool, str]:
             return points >= m["threshold"] and ready, f"{note} · {extra}"
         return points >= m["threshold"], note
     if m["key"] == "membership-active":
-        owner = await db.users.find_one({"user_id": dog["owner_id"]}, {"_id": 0}) or {}
+        owner = await members.get_user(dog["owner_id"]) or {}
         return owner.get("membership_status") == "active", "Needs an active membership"
     if m["key"] == "attend-10-walks":
         n = await db.walk_bookings.count_documents({"dog_id": dog["id"], "attended": True})
@@ -156,9 +157,10 @@ async def points_history(dog_id: str, me: dict = Depends(current_member)):
 @router.get("/admin/reward-claims", response_model=list[Claim])
 async def admin_claims(_: dict = Depends(require_role("admin"))):
     out = []
-    for c in await db.reward_claims.find({}, {"_id": 0}).sort("created_at", -1).to_list(2000):
-        dog = await db.dogs.find_one({"id": c["dog_id"]}, {"_id": 0}) or {}
-        owner = await db.users.find_one({"user_id": c["owner_id"]}, {"_id": 0}) or {}
+    claims = await db.reward_claims.find({}, {"_id": 0}).sort("created_at", -1).to_list(2000)
+    dogs, owners = await members.get_dogs(c["dog_id"] for c in claims), await members.get_users(c["owner_id"] for c in claims)
+    for c in claims:
+        dog, owner = dogs.get(c["dog_id"], {}), owners.get(c["owner_id"], {})
         out.append(Claim(**c, dog_name=dog.get("name", "(removed)"), owner_name=_first_name(owner), owner_email=owner.get("email", "")))
     return out
 

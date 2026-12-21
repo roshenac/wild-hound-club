@@ -18,6 +18,7 @@ from pymongo.errors import DuplicateKeyError
 from starlette.concurrency import run_in_threadpool
 
 from lib.auth import current_member, require_role
+from lib import members
 from lib.db import db
 from lib.progress import sync_log_points, unlocked_slugs
 from models.core import FavouriteIn, SkillDetail, Stage, UTCDateTime
@@ -91,8 +92,7 @@ class BulkIds(BaseModel):
 
 # ---------- helpers ----------
 async def _own_dog(dog_id: str, me: dict) -> dict:
-    q = {"id": dog_id} if me["role"] == "admin" else {"id": dog_id, "owner_id": me["user_id"]}
-    dog = await db.dogs.find_one(q, {"_id": 0})
+    dog = await members.get_dog(dog_id, owner_id=None if me["role"] == "admin" else me["user_id"])
     if not dog:
         raise HTTPException(404, "Dog not found")
     return dog
@@ -231,10 +231,10 @@ async def approvals(_: dict = Depends(require_role("admin"))):
     rows = await db.stage_progress.find({"stage": MASTERY, "status": "pending_approval"}, {"_id": 0}).sort("submitted_at", 1).to_list(500)
     out = []
     for r in rows:
-        dog = await db.dogs.find_one({"id": r["dog_id"]}, {"_id": 0})
+        dog = await members.get_dog(r["dog_id"])
         if not dog:
             continue
-        owner = await db.users.find_one({"user_id": dog["owner_id"]}, {"_id": 0}) or {}
+        owner = await members.get_user(dog["owner_id"]) or {}
         skill = await db.skills.find_one({"slug": r["skill_slug"]}, {"_id": 0}) or {}
         out.append(Approval(id=r["id"], dog_id=dog["id"], dog_name=dog["name"], owner_name=_first_name(owner),
                             owner_email=owner.get("email", ""), skill_slug=r["skill_slug"], skill_name=skill.get("name", r["skill_slug"]),
@@ -248,7 +248,7 @@ async def decide(approval_id: str, body: DecisionIn, admin: dict = Depends(requi
     r = await db.stage_progress.find_one({"id": approval_id, "status": "pending_approval"}, {"_id": 0})
     if not r:
         raise HTTPException(404, "Nothing waiting for approval")
-    dog = await db.dogs.find_one({"id": r["dog_id"]}, {"_id": 0})
+    dog = await members.get_dog(r["dog_id"])
     skill = await db.skills.find_one({"slug": r["skill_slug"]}, {"_id": 0})
     if not dog or not skill:
         raise HTTPException(404, "Dog or skill no longer exists")
@@ -293,8 +293,7 @@ async def favourite_skill(slug: str, body: FavouriteIn, me: dict = Depends(curre
     """Favourite skills are per member (shared across all their dogs) and are listed first."""
     if not await db.skills.find_one({"slug": slug, "active": True}):
         raise HTTPException(404, "Skill not found")
-    op = "$addToSet" if body.favourite else "$pull"
-    await db.users.update_one({"user_id": me["user_id"]}, {op: {"favourite_skills": slug}})
+    await members.set_favourite(me["user_id"], slug, body.favourite)
     return Response(status_code=204)
 
 
@@ -418,7 +417,7 @@ class UnlockIn(BaseModel):
 @router.post("/admin/dogs/{dog_id}/unlocks", status_code=201)
 async def admin_unlock(dog_id: str, body: UnlockIn, admin: dict = Depends(require_role("admin"))):
     """Manual unlock (e.g. hill-walk freebie or goodwill). Awards the unlock points once."""
-    dog = await db.dogs.find_one({"id": dog_id}, {"_id": 0})
+    dog = await members.get_dog(dog_id)
     skill = await _skill(body.skill_slug)
     if not dog:
         raise HTTPException(404, "Dog not found")
@@ -447,7 +446,7 @@ async def skill_certificate(dog_id: str, slug: str, me: dict = Depends(current_m
         raise HTTPException(404, "Skill not found")
     if not passed:
         raise HTTPException(403, "The certificate unlocks once all four levels of this skill are complete")
-    owner_doc = me if dog["owner_id"] == me["user_id"] else (await db.users.find_one({"user_id": dog["owner_id"]}, {"_id": 0}) or {})
+    owner_doc = me if dog["owner_id"] == me["user_id"] else (await members.get_user(dog["owner_id"]) or {})
     owner = " ".join(x for x in [owner_doc.get("first_name"), owner_doc.get("last_name")] if x) or "their owner"
     done = passed.get("created_at") or passed.get("passed_at") or datetime.now(timezone.utc)
     pdf = await run_in_threadpool(

@@ -5,7 +5,8 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
-from lib.auth import IN_ENV, require_role
+from lib import members as member_repo
+from lib.auth import require_role
 from lib.db import db
 from models.ops import (ClaimsReport, CountRow, MembersReport, PaymentsReport, ProgressReport, ReportSummary)
 
@@ -14,11 +15,11 @@ OPEN_CLAIMS = ["requested", "processing", "dispatched"]
 
 
 async def _people() -> list[dict]:
-    return await db.users.find(IN_ENV, {"_id": 0}).to_list(20000)
+    return await member_repo.find_users()
 
 
 async def _dogs(owner_ids: list[str]) -> list[dict]:
-    return await db.dogs.find({"owner_id": {"$in": owner_ids}}, {"_id": 0}).to_list(50000)
+    return await member_repo.dogs_of_many(owner_ids)
 
 
 def _counts(values: list[str]) -> list[CountRow]:

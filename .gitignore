@@ -92,3 +92,6 @@ android-sdk/
 credentials.json
 *.key
 .credentials
+
+# Preview-pod PostgreSQL data (backend/scripts/pg_preview.sh)
+/.pgdata/

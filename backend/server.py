@@ -13,6 +13,7 @@ ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
 from lib.db import client, ensure_indexes  # noqa: E402
+from lib.pg import engine, migrate_and_seed  # noqa: E402
 from lib.seed import seed_defaults  # noqa: E402
 from clerk_auth import clerk_router  # noqa: E402
 from lib import ratelimit  # noqa: E402
@@ -26,6 +27,10 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    try:
+        await migrate_and_seed()  # PostgreSQL schema + seed first: the background loops below query it
+    except Exception as exc:  # never block boot; requests touching Postgres will fail loudly instead
+        logger.error("postgres migrate/seed: %s", exc)
     app.state.index_task = asyncio.create_task(ensure_indexes())
     app.state.purge_task = asyncio.create_task(purge_loop())
     app.state.reminder_task = asyncio.create_task(reminder_loop())
@@ -45,6 +50,7 @@ async def lifespan(app: FastAPI):
         with suppress(asyncio.CancelledError):
             await task
     client.close()
+    await engine.dispose()
 
 
 app = FastAPI(lifespan=lifespan, title="Wild Hound Club API")

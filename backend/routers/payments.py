@@ -16,6 +16,8 @@ from starlette.concurrency import run_in_threadpool
 
 from lib.terms import require_terms
 from lib.auth import current_member, effective_role, require_role
+from lib import members
+from lib.members import User
 from lib.db import db
 from lib.progress import active_skills, unlocked_slugs
 from models.payments import CheckoutIn, CheckoutOut, PaymentStatus, PortalIn, PortalOut, Pricing, StuckPayment
@@ -175,15 +177,15 @@ async def fulfil(tx: dict, s: dict) -> None:
     kind = tx.get("kind")
     if kind == "membership":
         facts = await _subscription_facts(s.get("subscription"))
-        await db.users.update_one({"user_id": uid}, {"$set": {
+        await members.update_user(uid, **{
             "membership_status": MEMBERSHIP_STATUS.get(facts.get("status") or "active", "active"),
             "membership_renews_at": facts.get("renews_at"), "stripe_customer_id": s.get("customer"),
-            "stripe_subscription_id": s.get("subscription")}})
-        for dog in await db.dogs.find({"owner_id": uid}, {"_id": 0}).to_list(100):
+            "stripe_subscription_id": s.get("subscription")})
+        for dog in await members.dogs_of(uid):
             await grant_membership(dog)
         await notify(uid, "Welcome to Wild Hound Club membership — every skill is now unlocked for your dogs.", "/skills")
     elif kind == "skill_unlock":
-        dog = await db.dogs.find_one({"id": tx["dog_id"], "owner_id": uid}, {"_id": 0})
+        dog = await members.get_dog(tx["dog_id"], owner_id=uid)
         skill = await db.skills.find_one({"slug": tx["skill_slug"]}, {"_id": 0})
         if dog and skill:
             await unlock(dog, skill["slug"], "purchase")
@@ -208,7 +210,7 @@ async def fulfil(tx: dict, s: dict) -> None:
             if not res.modified_count:
                 stock_issue = True
         await db.payment_transactions.update_one({"session_id": tx["session_id"]}, {"$set": {"stock_taken": True, "stock_issue": stock_issue}})
-        user = await db.users.find_one({"user_id": uid}, {"_id": 0}) or {}
+        user = await members.get_user(uid) or {}
         order_id = str(uuid.uuid4())
         await db.shop_orders.insert_one({
             "id": order_id, "session_id": tx["session_id"], "user_id": uid,
@@ -335,7 +337,7 @@ async def admin_end_membership(me: dict = Depends(current_member)):
     require_admin_free(me, True)
     if me.get("stripe_subscription_id") and me.get("membership_status") in ("active", "past_due"):
         raise HTTPException(409, "This membership is a real Stripe subscription. Cancel it from Manage membership.")
-    await db.users.update_one({"user_id": me["user_id"]}, {"$set": {"membership_status": "cancelled", "membership_renews_at": None}})
+    await members.update_user(me["user_id"], membership_status="cancelled", membership_renews_at=None)
 
 
 @router.post("/payments/checkout", response_model=CheckoutOut)
@@ -375,7 +377,7 @@ async def checkout(body: CheckoutIn, request: Request, me: dict = Depends(curren
                 "Includes Find Your Pack: each month we match you with 2–5 nearby owners for pack walks and chat. "
                 "Plus every skill unlocked for all your dogs and free structured hill walks.")}}
         else:
-            dog = await db.dogs.find_one({"id": body.dog_id or "", "owner_id": uid}, {"_id": 0})
+            dog = await members.get_dog(body.dog_id or "", owner_id=uid)
             if not dog:
                 raise HTTPException(404, "Dog not found")
             skills = await active_skills()
@@ -477,7 +479,7 @@ async def payment_status(session_id: str):
 async def stuck_payments(_: dict = Depends(require_role("admin"))):
     """Paid checkouts where the member hasn't received what they bought yet."""
     docs = await db.payment_transactions.find({"payment_status": "paid", "fulfilled": {"$ne": True}}, {"_id": 0}).sort("updated_at", -1).to_list(200)
-    users = {u["user_id"]: u for u in await db.users.find({"user_id": {"$in": [d["user_id"] for d in docs]}}, {"_id": 0, "user_id": 1, "email": 1, "first_name": 1}).to_list(200)}
+    users = await members.get_users(d["user_id"] for d in docs)
     return [StuckPayment(session_id=d["session_id"], kind=d.get("kind", ""), description=d.get("description", ""),
                          amount_gbp=(d.get("amount_paid_cents") or d.get("amount_cents") or 0) / 100,
                          member_email=users.get(d["user_id"], {}).get("email", ""), member_name=users.get(d["user_id"], {}).get("first_name", ""),
@@ -525,7 +527,7 @@ async def _sync_subscription(obj: dict) -> None:
         changes["membership_cancels_at_period_end"] = True
     else:
         changes["membership_cancels_at_period_end"] = False
-    await db.users.update_one({"stripe_subscription_id": obj["id"]}, {"$set": changes})
+    await members.update_users(User.stripe_subscription_id == obj["id"], **changes)
     await db.payment_transactions.update_many({"stripe_subscription_id": obj["id"]},
                                               {"$set": {"subscription_status": obj.get("status"), "updated_at": now()}})
 

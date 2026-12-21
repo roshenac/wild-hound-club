@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 
 from lib.auth import current_member, require_role
+from lib import members
 from lib.db import db
 from models.payments import DeliveryIn, Order, OrderUpdate, Product, ProductIn
 
@@ -33,7 +34,7 @@ PATCH_PENCE, PATCH_STOCK = 600, 50
 
 
 async def passed_skills(user_id: str) -> set[str]:
-    dog_ids = [d["id"] for d in await db.dogs.find({"owner_id": user_id}, {"_id": 0, "id": 1}).to_list(100)]
+    dog_ids = [d["id"] for d in await members.dogs_of(user_id)]
     return {p["skill_slug"] for p in await db.skill_passes.find({"dog_id": {"$in": dog_ids}}, {"_id": 0, "skill_slug": 1}).to_list(500)}
 
 

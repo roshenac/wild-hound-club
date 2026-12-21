@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from lib.auth import require_role, signups_open
+from lib import members
 from lib.db import db
 from models.waitlist import SignupAdmin, SignupStatus, WaitlistArea, WaitlistEntry, WaitlistIn, WaitlistMap, WaitlistOut
 
@@ -81,8 +82,7 @@ async def waitlist_map(_: dict = Depends(require_role("admin"))):
 async def admin_signups(_: dict = Depends(require_role("admin"))):
     cfg = await db.app_config.find_one({"key": "main"}, {"_id": 0, "signups_closed_at": 1}) or {}
     docs = await db.waitlist.find({"removed": {"$ne": True}}, {"_id": 0}).sort("created_at", 1).to_list(5000)
-    emails = {u["email"].lower() for u in await db.users.find(
-        {"email": {"$in": [d["email"] for d in docs]}}, {"_id": 0, "email": 1}).to_list(5000) if u.get("email")}
+    emails = await members.emails_with_accounts(d["email"] for d in docs)
     return SignupAdmin(open=await signups_open(), closed_since=cfg.get("signups_closed_at"),
                        waitlist=[WaitlistEntry(**{k: v for k, v in d.items() if k in WaitlistEntry.model_fields},
                                                has_account=d["email"] in emails) for d in docs])

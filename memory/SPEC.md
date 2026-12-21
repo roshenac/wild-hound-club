@@ -196,4 +196,6 @@ Unlock purchases, Stripe, membership codes, bookings, assessments, merch shop, c
 
 ## Database (PostgreSQL migration in progress — see memory/POSTGRES_MIGRATION_PLAN.md)
 - Stage 1 done: SQLAlchemy 2.0 async models in backend/orm/, Alembic in backend/alembic/, seed via `python seed.py`.
-- The live code paths still use MongoDB (backend/lib/db.py) until stages 2–6 move each area to Postgres.
+- Stage 2 done: members, sign-up gate, dogs and photos read/write Postgres via backend/lib/members.py.
+- Everything else still uses MongoDB (backend/lib/db.py) until stages 3–6 move each area to Postgres.
+- Backend startup runs Alembic migrations + the idempotent seed automatically (DB_AUTO_MIGRATE=false to disable).

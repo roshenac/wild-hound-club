@@ -2,7 +2,6 @@
 Usage: python /app/backend/tests/clerk_helper.py <email> [role] -> writes token to /tmp/tok_<name>, ticket to /tmp/clerk_ticket_<name>."""
 import json, os, sys, urllib.request, urllib.parse
 sys.path.insert(0, "/app/backend")
-from pymongo import MongoClient
 
 
 def _secret(name="CLERK_SECRET_KEY"):
@@ -32,11 +31,9 @@ open(f"/tmp/tok_{name}", "w").write(tok)
 ticket = bapi("/sign_in_tokens", {"user_id": user["id"], "expires_in_seconds": 600})["token"]
 open(f"/tmp/clerk_ticket_{name}", "w").write(ticket)
 # ensure the role (admin test user) — after first /api/me call creates the doc
-env = {}
-for line in open("/app/backend/.env"):
-    if "=" in line:
-        k, v = line.strip().split("=", 1); env[k] = v.strip('"')
-c = MongoClient(env["MONGO_URL"])[env["DB_NAME"]]
-urllib.request.urlopen(urllib.request.Request("http://localhost:8001/api/me", headers={"Authorization": "Bearer " + tok}))
-c.users.update_one({"user_id": user["id"]}, {"$set": {"role": role, "env": "preview"}})
+urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8001/api/me", headers={"Authorization": "Bearer " + tok}))
+import asyncio  # noqa: E402
+sys.path.insert(0, "/app/backend")
+from lib import members  # noqa: E402  (members live in PostgreSQL)
+asyncio.run(members.update_user(user["id"], role=role, env="preview"))
 print("user_id", user["id"])

@@ -11,6 +11,8 @@ import { apiPost, errorMessage } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
 import type { ContactIn, ContactOut, ContactTopic } from "@/lib/types";
 
+const MIN = 10;
+
 const TOPICS: Record<ContactTopic, string> = {
   general: "General question", membership: "Membership", booking: "Walks & bookings", shop: "Shop order", training: "Training & skills", other: "Other",
 };
@@ -22,6 +24,8 @@ export function ContactForm() {
   const name = f.name || (me ? `${me.first_name} ${me.last_name}`.trim() : "");
   const email = f.email || me?.email || "";
   const [sent, setSent] = useState(false);
+  const left = f.message.trim().length;
+  const short = left < MIN;
   const send = useMutation({
     mutationFn: () => apiPost<ContactOut>("/contact", { ...f, name, email }),
     onSuccess: () => { setSent(true); setF({ name: "", email: "", topic: "general", message: "" }); },
@@ -62,11 +66,16 @@ export function ContactForm() {
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="contact-message">Message</Label>
-        <Textarea id="contact-message" required minLength={10} maxLength={3000} rows={5} placeholder="How can we help?" value={f.message}
-          onChange={(e) => setF({ ...f, message: e.target.value })} data-testid="contact-message-input" />
-        <span className="text-right text-[11px] text-sage">{f.message.length}/3000</span>
+        <Textarea id="contact-message" required maxLength={3000} rows={5} placeholder="How can we help? (at least 10 characters)" value={f.message}
+          aria-describedby="contact-message-hint" onChange={(e) => setF({ ...f, message: e.target.value })} data-testid="contact-message-input" />
+        <div className="flex justify-between gap-3 text-[11px]">
+          <span id="contact-message-hint" className={short && f.message.length > 0 ? "font-semibold text-[#8A6418]" : "text-sage"} data-testid="contact-message-hint">
+            {short ? (f.message.length ? `${MIN - left} more character${MIN - left === 1 ? "" : "s"} needed` : `Minimum ${MIN} characters`) : "Looks good"}
+          </span>
+          <span className="text-sage">{f.message.length}/3000</span>
+        </div>
       </div>
-      <Button type="submit" className="w-fit" disabled={send.isPending || f.message.trim().length < 10 || !name.trim() || !email} data-testid="contact-submit-button">
+      <Button type="submit" className="w-fit" disabled={send.isPending || short || !name.trim() || !email} data-testid="contact-submit-button">
         <Send className="size-4" /> {send.isPending ? "Sending…" : "Send message"}
       </Button>
     </form>

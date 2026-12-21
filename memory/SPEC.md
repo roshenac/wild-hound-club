@@ -194,6 +194,12 @@ Unlock purchases, Stripe, membership codes, bookings, assessments, merch shop, c
 - Waitlist welcome email: new entries only (not updates) get "You're on the Wild Hound Club waiting list" (lib/mailers.send_waitlist_welcome, background, idempotency whc-waitlist-<id>, sets welcome_sent_at).
 - Waitlist map: GET /api/admin/waitlist/map → areas by postcode district (postcodes.io via community.postcode_point, cached) with count, nearby (within 15 km) and pack_ready (≥ MIN_PACK 2); unplaced count. components/WaitlistMap.tsx in the Admin "New sign-ups" panel (gold = could form a pack), auto-fits to markers.
 
+## Backend migration to Django (IN PROGRESS — see memory/django_migration/PROGRESS.md)
+- The live API is still FastAPI (backend/server.py). Django 6.1 + DRF is being built alongside it stage by stage:
+  Stage 0 done (apps/data models = the same 48 tables, Django migration faked onto the preview DB, `manage.py seed`).
+- Django: Python 3.13 venv /app/.venv-django; `cd backend && ../.venv-django/bin/python manage.py ...`;
+  tests `../.venv-django/bin/pytest -c pytest-django.ini`.
+
 ## Database (PostgreSQL — migration complete; history in memory/POSTGRES_MIGRATION_PLAN.md, hosting in /app/SELF_HOSTING.md)
 - Stage 1 done: SQLAlchemy 2.0 async models in backend/orm/, Alembic in backend/alembic/, seed via `python seed.py`.
 - Stage 2 done: members, sign-up gate, dogs and photos read/write Postgres via backend/lib/members.py.

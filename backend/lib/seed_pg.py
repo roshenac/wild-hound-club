@@ -71,7 +71,7 @@ async def seed_walks(session: AsyncSession) -> int:
 async def seed_shop(session: AsyncSession) -> int:
     """Sew-on patch per skill + the merch range. (The legacy 3 placeholder products are never created once
     patches exist, which is always the case on a fresh database, so they are not seeded here.)"""
-    from routers.shop import MERCH_V2, PATCH_PENCE, PATCH_STOCK  # constants only
+    from lib.shop_catalogue import MERCH_V2, PATCH_PENCE, PATCH_STOCK
     now = utcnow()
     skills = (await session.execute(select(Skill.slug, Skill.name, Skill.order).order_by(Skill.order))).all()
     rows = [{"id": f"whc-patch-{slug}", "name": f"{name} Patch",

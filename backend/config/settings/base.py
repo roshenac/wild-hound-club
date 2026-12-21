@@ -1,0 +1,119 @@
+"""Settings shared by every environment. Everything secret or host-specific comes from environment variables
+(backend/.env locally, real environment variables in Docker / on a server)."""
+import os
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
+load_dotenv(BASE_DIR / ".env", override=False)
+
+
+def env(name: str, default: str = "") -> str:
+    return os.environ.get(name, default)
+
+
+def env_bool(name: str, default: bool = False) -> bool:
+    return env(name, str(default)).strip().lower() in ("1", "true", "yes", "on")
+
+
+def env_list(name: str, default: str = "") -> list[str]:
+    return [x.strip() for x in env(name, default).split(",") if x.strip()]
+
+
+def database_from_url(url: str) -> dict:
+    """postgres://, postgresql:// and postgresql+asyncpg:// URLs (the old FastAPI format) are all accepted."""
+    u = urlparse(url)
+    if not u.scheme.startswith("postgres"):
+        raise ValueError("DATABASE_URL must be a PostgreSQL URL")
+    options = dict(p.split("=", 1) for p in u.query.split("&") if "=" in p)
+    if "ssl" in options:  # asyncpg spelling -> libpq spelling
+        options["sslmode"] = options.pop("ssl")
+    return {
+        "ENGINE": "apps.core.db.backend",  # Django's PostgreSQL backend + the original constraint naming
+        "NAME": unquote(u.path.lstrip("/")),
+        "USER": unquote(u.username or ""),
+        "PASSWORD": unquote(u.password or ""),
+        "HOST": u.hostname or "",
+        "PORT": str(u.port or 5432),
+        "CONN_MAX_AGE": int(env("DB_CONN_MAX_AGE", "60")),
+        "CONN_HEALTH_CHECKS": True,
+        "OPTIONS": options,
+    }
+
+
+SECRET_KEY = env("DJANGO_SECRET_KEY")
+DEBUG = False
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "django.contrib.postgres",
+    "rest_framework",
+    "apps.core",
+    "apps.data",
+    "apps.accounts",
+    "apps.training",
+    "apps.pods",
+    "apps.community",
+    "apps.explore",
+    "apps.commerce",
+    "apps.content",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+WSGI_APPLICATION = "config.wsgi.application"
+TEMPLATES = [{
+    "BACKEND": "django.template.backends.django.DjangoTemplates",
+    "DIRS": [],
+    "APP_DIRS": True,
+    "OPTIONS": {"context_processors": [
+        "django.template.context_processors.request",
+        "django.contrib.auth.context_processors.auth",
+        "django.contrib.messages.context_processors.messages",
+    ]},
+}]
+
+DATABASES = {"default": database_from_url(env("DATABASE_URL", "postgresql://wildhound:wildhound@127.0.0.1:5432/wildhound"))}
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Index names in the existing schema are longer than Django's portable 30-character limit (PostgreSQL allows 63).
+SILENCED_SYSTEM_CHECKS = ["models.E034"]
+
+LANGUAGE_CODE = "en-gb"
+TIME_ZONE = env("APP_TZ", "Europe/London")
+USE_I18N = True
+USE_TZ = True
+
+STATIC_URL = "/django-static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [],
+    "DEFAULT_PERMISSION_CLASSES": [],
+    "UNAUTHENTICATED_USER": None,
+}
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"plain": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "plain"}},
+    "root": {"handlers": ["console"], "level": env("LOG_LEVEL", "INFO")},
+}

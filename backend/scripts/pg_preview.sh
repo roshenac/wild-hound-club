@@ -21,7 +21,7 @@ trap 'kill -INT $PID 2>/dev/null; wait $PID' INT TERM
 
 for _ in $(seq 60); do su postgres -c "$PGBIN/pg_isready -q -h $SOCK -p 5432" && break; sleep 1; done
 psql() { su postgres -c "/usr/bin/psql -h $SOCK -p 5432 -tAc \"$1\""; }
-[ "$(psql "SELECT 1 FROM pg_roles WHERE rolname='wildhound'")" = "1" ] || psql "CREATE ROLE wildhound LOGIN PASSWORD 'wildhound'"
+[ "$(psql "SELECT 1 FROM pg_roles WHERE rolname='wildhound'")" = "1" ] || psql "CREATE ROLE wildhound LOGIN CREATEDB PASSWORD 'wildhound'"
 for db in wildhound wildhound_test wildhound_test_members; do
   [ "$(psql "SELECT 1 FROM pg_database WHERE datname='$db'")" = "1" ] || psql "CREATE DATABASE $db OWNER wildhound"
 done

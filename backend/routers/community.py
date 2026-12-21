@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from lib.auth import IN_ENV, current_member, require_role
 from lib.db import db
 from models.community import (Adventure, AdventureIn, Pack, PackDog, PackMember, PackMessage, PackMessageIn,
-                              PackProfile, PackProfileIn, ReportIn, RunOut)
+                              PackProfile, PackProfileIn, PackWalk, PackWalkIn, ReportIn, RespondIn, RunOut, WalkReply)
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -40,9 +40,23 @@ def district_of(postcode: str) -> str:
 
 # ---------- adventures ----------
 @router.get("/adventures", response_model=list[Adventure])
-async def list_adventures(_: dict = Depends(current_member)):
+async def list_adventures(me: dict = Depends(current_member)):
     docs = await db.adventures.find({"active": True, "is_deleted": {"$ne": True}}, {"_id": 0}).sort("created_at", -1).to_list(300)
-    return [Adventure(**d) for d in docs]
+    favs = {f["adventure_id"] for f in await db.adventure_favourites.find({"user_id": me["user_id"]}, {"_id": 0}).to_list(500)}
+    return [Adventure(**d, is_favourite=d["id"] in favs) for d in docs]
+
+
+@router.put("/adventures/{adv_id}/favourite", status_code=204)
+async def add_favourite(adv_id: str, me: dict = Depends(current_member)):
+    if not await db.adventures.find_one({"id": adv_id, "active": True, "is_deleted": {"$ne": True}}):
+        raise HTTPException(404, "Adventure not found")
+    await db.adventure_favourites.update_one({"user_id": me["user_id"], "adventure_id": adv_id},
+                                             {"$setOnInsert": {"created_at": now()}}, upsert=True)
+
+
+@router.delete("/adventures/{adv_id}/favourite", status_code=204)
+async def remove_favourite(adv_id: str, me: dict = Depends(current_member)):
+    await db.adventure_favourites.delete_one({"user_id": me["user_id"], "adventure_id": adv_id})
 
 
 @router.get("/admin/adventures", response_model=list[Adventure])
@@ -283,3 +297,63 @@ async def admin_decide(pack_id: str, decision: str, admin: dict = Depends(requir
                 except Exception:
                     pass
     return await _pack_out({**p, "status": status}, admin)
+
+
+# ---------- pack walk planner ----------
+async def _walk_out(w: dict, me: dict) -> PackWalk:
+    ids = list({w["created_by"], *w.get("responses", {}).keys()})
+    names = {u["user_id"]: u.get("first_name") or "Member"
+             for u in await db.users.find({"user_id": {"$in": ids}}, {"_id": 0, "user_id": 1, "first_name": 1}).to_list(20)}
+    adv = await db.adventures.find_one({"id": w.get("adventure_id")}, {"_id": 0, "title": 1}) if w.get("adventure_id") else None
+    resp = w.get("responses", {})
+    return PackWalk(**{k: w[k] for k in ("id", "pack_id", "title", "start_at", "meeting_point", "adventure_id", "note", "created_by", "cancelled")},
+                    adventure_title=(adv or {}).get("title", ""), created_by_name=names.get(w["created_by"], "Member"),
+                    is_mine=w["created_by"] == me["user_id"], my_response=resp.get(me["user_id"]),
+                    replies=[WalkReply(user_id=u, first_name=names.get(u, "Member"), response=r) for u, r in resp.items()])
+
+
+@router.get("/packs/{pack_id}/walks", response_model=list[PackWalk])
+async def pack_walks(pack_id: str, me: dict = Depends(current_member)):
+    await _member_pack(pack_id, me)
+    docs = await db.pack_walks.find({"pack_id": pack_id, "cancelled": False, "start_at": {"$gte": now() - timedelta(hours=6)}},
+                                    {"_id": 0}).sort("start_at", 1).to_list(50)
+    return [await _walk_out(d, me) for d in docs]
+
+
+@router.post("/packs/{pack_id}/walks", response_model=PackWalk, status_code=201)
+async def propose_walk(pack_id: str, body: PackWalkIn, me: dict = Depends(current_member)):
+    pack = await _member_pack(pack_id, me)
+    if body.start_at <= now():
+        raise HTTPException(422, "Pick a time in the future")
+    if body.adventure_id and not await db.adventures.find_one({"id": body.adventure_id, "active": True, "is_deleted": {"$ne": True}}):
+        raise HTTPException(422, "That adventure isn't available")
+    doc = {"id": str(uuid.uuid4()), "pack_id": pack_id, **body.model_dump(), "title": body.title.strip(),
+           "meeting_point": body.meeting_point.strip(), "note": body.note.strip(), "created_by": me["user_id"],
+           "responses": {me["user_id"]: "in"}, "cancelled": False, "created_at": now()}
+    await db.pack_walks.insert_one(doc.copy())
+    when = body.start_at.strftime("%a %d %b, %H:%M")
+    for uid in pack["member_ids"]:
+        if uid != me["user_id"]:
+            await db.notifications.insert_one({"id": str(uuid.uuid4()), "user_id": uid, "read": False, "created_at": now(),
+                                               "text": f"{me.get('first_name') or 'A pack member'} suggested a walk: {doc['title']} ({when}). Are you in?",
+                                               "link": "/connect/pack"})
+    return await _walk_out(doc, me)
+
+
+@router.post("/packs/{pack_id}/walks/{walk_id}/respond", response_model=PackWalk)
+async def respond_walk(pack_id: str, walk_id: str, body: RespondIn, me: dict = Depends(current_member)):
+    await _member_pack(pack_id, me)
+    w = await db.pack_walks.find_one_and_update({"id": walk_id, "pack_id": pack_id, "cancelled": False},
+                                                {"$set": {f"responses.{me['user_id']}": body.response}},
+                                                projection={"_id": 0}, return_document=True)
+    if not w:
+        raise HTTPException(404, "Walk not found")
+    return await _walk_out(w, me)
+
+
+@router.post("/packs/{pack_id}/walks/{walk_id}/cancel", status_code=204)
+async def cancel_walk(pack_id: str, walk_id: str, me: dict = Depends(current_member)):
+    await _member_pack(pack_id, me)
+    res = await db.pack_walks.update_one({"id": walk_id, "pack_id": pack_id, "created_by": me["user_id"]}, {"$set": {"cancelled": True}})
+    if not res.matched_count:
+        raise HTTPException(404, "Walk not found")

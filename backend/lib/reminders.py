@@ -46,7 +46,7 @@ async def send_due_reminders() -> int:
             try:
                 await send_email(to=[user["email"]], subject=f"Reminder: {ev['title']} tomorrow",
                                  html=_html(user.get("first_name", ""), dog.get("name", "your dog"), ev, LABEL[coll]),
-                                 idempotency_key=f"reminder-{b['id']}")
+                                 idempotency_key=f"whc-reminder-{b['id']}")
                 sent += 1
             except Exception as exc:
                 logger.error("reminder %s failed: %s", b["id"], exc)

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Clock, ExternalLink, Flag, MapPin, Mountain, Route, Send } from "lucide-react";
+import { CalendarPlus, Clock, ExternalLink, Flag, Heart, MapPin, Mountain, Route, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -10,9 +10,9 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
-import { apiGet, apiPost, apiPut, errorMessage } from "@/lib/api";
+import { apiDelete, apiGet, apiPost, apiPut, errorMessage } from "@/lib/api";
 import { ProductImage } from "@/pages/Shop";
-import type { Adventure, Availability, Difficulty, Interest, Pack, PackMessage, PackProfile, Temperament } from "@/lib/types";
+import type { Adventure, Availability, Difficulty, Interest, Pack, PackMessage, PackProfile, PackWalk, PackWalkIn, Temperament, WalkResponse } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export const AVAIL: Record<Availability, string> = { weekday_mornings: "Weekday mornings", weekday_evenings: "Weekday evenings", weekends: "Weekends" };
@@ -22,11 +22,31 @@ export const DIFF: Record<Difficulty, string> = { easy: "Easy", moderate: "Moder
 const ALL = "__all__";
 
 // ---------------- Explore ----------------
+const useAdventures = () => useQuery({ queryKey: ["adventures"], queryFn: () => apiGet<Adventure[]>("/adventures") });
+
+function FavouriteButton({ a }: { a: Adventure }) {
+  const qc = useQueryClient();
+  const toggle = useMutation({
+    mutationFn: () => (a.is_favourite ? apiDelete(`/adventures/${a.id}/favourite`) : apiPut(`/adventures/${a.id}/favourite`)),
+    onMutate: () => qc.setQueryData<Adventure[]>(["adventures"], (cur) => cur?.map((x) => (x.id === a.id ? { ...x, is_favourite: !x.is_favourite } : x))),
+    onError: (e) => toast.error(errorMessage(e)),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["adventures"] }),
+  });
+  return (
+    <button onClick={() => toggle.mutate()} aria-pressed={a.is_favourite} aria-label={a.is_favourite ? "Remove from saved" : "Save adventure"}
+      className="absolute top-3 right-3 grid size-9 place-items-center rounded-full bg-white/90 shadow-sm backdrop-blur transition-transform active:scale-90"
+      data-testid={`adventure-favourite-${a.id}`}>
+      <Heart className={cn("size-4 transition-colors", a.is_favourite ? "fill-brick text-brick" : "text-forest")} />
+    </button>
+  );
+}
+
 export function Explore() {
   const [diff, setDiff] = useState<string>(ALL);
   const [q, setQ] = useState("");
-  const { data, isError, isLoading } = useQuery({ queryKey: ["adventures"], queryFn: () => apiGet<Adventure[]>("/adventures") });
-  const shown = (data ?? []).filter((a) => (diff === ALL || a.difficulty === diff) && `${a.title} ${a.area} ${a.terrain}`.toLowerCase().includes(q.toLowerCase()));
+  const [saved, setSaved] = useState(false);
+  const { data, isError, isLoading } = useAdventures();
+  const shown = (data ?? []).filter((a) => (!saved || a.is_favourite) && (diff === ALL || a.difficulty === diff) && `${a.title} ${a.area} ${a.terrain}`.toLowerCase().includes(q.toLowerCase()));
   return (
     <div>
       <PageHeader title="Adventures" intro="Dog-friendly routes and places picked by the Wild Hound team: hills, woodland, beaches and more." />
@@ -41,14 +61,18 @@ export function Explore() {
             {(Object.keys(DIFF) as Difficulty[]).map((d) => <SelectItem key={d} value={d}>{DIFF[d]}</SelectItem>)}
           </SelectContent>
         </Select>
+        <Button variant={saved ? "default" : "outline"} onClick={() => setSaved(!saved)} aria-pressed={saved} data-testid="explore-saved-toggle">
+          <Heart className={cn("size-4", saved && "fill-current")} /> Saved ({(data ?? []).filter((a) => a.is_favourite).length})
+        </Button>
       </div>
       {isLoading && <div className="h-48 animate-pulse rounded-[14px] bg-cream" />}
       {isError && <EmptyState>Adventures couldn't load.</EmptyState>}
-      {data && shown.length === 0 && <EmptyState testId="explore-empty">No adventures listed yet — check back soon.</EmptyState>}
+      {data && shown.length === 0 && <EmptyState testId="explore-empty">{saved ? "No saved adventures yet — tap the heart on any adventure to save it for a pack walk." : "No adventures listed yet — check back soon."}</EmptyState>}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="explore-list">
         {shown.map((a, i) => (
-          <article key={a.id} style={{ animationDelay: `${i * 40}ms` }} className="flex animate-rise flex-col overflow-hidden rounded-[14px] border border-tan bg-white" data-testid={`adventure-${a.id}`}>
+          <article key={a.id} style={{ animationDelay: `${i * 40}ms` }} className="relative flex animate-rise flex-col overflow-hidden rounded-[14px] border border-tan bg-white" data-testid={`adventure-${a.id}`}>
             <ProductImage fileId={a.image_file_id} alt={a.title} className="aspect-[16/9] w-full" />
+            <FavouriteButton a={a} />
             <div className="flex flex-1 flex-col p-4">
               <div className="flex items-start justify-between gap-2">
                 <h3 className="text-lg font-semibold text-forest">{a.title}</h3>
@@ -149,6 +173,102 @@ function ProfileForm() {
   );
 }
 
+const REPLY: Record<WalkResponse, string> = { in: "I'm in", maybe: "Maybe", out: "Can't make it" };
+const NO_ADV = "__none__";
+
+function WalkPlanner({ pack }: { pack: Pack }) {
+  const qc = useQueryClient();
+  const key = ["pack-walks", pack.id];
+  const { data: walks } = useQuery({ queryKey: key, queryFn: () => apiGet<PackWalk[]>(`/packs/${pack.id}/walks`) });
+  const { data: advs } = useAdventures();
+  const favs = (advs ?? []).filter((a) => a.is_favourite);
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState<PackWalkIn>({ title: "", start_at: "", meeting_point: "", adventure_id: null, note: "" });
+  const refresh = () => qc.invalidateQueries({ queryKey: key });
+  const propose = useMutation({
+    mutationFn: () => apiPost<PackWalk>(`/packs/${pack.id}/walks`, { ...f, start_at: new Date(f.start_at).toISOString() }),
+    onSuccess: async () => { await refresh(); setOpen(false); setF({ title: "", start_at: "", meeting_point: "", adventure_id: null, note: "" }); toast.success("Walk suggested — your pack has been told"); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const respond = useMutation({
+    mutationFn: (v: { id: string; response: WalkResponse }) => apiPost<PackWalk>(`/packs/${pack.id}/walks/${v.id}/respond`, { response: v.response }),
+    onSuccess: refresh,
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const cancel = useMutation({
+    mutationFn: (id: string) => apiPost(`/packs/${pack.id}/walks/${id}/cancel`),
+    onSuccess: async () => { await refresh(); toast.success("Walk cancelled"); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const pickAdventure = (id: string) => {
+    const a = favs.find((x) => x.id === id);
+    setF({ ...f, adventure_id: a ? a.id : null, title: a && !f.title ? a.title : f.title, meeting_point: a && !f.meeting_point ? a.area : f.meeting_point });
+  };
+  return (
+    <div className="mt-4" data-testid={`pack-walks-${pack.id}`}>
+      <div className="mb-2 flex items-center gap-2">
+        <h3 className="text-sm font-semibold tracking-wide text-sage uppercase">Walk plans</h3>
+        <Button size="sm" variant="outline" className="ml-auto" onClick={() => setOpen(!open)} data-testid={`pack-walk-suggest-${pack.id}`}>
+          <CalendarPlus className="size-4" /> Suggest a walk
+        </Button>
+      </div>
+      {open && (
+        <form className="mb-3 grid gap-2 rounded-xl border border-tan p-3" onSubmit={(e) => { e.preventDefault(); propose.mutate(); }} data-testid={`pack-walk-form-${pack.id}`}>
+          {favs.length > 0 && (
+            <Select value={f.adventure_id ?? NO_ADV} onValueChange={(v: string) => pickAdventure(v)}>
+              <SelectTrigger className="w-full" data-testid="pack-walk-adventure-select"><SelectValue>{(v) => (v === NO_ADV ? "From your saved adventures (optional)" : favs.find((a) => a.id === v)?.title)}</SelectValue></SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NO_ADV}>No adventure</SelectItem>
+                {favs.map((a) => <SelectItem key={a.id} value={a.id}>{a.title}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          )}
+          <Input placeholder="What's the plan? e.g. Sunday morning ridge walk" maxLength={120} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} data-testid="pack-walk-title-input" />
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Input type="datetime-local" aria-label="When" value={f.start_at} onChange={(e) => setF({ ...f, start_at: e.target.value })} data-testid="pack-walk-start-input" />
+            <Input placeholder="Meeting point" maxLength={200} value={f.meeting_point} onChange={(e) => setF({ ...f, meeting_point: e.target.value })} data-testid="pack-walk-meeting-input" />
+          </div>
+          <Input placeholder="Note (optional)" maxLength={500} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} data-testid="pack-walk-note-input" />
+          <Button type="submit" size="sm" className="justify-self-start" disabled={!f.title.trim() || !f.start_at || propose.isPending} data-testid="pack-walk-submit-button">
+            {propose.isPending ? "Sending…" : "Suggest to my pack"}
+          </Button>
+        </form>
+      )}
+      {walks?.length === 0 && !open && <p className="text-sm text-sage">No walks planned yet. Suggest one — maybe a weekend favourite?</p>}
+      <ul className="grid gap-2">
+        {walks?.map((w) => {
+          const count = (r: WalkResponse) => w.replies.filter((x) => x.response === r);
+          return (
+            <li key={w.id} className="rounded-xl border border-tan bg-white p-3" data-testid={`pack-walk-${w.id}`}>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <div className="font-medium text-forest">{w.title}</div>
+                  <div className="text-xs text-sage">{format(new Date(w.start_at), "EEE d MMM, HH:mm")}{w.meeting_point ? ` · ${w.meeting_point}` : ""} · suggested by {w.is_mine ? "you" : w.created_by_name}</div>
+                  {w.adventure_title && <div className="text-xs text-forest">Adventure: {w.adventure_title}</div>}
+                  {w.note && <p className="mt-1 text-sm text-sage">{w.note}</p>}
+                </div>
+                {w.is_mine && <Button size="sm" variant="ghost" onClick={() => cancel.mutate(w.id)} data-testid={`pack-walk-cancel-${w.id}`}>Cancel walk</Button>}
+              </div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {(Object.keys(REPLY) as WalkResponse[]).map((r) => (
+                  <Button key={r} size="sm" variant={w.my_response === r ? "default" : "outline"} disabled={respond.isPending} onClick={() => respond.mutate({ id: w.id, response: r })} data-testid={`pack-walk-reply-${r}-${w.id}`}>
+                    {REPLY[r]} ({count(r).length})
+                  </Button>
+                ))}
+              </div>
+              {w.replies.length > 0 && (
+                <p className="mt-2 text-xs text-sage" data-testid={`pack-walk-replies-${w.id}`}>
+                  {(Object.keys(REPLY) as WalkResponse[]).filter((r) => count(r).length).map((r) => `${REPLY[r]}: ${count(r).map((x) => x.first_name).join(", ")}`).join(" · ")}
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function PackChat({ pack }: { pack: Pack }) {
   const qc = useQueryClient();
   const [text, setText] = useState("");
@@ -218,6 +338,7 @@ export function FindYourPack() {
           {packs?.map((p) => (
             <Panel key={p.id} title={`${p.name} · ${p.month}`} testId={`pack-${p.id}`}>
               <PackMembers pack={p} />
+              <WalkPlanner pack={p} />
               <PackChat pack={p} />
             </Panel>
           ))}

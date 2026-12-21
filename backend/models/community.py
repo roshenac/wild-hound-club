@@ -37,6 +37,7 @@ class AdventureIn(BaseModel):
 class Adventure(AdventureIn):
     id: str
     created_at: UTCDateTime
+    is_favourite: bool = False
 
 
 class PackProfileIn(BaseModel):
@@ -109,3 +110,41 @@ class PackMessageIn(BaseModel):
 
 class ReportIn(BaseModel):
     reason: str = Field(min_length=1, max_length=300)
+
+
+WalkResponse = Literal["in", "maybe", "out"]
+
+
+class PackWalkIn(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    start_at: UTCDateTime
+    meeting_point: str = Field("", max_length=200)
+    adventure_id: Optional[str] = None
+    note: str = Field("", max_length=500)
+
+
+class WalkReply(BaseModel):
+    user_id: str
+    first_name: str
+    response: WalkResponse
+
+
+class PackWalk(BaseModel):
+    id: str
+    pack_id: str
+    title: str
+    start_at: UTCDateTime
+    meeting_point: str = ""
+    adventure_id: Optional[str] = None
+    adventure_title: str = ""
+    note: str = ""
+    created_by: str
+    created_by_name: str
+    is_mine: bool
+    my_response: Optional[WalkResponse] = None
+    replies: list[WalkReply] = []
+    cancelled: bool = False
+
+
+class RespondIn(BaseModel):
+    response: WalkResponse

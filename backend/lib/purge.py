@@ -33,7 +33,9 @@ async def purge_member(uid: str) -> None:
                  "reward_claims", "walk_bookings", "assessment_bookings"):
         await db[coll].delete_many(by_dog)
     for coll, field in (("training_logs", "owner_id"), ("pod_members", "user_id"), ("pod_checkins", "user_id"),
-                        ("notifications", "user_id"), ("pod_messages", "user_id"), ("reports", "reporter_id")):
+                        ("notifications", "user_id"), ("pod_messages", "user_id"), ("reports", "reporter_id"),
+                        ("pack_messages", "user_id"), ("pack_profiles", "user_id"), ("adventure_favourites", "user_id"),
+                        ("pack_walks", "created_by")):
         await db[coll].delete_many({field: uid})
     await db.files.update_many({"owner_id": uid}, {"$set": {"is_deleted": True, "purged": True}})
     await db.dogs.delete_many({"owner_id": uid})

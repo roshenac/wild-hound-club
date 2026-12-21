@@ -593,6 +593,29 @@ export interface AdventureIn {
 export interface Adventure extends AdventureIn {
   id: string;
   created_at: string;
+  is_favourite: boolean;
+}
+
+export type WalkResponse = "in" | "maybe" | "out";
+
+export interface PackWalkIn {
+  title: string;
+  start_at: string;
+  meeting_point: string;
+  adventure_id: string | null;
+  note: string;
+}
+
+export interface PackWalk extends PackWalkIn {
+  id: string;
+  pack_id: string;
+  adventure_title: string;
+  created_by: string;
+  created_by_name: string;
+  is_mine: boolean;
+  my_response: WalkResponse | null;
+  replies: { user_id: string; first_name: string; response: WalkResponse }[];
+  cancelled: boolean;
 }
 
 export interface PackProfile {

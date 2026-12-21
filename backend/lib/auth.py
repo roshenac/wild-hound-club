@@ -1,5 +1,6 @@
 """Roles + the signed-in member. Roles are read from the database on every request,
 never from the token or the request body."""
+import asyncio
 
 import os
 from datetime import datetime, timezone
@@ -55,6 +56,9 @@ def _first_sign_in_facts(user_id: str) -> dict:
 PENDING_DELETION_ALLOWED = {("GET", "/api/me"), ("POST", "/api/me/restore"), ("GET", "/api/me/export")}
 
 
+_bg: set = set()  # keep background tasks referenced until done
+
+
 async def current_member(request: Request, user: dict = Depends(require_user)) -> dict:
     uid = user["user_id"]
     member = await db.users.find_one({"user_id": uid}, {"_id": 0})
@@ -75,6 +79,9 @@ async def current_member(request: Request, user: dict = Depends(require_user)) -
                 upsert=True, projection={"_id": 0}, return_document=ReturnDocument.AFTER)
         except DuplicateKeyError:
             member = await db.users.find_one({"user_id": uid}, {"_id": 0})
+        from lib.welcome import send_welcome  # new member: one friendly welcome email, in the background
+        _bg.add(t := asyncio.create_task(send_welcome(uid)))
+        t.add_done_callback(_bg.discard)
     if member.get("deletion_scheduled_for") and (request.method, request.url.path.rstrip("/")) not in PENDING_DELETION_ALLOWED:
         raise HTTPException(status_code=403, detail="This account is scheduled for deletion. Restore it from My Account to continue.")
     if member.get("env") != ENV:

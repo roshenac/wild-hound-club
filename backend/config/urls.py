@@ -4,6 +4,7 @@ from django.contrib.staticfiles.urls import staticfiles_urlpatterns
 from django.urls import path, re_path
 
 from apps.core.admin_auth import clerk_admin_login
+from apps.core.cron import urlpatterns as cron_urls
 
 from apps.accounts.views import urlpatterns as accounts_urls
 from apps.content.views import urlpatterns as content_urls
@@ -33,6 +34,7 @@ from apps.training.views import urlpatterns as training_urls
 
 urlpatterns = [
     *core_urls,
+    *cron_urls,
     *training_urls,
     *content_urls,
     *accounts_urls,

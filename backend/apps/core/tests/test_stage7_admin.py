@@ -112,3 +112,30 @@ def test_review_and_waitlist_actions_use_the_app_rules(client):
     client.post("/django-admin/data/waitlistentry/", {"action": "remove", "_selected_action": [w.id]})
     w.refresh_from_db()
     assert w.removed and w.removed_at
+
+
+def test_cron_webhooks_need_the_secret_ack_at_once_and_ignore_repeats(client, monkeypatch):
+    from apps.core import cron
+    monkeypatch.setenv("WEBHOOK_CRON_SECRET", "s" * 40)
+    ran = []
+    monkeypatch.setattr(cron, "_run", lambda name: ran.append(name))
+    monkeypatch.setattr(cron.threading, "Thread", lambda target, args, daemon, name: type("T", (), {"start": lambda self: target(*args)})())
+    cron._seen.clear()
+    ok = {"HTTP_AUTHORIZATION": "Bearer " + "s" * 40, "content_type": "application/json"}
+    assert client.post("/api/cron/reminders", {}, content_type="application/json").status_code == 401
+    assert client.post("/api/cron/reminders", {}, content_type="application/json", HTTP_AUTHORIZATION="Bearer wrong").status_code == 401
+    assert client.post("/api/cron/nope", {}, **ok).status_code == 404
+    assert client.post("/api/cron/reminders", "[1]", **ok).status_code == 400
+    r = client.post("/api/cron/reminders", {"run_id": "r1"}, **ok, HTTP_X_WEBHOOK_ID="r1")
+    assert (r.status_code, r.json()) == (202, {"accepted": True, "duplicate": False})
+    assert client.post("/api/cron/reminders", {}, **ok, HTTP_X_WEBHOOK_ID="r1").json()["duplicate"] is True
+    client.post("/api/cron/pods", {}, **ok, HTTP_X_WEBHOOK_ID="r2")
+    assert ran == ["reminders", "pods"]
+    monkeypatch.delenv("WEBHOOK_CRON_SECRET")
+    assert client.post("/api/cron/pods", {}, **ok, HTTP_X_WEBHOOK_ID="r3").status_code == 401  # no secret set: refuse
+
+
+def test_every_cron_job_runs_its_celery_task(monkeypatch):
+    from apps.core import cron
+    for name in cron.JOBS:
+        assert cron._task(name).name == cron.JOBS[name]

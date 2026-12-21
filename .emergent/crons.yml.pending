@@ -1,0 +1,38 @@
+crons:
+  # Wild Hound Club background jobs on the hosted app (Docker runs the same jobs with Celery beat instead).
+  # Times are UTC. Each job is idempotent and locked, so a late or repeated delivery is harmless.
+  - name: payment-retry
+    description: "Retries paid checkouts whose hand-over failed (skill unlock, membership, shop order)"
+    cron: "*/15 * * * *"
+    endpoint: "{{BASE_URL}}/api/cron/payments"
+    method: POST
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    enabled: true
+  - name: booking-reminders
+    description: "Emails members booked on a walk or assessment starting in the next 20-30 hours"
+    cron: "5 * * * *"
+    endpoint: "{{BASE_URL}}/api/cron/reminders"
+    method: POST
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    enabled: true
+  - name: pod-housekeeping
+    description: "Moves members out of under-filled pods at their start and keeps one open pod per skill"
+    cron: "25 * * * *"
+    endpoint: "{{BASE_URL}}/api/cron/pods"
+    method: POST
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    enabled: true
+  - name: pack-matching
+    description: "Drafts Find Your Pack groups on the 1st of each month for admins to approve"
+    cron: "40 */3 * * *"
+    endpoint: "{{BASE_URL}}/api/cron/matching"
+    method: POST
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    enabled: true
+  - name: account-purge
+    description: "Removes accounts after their 30-day deletion grace period and runs retention clean-up"
+    cron: "17 */6 * * *"
+    endpoint: "{{BASE_URL}}/api/cron/purge"
+    method: POST
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    enabled: true

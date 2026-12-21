@@ -30,7 +30,13 @@ OPEN = ["pending", "failed", "expired"]
 CURRENCY = "gbp"
 DEFAULT_DELIVERY_PENCE = 395
 TAX_DIGITAL, TAX_PHYSICAL = "full", "calc_only"
-CATALOG_IDS = {"whc_membership", "whc_skill_unlock"}
+CATALOG = [
+    {"emergent_product_id": "whc_membership", "name": "Wild Hound Club Membership", "tax_code": "txcd_10103001",
+     "prices": [{"lookup_key": "whc_membership_monthly", "amount": 3500, "currency": CURRENCY, "interval": "month"}]},
+    {"emergent_product_id": "whc_skill_unlock", "name": "Wild Hound Skill Unlock", "tax_code": "txcd_10302000",
+     "prices": [{"lookup_key": "whc_skill_unlock", "amount": 499, "currency": CURRENCY}]},
+]
+CATALOG_IDS = {e["emergent_product_id"] for e in CATALOG}
 LOOKUP = {"membership": "whc_membership_monthly", "skill_unlock": "whc_skill_unlock"}
 PRICE_PENCE = {"membership": 3500, "skill_unlock": 499}
 MEMBERSHIP_STATUS = {"active": "active", "trialing": "active", "past_due": "past_due", "unpaid": "past_due",
@@ -42,6 +48,40 @@ COLS = {f.column: f.attname for f in T._meta.concrete_fields}
 
 def now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def sync_catalog() -> None:
+    """Make sure the membership and skill-unlock products and prices exist in Stripe (test mode at start-up, as FastAPI)."""
+    products = {p.to_dict().get("metadata", {}).get("emergent_product_id"): p
+                for p in stripe.Product.list(active=True).auto_paging_iter()}
+    for entry in CATALOG:
+        product = products.get(entry["emergent_product_id"]) or stripe.Product.create(
+            name=entry["name"], tax_code=entry["tax_code"],
+            metadata={"managed_by": "emergent", "emergent_product_id": entry["emergent_product_id"]})
+        for p in entry["prices"]:
+            found = stripe.Price.list(lookup_keys=[p["lookup_key"]], active=True, limit=1).data
+            if found and found[0].product != product.id:
+                logger.error("lookup_key %s held by another product", p["lookup_key"])
+                continue
+            if found and (found[0].unit_amount != p["amount"] or found[0].currency != p["currency"]):
+                stripe.Price.modify(found[0].id, active=False)
+                found = []
+            if not found:
+                kw = dict(product=product.id, unit_amount=p["amount"], currency=p["currency"],
+                          lookup_key=p["lookup_key"], transfer_lookup_key=True)
+                if p.get("interval"):
+                    kw["recurring"] = {"interval": p["interval"]}
+                stripe.Price.create(**kw)
+
+
+def sync_catalog_on_startup() -> None:
+    if os.environ.get("STRIPE_MODE") == "live" or not os.environ.get("STRIPE_SECRET_KEY"):
+        return
+    stripe_ready()
+    try:
+        sync_catalog()
+    except stripe.StripeError as e:
+        logger.error("Stripe catalog sync failed: %s", e)
 
 
 def stripe_ready() -> None:

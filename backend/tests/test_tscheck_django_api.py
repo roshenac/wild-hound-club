@@ -1,7 +1,8 @@
 """Django-served API via the Vite proxy (localhost:3000/api)."""
 import subprocess, uuid, httpx, pytest
 
-BASE = "http://localhost:3000/api"
+import os
+BASE = os.environ.get("TS_BASE", "http://localhost:3000/api")
 
 def _tok(name, email, role):
     subprocess.run(["python", "tests/clerk_helper.py", email, role, name], cwd="/app/backend", capture_output=True)

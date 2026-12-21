@@ -1,0 +1,16 @@
+{
+  "name": "Wild Hound Club",
+  "short_name": "Wild Hound",
+  "description": "Dog-training progression, practice logs, rewards and hill walks.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FBF8EE",
+  "theme_color": "#1D3525",
+  "icons": [
+    { "src": "/api/brand/logo-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/api/brand/logo-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

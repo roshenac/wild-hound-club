@@ -1,0 +1,8 @@
+{"passed":4,"failed":0,"bugs":[],"action_items":[],"retest_needed":false,
+"notes":"Desktop header nav 'Shop' item not exercised (mobile form factor only). Admin emergency plan vet fields cleared after checks; TEST dogs deleted.",
+"checks":[
+{"criterion":"Card/plan vet sync + validation API","name":"test_tscheck_dog_health_sync.py","lane":"backend","status":"passed","evidence":"member PUT medical-card -> plan vet synced; plan PUT -> card vet_phone updated; vet_phone 'abc' -> 422, card unchanged"},
+{"criterion":"Shop top-level section, 6 nav items at 390px","name":"shop-top-level-nav-mobile","lane":"browser","status":"passed","evidence":"6 mobile nav items within 390px, /shop tabs Shop+My orders, orders route works, Explore tabs without Shop (via public preview URL)"},
+{"criterion":"Dog dialog health fields persist and two-way sync with medical card and emergency plan","name":"dog-health-two-way-sync","lane":"browser","status":"passed","evidence":"fields persist on reopen; Packing summary and emergency card show values; plan vet phone edit shows in dog dialog"},
+{"criterion":"Invalid vet phone rejected and highlighted","name":"dog-dialog-invalid-vet-phone","lane":"browser","status":"passed","evidence":"toast naming phone, aria-invalid=true, dialog stays open, dog intact; corrected value saves"}
+]}

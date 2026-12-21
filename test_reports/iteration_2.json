@@ -1,0 +1,6 @@
+{"passed":3,"failed":0,"bugs":[],"action_items":[],"retest_needed":false,
+"notes":"Backend lane not applicable (UI-only criteria). Clerk used for sign-in via saved sessions; Cloudflare challenge hit once from rapid reloads, passed on rerun. Desktop map not separately run; field-error ring is red box-shadow (border colour unchanged). Kinder saved state restored. Stripe/email/storage not exercised.",
+"checks":[
+{"criterion":"Admin tabs single scrollable row at 390px, no overlap","name":"admin-tabs-scroll-mobile","lane":"browser","status":"passed","evidence":"tabs height 32 (tab 25), scrollWidth 390; all 11 tabs open with panel y 452.5 >= tabs bottom 424.5"},
+{"criterion":"Field errors highlighted","name":"packing-field-error-highlight","lane":"browser","status":"passed","evidence":"toast 'Vet phone... highlighted field', aria-invalid=true with red ring, cleared on typing"},
+{"criterion":"Saved adventure pin orange with heart + legend","name":"map-saved-pin-highlight","lane":"browser","status":"passed","evidence":"fav pin bg rgb(194,65,12), legend Saved/Other, unsave removes fav pin, re-save restores"}]}

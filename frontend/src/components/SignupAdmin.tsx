@@ -1,0 +1,83 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { format } from "date-fns";
+import { Copy, Download, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { EmptyState, Panel } from "@/components/ui-kit";
+import { WaitlistMap } from "@/components/WaitlistMap";
+import { apiDelete, apiGet, apiPut, errorMessage } from "@/lib/api";
+import type { SignupAdmin as SignupAdminData, SignupStatus } from "@/lib/types";
+
+/** Admin: open/close new sign-ups and view the interest waiting list. */
+export function SignupAdmin() {
+  const qc = useQueryClient();
+  const { data, isError } = useQuery({ queryKey: ["admin-signups"], queryFn: () => apiGet<SignupAdminData>("/admin/signups") });
+  const refresh = async () => { await qc.invalidateQueries({ queryKey: ["admin-signups"] }); await qc.invalidateQueries({ queryKey: ["signup-status"] }); };
+  const toggle = useMutation({
+    mutationFn: (open: boolean) => apiPut<SignupStatus>("/admin/signups", { open }),
+    onSuccess: async (s) => { await refresh(); toast.success(s.open ? "Sign-ups are open" : "Sign-ups closed — new visitors see the waiting list"); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => apiDelete(`/admin/waitlist/${id}`),
+    onSuccess: async () => { await refresh(); await qc.invalidateQueries({ queryKey: ["admin-waitlist-map"] }); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const list = data?.waitlist ?? [];
+  const csv = () => {
+    const q = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const rows = [["Name", "Email", "Postcode", "Dogs", "Interests", "Joined", "Has account"],
+      ...list.map((w) => [w.name, w.email, w.postcode, w.dogs, w.interests, format(new Date(w.created_at), "yyyy-MM-dd"), w.has_account ? "yes" : "no"])];
+    const url = URL.createObjectURL(new Blob([rows.map((r) => r.map(q).join(",")).join("\n")], { type: "text/csv" }));
+    const a = document.createElement("a"); a.href = url; a.download = "wild-hound-waiting-list.csv"; a.click(); URL.revokeObjectURL(url);
+  };
+  return (
+    <Panel testId="admin-signups-panel">
+      <div className="flex flex-wrap items-start gap-4">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg font-semibold text-forest">New sign-ups</h2>
+          <p className="text-sm text-sage" data-testid="admin-signups-state">
+            {data ? (data.open ? "Open — anyone can create an account." : `Closed${data.closed_since ? ` since ${format(new Date(data.closed_since), "d MMM yyyy")}` : ""} — new visitors see the waiting list. Existing members and admins can still sign in.`) : "Loading…"}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${data?.open ? "bg-[#2E7D32] text-white" : "bg-brick text-white"}`} data-testid="admin-signups-badge">
+            {data ? (data.open ? "OPEN" : "CLOSED") : "…"}
+          </span>
+          <Button size="sm" variant={data?.open ? "outline" : "default"} disabled={!data || toggle.isPending}
+            onClick={() => data && (data.open ? window.confirm("Close new sign-ups? New visitors will see the waiting list instead.") : true) && toggle.mutate(!data.open)}
+            data-testid="admin-signups-toggle">
+            {toggle.isPending ? "Saving…" : data?.open ? "Close sign-ups" : "Open sign-ups"}
+          </Button>
+        </div>
+      </div>
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        <h3 className="font-semibold text-forest" data-testid="admin-waitlist-count">Waiting list ({list.length})</h3>
+        {list.length > 0 && (
+          <div className="ml-auto flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => { void navigator.clipboard.writeText(list.map((w) => w.email).join(", ")); toast.success("Emails copied"); }} data-testid="admin-waitlist-copy">
+              <Copy className="size-3.5" /> Copy emails
+            </Button>
+            <Button size="sm" variant="outline" onClick={csv} data-testid="admin-waitlist-csv"><Download className="size-3.5" /> Download CSV</Button>
+          </div>
+        )}
+      </div>
+      {list.length > 0 && <WaitlistMap />}
+      {isError && <EmptyState>Couldn't load the waiting list.</EmptyState>}
+      {data && list.length === 0 && <EmptyState testId="admin-waitlist-empty">Nobody on the waiting list yet.</EmptyState>}
+      <ul className="mt-2 grid gap-2">
+        {list.map((w) => (
+          <li key={w.id} className="flex items-start gap-3 rounded-xl border border-tan p-3 text-sm" data-testid={`admin-waitlist-${w.id}`}>
+            <div className="min-w-0 flex-1">
+              <b className="text-forest">{w.name}</b> <span className="text-sage">· {w.email}{w.postcode ? ` · ${w.postcode}` : ""}</span>
+              {w.has_account && <span className="ml-2 rounded-full bg-moss-soft px-2 py-0.5 text-[11px] font-semibold text-forest">Has an account</span>}
+              {(w.dogs || w.interests) && <p className="mt-0.5 text-xs text-sage">{[w.dogs, w.interests].filter(Boolean).join(" — ")}</p>}
+              <p className="text-[11px] text-sage">Joined {format(new Date(w.created_at), "d MMM yyyy")}</p>
+            </div>
+            <Button size="icon-sm" variant="ghost" aria-label={`Remove ${w.name}`} onClick={() => remove.mutate(w.id)} data-testid={`admin-waitlist-remove-${w.id}`}><Trash2 className="size-4" /></Button>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}

@@ -1,0 +1,116 @@
+{
+  "name": "Wild Hound Club",
+  "description": "Dog-training progression web app and adventure club; dog owners tracking skills and rewards on mobile/PWA and desktop.",
+  "build_now": "Choose the smallest useful set of features from the user's scope that delivers the fastest aha moment through a complete core workflow, honoring explicit user priorities.",
+  "tokens": {
+    "colors": {
+      "primary": "#1D3525",
+      "on-primary": "#ffffff",
+      "primary-container": "#EFE8D3",
+      "on-primary-container": "#1D3525",
+      "background": "#FBF8EE",
+      "surface": "#ffffff",
+      "surface-container": "#EFE8D3",
+      "on-surface": "#1D3525",
+      "on-surface-variant": "#5A675C",
+      "outline": "#8D9A8D",
+      "outline-variant": "#D9CEB4",
+      "error": "#9C2A2A",
+      "on-error": "#ffffff",
+      "error-container": "#FDE8E8",
+      "on-error-container": "#7A1C1C",
+      "success-container": "#E3EFE6",
+      "on-success-container": "#1D3525",
+      "warning-container": "#FAF0D7",
+      "on-warning-container": "#6E4E09",
+      "info-container": "#EAF1EE",
+      "on-info-container": "#1D3525",
+      "chart-1": "#1D3525",
+      "chart-2": "#8C6A38",
+      "chart-3": "#2D5A3D",
+      "chart-4": "#A84E32"
+    },
+    "typography": {
+      "headline-lg": {"fontFamily": "Lora", "fontSize": "24px", "fontWeight": 600, "lineHeight": 1.25},
+      "headline-md": {"fontFamily": "Lora", "fontSize": "18px", "fontWeight": 600, "lineHeight": 1.35},
+      "body-md": {"fontFamily": "Instrument Sans", "fontSize": "14px", "fontWeight": 400, "lineHeight": 1.5},
+      "label-lg": {"fontFamily": "Instrument Sans", "fontSize": "14px", "fontWeight": 500, "lineHeight": 1.4},
+      "label-md": {"fontFamily": "Instrument Sans", "fontSize": "12px", "fontWeight": 500, "lineHeight": 1.4},
+      "number-lg": {"fontFamily": "Lora", "fontSize": "28px", "fontWeight": 600, "lineHeight": 1.2, "fontFeature": "tnum"},
+      "body-lg": {"fontFamily": "Instrument Sans", "fontSize": "16px", "fontWeight": 400, "lineHeight": 1.6},
+      "display-lg": {"fontFamily": "Lora", "fontSize": "36px", "fontWeight": 600, "lineHeight": 1.15}
+    },
+    "rounded": {"sm": "6px", "md": "10px", "lg": "14px", "full": "9999px"},
+    "spacing": {"base": "4px", "sm": "8px", "md": "16px", "lg": "24px", "xl": "32px", "control": "40px", "row": "48px", "content-max": "1120px"},
+    "components": {
+      "button-primary": {"backgroundColor": "{colors.primary}", "textColor": "{colors.on-primary}", "rounded": "{rounded.md}", "height": "{spacing.control}"},
+      "button-secondary": {"backgroundColor": "{colors.surface}", "textColor": "{colors.on-surface}", "rounded": "{rounded.md}", "height": "{spacing.control}"},
+      "input": {"backgroundColor": "{colors.surface}", "textColor": "{colors.on-surface}", "rounded": "{rounded.md}", "height": "{spacing.control}"},
+      "nav-item-active": {"backgroundColor": "{colors.primary-container}", "textColor": "{colors.on-primary-container}", "rounded": "{rounded.md}"},
+      "table-header": {"backgroundColor": "{colors.surface-container}", "textColor": "{colors.on-surface-variant}", "height": "40px"},
+      "table-row": {"backgroundColor": "{colors.surface}", "textColor": "{colors.on-surface}", "height": "{spacing.row}"},
+      "badge-status": {"backgroundColor": "{colors.surface-container}", "textColor": "{colors.primary}", "rounded": "{rounded.full}"}
+    }
+  },
+  "guidelines": {
+    "overview": [
+      "Category: Pet training & wellness; sub-category: outdoor adventure dog-training club and progression platform.",
+      "Users and usage: Dog owners checking trail ranks and skills on mobile phones outdoors/at home, and admins managing member roles on desktop.",
+      "What suits it: Natural outdoor aesthetic, tactile cream cards with tan borders, crisp serif headers, clear 6-tab mobile bottom nav and adapted desktop top nav.",
+      "Concept: Trail Explorer Field Guide — timber badges, warm parchment cards, rank trail progress, and clean trail markings. Brand moment: Dark forest green masthead badge with cream warm canvas.",
+      "User choices: Primary #1D3525 (Dark Forest Green), warm cream #EFE8D3, Lora serif headings, Instrument Sans body, 14px rounded cards, thin tan borders (#D9CEB4), exact 6-item nav (Home, Skills, Rewards, Booking, Logged, About), dog switcher in header.",
+      "This design is deliberate: its fonts, colours, flat surfaces, spacing and calm motion take precedence over generic visual defaults."
+    ],
+    "colors": [
+      "Brand primary is Dark Forest Green #1D3525 paired with warm cream #EFE8D3 accents and warm parchment canvas #FBF8EE; grey is olive-sage neutral #5A675C.",
+      "The primary marks the main action, active tabs, selected dog and key metrics; cards rest on warm white #ffffff with #D9CEB4 subtle borders.",
+      "Statuses: Unlocked/Completed uses success-container (#E3EFE6) with #1D3525; In Progress uses warning-container (#FAF0D7) with #6E4E09; Locked/Not Started uses surface-container (#EFE8D3) or muted red #9C2A2A on #FDE8E8 for Monthly Skill highlight."
+    ],
+    "typography": [
+      "Lora from Google Fonts for brand headers, page titles, and hero numbers giving a heritage field-guide authority; Instrument Sans at 400, 500, 600 for clean readable UI on screens.",
+      "Labels 12px uppercase tracking in on-surface-variant for stat cards (USER, TRAIL DOG RANK, TOTAL POINTS, SKILLS UNLOCKED). UK date format (DD/MM/YYYY) and GBP (£) currency."
+    ],
+    "layout": [
+      "Navigation: On mobile, fixed bottom navigation with 6 items (Home, Skills, Rewards, Booking, Logged, About). On desktop, sticky top bar with logo, horizontal nav links, dog switcher pill, and account menu.",
+      "Content width up to 1120px; page headers feature serif title with rank & points pill chips below; 14px card radius with 1px #D9CEB4 border and 16px padding.",
+      "Breakpoints: mobile (<768px) with bottom nav and stacked cards; desktop (>=1024px) with multi-column grids (2-col stats, 2-col skill cards) and top nav."
+    ],
+    "elevation_and_depth": [
+      "Flat natural depth: cards use 1px #D9CEB4 outline borders on soft #FBF8EE background; no heavy dropshadows; dialogs and popovers use light ambient shadow (0 4px 20px rgba(29,53,37,0.08))."
+    ],
+    "shapes": [
+      "14px rounded corners for main cards and skill blocks; 10px for buttons and inputs; fully rounded pills for status chips, rank badges, and dog switcher."
+    ],
+    "components": [
+      "States: hover deepens cream tints, focus shows a 2px #1D3525 ring, disabled buttons turn subtle beige-grey.",
+      "Names: Dog names with breed and age displayed prominently; dog switcher allows seamless switching between pets.",
+      "Tables: Clean list for admin member management with role dropdown and membership badge.",
+      "Status pills: Distinct chips for 'Rank: No Rank Yet', 'Points: 0 pts', 'NOT STARTED', 'LOCKED', and 'COMPLETED'.",
+      "Inputs: Labeled with warm cream borders, dark forest green focus ring.",
+      "Filter bars: Filter skills by category (Foundation, Trail, Recall, Adventure) with clickable pill tabs.",
+      "Key numbers: 4-tile grid (User, Trail Dog Rank, Total Points, Skills Unlocked x/14) with uppercase labels and bold serif figures.",
+      "Signature: 1) Trail Progress Bar with milestone ticks towards next rank (e.g. 75 pts to Trail Dog Starter). 2) Current Monthly Skill Card highlighted with muted brick outline and 'Unlock Skill (+10 pts)'. 3) Dog Switcher header pill showing dog avatar and name with quick-add action."
+    ],
+    "dos_and_donts": [
+      "Do: Keep the heritage outdoor adventure feeling; use Lora for headings and Instrument Sans for UI; keep the exact 6-tab navigation; provide quick feedback when switching dogs.",
+      "Don't: Never use cold blue SaaS dashboard styling, purple gradients, generic corporate cards, or harsh black backgrounds."
+    ]
+  },
+  "screens": [
+    "In build order; screen 1 is what the main user sees after signing in.",
+    "1. `/` Progress Overview (Home): Dog owners; answers \"Where does my dog stand on the trail today?\"; dog switcher, 4-stat metrics (User, Rank, Points, Skills Unlocked), Trail Dog Starter progress bar, Current Monthly Skill spotlight card, unlocked skills list, and recent activity log; main action 'Unlock Skill (+10 pts)'.",
+    "2. `/skills` Skills Overview: Dog owners; answers \"Which skills has my dog mastered and what is locked?\"; category filters, 14 skill progression cards with status badges (Locked, Not Started, Mastered) and point rewards; main action 'View Skill'.",
+    "3. `/dogs` Dogs Management: Dog owners; answers \"Which dogs are enrolled in my pack?\"; list of dog profile cards (photo, name, breed, date of birth, current rank), active toggle; main action 'Add New Dog'.",
+    "4. `/account` My Account: Dog owners; answers \"What is my membership and account status?\"; member profile details, active plan badge (Trail Club Member), payment method summary, notification preferences; main action 'Edit Profile'.",
+    "5. `/admin/members` Admin Members: Club administrators; answers \"Who are the registered members and what are their roles?\"; searchable members table, filter by role/status, role assignment (Owner, Trainer, Member), dog counts; main action 'Invite Member'.",
+    "6. `/rewards` Rewards & Milestones: Dog owners; answers \"What trail rewards can my dog earn?\"; Trail Reward Journey card, milestone progress line, badge collection locker; main action 'View Reward Details'."
+  ],
+  "first_run": [
+    "Demo data: 3 registered dogs ('Barnaby' Golden Retriever, 'Luna' Border Collie, 'Buster' Springer Spaniel), 14 standard club skills with 3 unlocked for Barnaby (Loose Lead Walking, Trail Recall, Focus on Handler), 45 reward points earned towards 'Trail Dog Starter' (75 pts target), and 1 admin user with 4 club members; UK format (£ and DD/MM/YYYY).",
+    "The sign-in page shows the Wild Hound Club badge, dark forest green branding, and themed Clerk authentication form."
+  ],
+  "customer_pages": [
+    "Public booking and about page for prospective members exploring Wild Hound Club trail workshops.",
+    "Trust from checkable facts: Lake District & Peak District UK trail hubs, accredited positive-reinforcement trainers, and direct club WhatsApp contact."
+  ]
+}

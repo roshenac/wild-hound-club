@@ -1,0 +1,62 @@
+"""Sign-up switch + interest waiting list (used while new sign-ups are closed)."""
+from typing import Optional
+
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+from models.core import UTCDateTime
+
+
+class SignupStatus(BaseModel):
+    open: bool
+
+
+class WaitlistIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    email: EmailStr
+    postcode: str = Field("", max_length=10)
+    dogs: str = Field("", max_length=200)  # e.g. "Bramble, 2yo spaniel"
+    interests: str = Field("", max_length=500)
+
+    @field_validator("name", "postcode", "dogs", "interests")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        return v.strip()
+
+
+class WaitlistOut(BaseModel):
+    ok: bool
+    already: bool = False
+
+
+class WaitlistEntry(BaseModel):
+    id: str
+    name: str
+    email: str
+    postcode: str = ""
+    dogs: str = ""
+    interests: str = ""
+    created_at: UTCDateTime
+    has_account: bool = False
+
+
+class WaitlistArea(BaseModel):
+    district: str  # postcode district, e.g. "S10"
+    lat: float
+    lng: float
+    count: int  # people on the list in this district
+    nearby: int  # people on the list within PACK_RADIUS_KM (incl. this district)
+    pack_ready: bool  # enough people nearby to start a pack
+    names: list[str]
+
+
+class WaitlistMap(BaseModel):
+    areas: list[WaitlistArea]
+    unplaced: int  # entries with no or unknown postcode
+    radius_km: int
+    min_pack: int
+
+
+class SignupAdmin(BaseModel):
+    open: bool
+    waitlist: list[WaitlistEntry]
+    closed_since: Optional[UTCDateTime] = None

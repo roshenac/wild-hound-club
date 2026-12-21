@@ -1,0 +1,256 @@
+import { useState } from "react";
+import { SignupAdmin } from "@/components/SignupAdmin";
+import { StuckPayments } from "@/components/StuckPayments";
+import { Link, Navigate } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { format } from "date-fns";
+import { ArrowLeft, Search, Users } from "lucide-react";
+import { toast } from "sonner";
+import { BrandMark } from "@/components/BrandMark";
+import { DogAvatar } from "@/components/DogAvatar";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { EmptyState, Panel } from "@/components/ui-kit";
+import { AdminPods, AdminReports } from "@/pages/AdminPods";
+import { AdminApprovals, AdminSkills, UnlockSkill } from "@/pages/AdminTraining";
+import { AdminRewards } from "@/pages/AdminRewards";
+import { AdminContent } from "@/pages/AdminContent";
+import { AdminInsights } from "@/pages/AdminInsights";
+import { AdminShop } from "@/pages/AdminShop";
+import { AdminEvents } from "@/pages/AdminEvents";
+import { AdminCommunity } from "@/pages/AdminCommunity";
+import { apiGet, apiPatch, apiPut, errorMessage } from "@/lib/api";
+import { dogAge, useConfig, useMe } from "@/lib/hooks";
+import type { AppConfig, Dog, MemberRow, MembersResponse, SkillRef } from "@/lib/types";
+
+function MemberDogs({ member, onClose }: { member: MemberRow | null; onClose: () => void }) {
+  const { data: dogs } = useQuery({
+    queryKey: ["admin-member-dogs", member?.user_id],
+    queryFn: () => apiGet<Dog[]>(`/admin/members/${member!.user_id}/dogs`),
+    enabled: !!member,
+  });
+  return (
+    <Sheet open={!!member} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent data-testid="admin-member-sheet">
+        <SheetHeader>
+          <SheetTitle className="font-heading text-forest">{member ? [member.first_name, member.last_name].filter(Boolean).join(" ") || member.email : ""}</SheetTitle>
+          <SheetDescription>{member?.email}</SheetDescription>
+        </SheetHeader>
+        <div className="grid gap-3 px-4">
+          {dogs?.length === 0 && <EmptyState>No dogs registered.</EmptyState>}
+          {dogs?.map((d) => (
+            <div key={d.id} className="rounded-xl border border-tan p-3" data-testid={`admin-dog-${d.id}`}>
+              <div className="flex items-center gap-3">
+                <DogAvatar dog={d} className="size-11" />
+                <div>
+                  <div className="font-medium text-forest">{d.name}</div>
+                  <div className="text-xs text-sage">
+                    {d.breed || "Breed not set"} · {dogAge(d.date_of_birth)}
+                  </div>
+                </div>
+              </div>
+              <UnlockSkill dogId={d.id} />
+            </div>
+          ))}
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function MonthlySkill({ cfg }: { cfg: AppConfig | undefined }) {
+  const qc = useQueryClient();
+  const { data: skills } = useQuery({ queryKey: ["skills"], queryFn: () => apiGet<SkillRef[]>("/skills") });
+  const set = useMutation({
+    mutationFn: (slug: string) => apiPut<AppConfig>("/admin/config/monthly-skill", { slug }),
+    onSuccess: (c) => {
+      qc.setQueryData(["config"], c);
+      void qc.invalidateQueries({ queryKey: ["overview"] });
+      toast.success("Monthly skill updated");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const names = Object.fromEntries((skills ?? []).map((s) => [s.slug, s.name]));
+  return (
+    <Panel title="Current Monthly Skill" testId="admin-monthly-skill">
+      {skills ? (
+        <Select value={cfg?.monthly_skill_slug ?? ""} onValueChange={(v: string) => set.mutate(v)}>
+          <SelectTrigger className="w-full sm:w-80" data-testid="admin-monthly-skill-select">
+            <SelectValue>{(v) => names[v as string] ?? "Choose a skill"}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {skills.map((s) => (
+              <SelectItem key={s.slug} value={s.slug} data-testid={`admin-monthly-skill-option-${s.slug}`}>
+                {s.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : (
+        <p className="text-sm text-sage">Currently: {cfg?.monthly_skill_slug ?? "—"}</p>
+      )}
+    </Panel>
+  );
+}
+
+export default function Admin() {
+  const { data: me, isLoading: meLoading } = useMe();
+  const { data: cfg } = useConfig();
+  const qc = useQueryClient();
+  const [q, setQ] = useState("");
+  const [viewing, setViewing] = useState<MemberRow | null>(null);
+  const isAdmin = me?.role === "admin";
+  const { data, isError } = useQuery({
+    queryKey: ["admin-members"],
+    queryFn: () => apiGet<MembersResponse>("/admin/members"),
+    enabled: isAdmin,
+  });
+
+  const setRole = useMutation({
+    mutationFn: ({ id, role }: { id: string; role: string }) => apiPatch(`/admin/members/${id}/role`, { role }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["admin-members"] });
+      toast.success("Role updated");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
+  if (!meLoading && me && !isAdmin) return <Navigate to="/" replace />;
+
+  const rows = (data?.members ?? []).filter((m) =>
+    `${m.first_name} ${m.last_name} ${m.email}`.toLowerCase().includes(q.toLowerCase()),
+  );
+  const active = data?.members.filter((m) => m.membership_status === "active").length ?? 0;
+
+  return (
+    <div className="min-h-dvh bg-canvas">
+      <header className="border-b border-tan bg-forest text-cream">
+        <div className="mx-auto flex h-16 max-w-[1120px] items-center gap-3 px-4 md:px-6">
+          <BrandMark className="bg-cream text-forest" />
+          <span className="font-heading text-lg">Wild Hound Club · Admin</span>
+          <Link to="/" className="ml-auto inline-flex items-center gap-1.5 text-sm text-cream/80 hover:text-cream" data-testid="admin-back-to-app-link">
+            <ArrowLeft className="size-4" /> Back to app
+          </Link>
+        </div>
+      </header>
+      <main className="mx-auto grid max-w-[1120px] grid-cols-[minmax(0,1fr)] gap-5 px-4 py-6 md:px-6">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Panel>
+            <div className="text-[11px] tracking-[0.08em] text-sage uppercase">Registered members</div>
+            <div className="font-serif-num text-3xl text-forest" data-testid="admin-stat-members">
+              {data?.members.length ?? "—"}
+            </div>
+          </Panel>
+          <Panel>
+            <div className="text-[11px] tracking-[0.08em] text-sage uppercase">Active subscriptions</div>
+            <div className="font-serif-num text-3xl text-forest" data-testid="admin-stat-active">
+              {data ? active : "—"}
+            </div>
+          </Panel>
+          <Panel>
+            <div className="text-[11px] tracking-[0.08em] text-sage uppercase">Dogs registered</div>
+            <div className="font-serif-num text-3xl text-forest" data-testid="admin-stat-dogs">
+              {data?.members.reduce((n, m) => n + m.dog_count, 0) ?? "—"}
+            </div>
+          </Panel>
+        </div>
+
+        <StuckPayments />
+        <Tabs defaultValue="members" className="min-w-0">
+          <div className="-mx-4 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:px-0">
+          <TabsList className="h-auto w-max flex-nowrap lg:w-auto lg:flex-wrap" data-testid="admin-tabs">
+            <TabsTrigger value="members" data-testid="admin-tab-members">Members</TabsTrigger>
+            <TabsTrigger value="pods" data-testid="admin-tab-pods">Training Pods</TabsTrigger>
+            <TabsTrigger value="insights" data-testid="admin-tab-insights">Reports</TabsTrigger>
+            <TabsTrigger value="reports" data-testid="admin-tab-reports">Moderation</TabsTrigger>
+            <TabsTrigger value="approvals" data-testid="admin-tab-approvals">Approvals</TabsTrigger>
+            <TabsTrigger value="training" data-testid="admin-tab-training">Training</TabsTrigger>
+            <TabsTrigger value="rewards" data-testid="admin-tab-rewards">Rewards</TabsTrigger>
+            <TabsTrigger value="events" data-testid="admin-tab-events">Walks &amp; assessments</TabsTrigger>
+            <TabsTrigger value="community" data-testid="admin-tab-community">Packs &amp; adventures</TabsTrigger>
+            <TabsTrigger value="shop" data-testid="admin-tab-shop">Shop</TabsTrigger>
+            <TabsTrigger value="content" data-testid="admin-tab-content">Content &amp; files</TabsTrigger>
+          </TabsList>
+          </div>
+          <TabsContent value="pods" className="mt-4"><AdminPods /></TabsContent>
+          <TabsContent value="insights" className="mt-4"><AdminInsights /></TabsContent>
+          <TabsContent value="content" className="mt-4"><AdminContent /></TabsContent>
+          <TabsContent value="shop" className="mt-4"><AdminShop /></TabsContent>
+          <TabsContent value="events" className="mt-4"><AdminEvents /></TabsContent>
+          <TabsContent value="community" className="mt-4"><AdminCommunity /></TabsContent>
+          <TabsContent value="reports" className="mt-4"><AdminReports /></TabsContent>
+          <TabsContent value="approvals" className="mt-4"><AdminApprovals /></TabsContent>
+          <TabsContent value="rewards" className="mt-4"><AdminRewards /></TabsContent>
+          <TabsContent value="training" className="mt-4 grid gap-4"><MonthlySkill cfg={cfg} /><AdminSkills /></TabsContent>
+          <TabsContent value="members" className="mt-4">
+            <div className="mb-4"><SignupAdmin /></div>
+        <Panel testId="admin-members-panel">
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <h2 className="flex items-center gap-2 text-lg font-semibold text-forest">
+              <Users className="size-5" /> Members
+            </h2>
+            <div className="relative ml-auto w-full sm:w-64">
+              <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-sage" />
+              <Input className="pl-8" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} data-testid="admin-members-search" />
+            </div>
+          </div>
+          {isError && <EmptyState>Members couldn't load.</EmptyState>}
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-cream/60">
+                <TableHead>Member</TableHead>
+                <TableHead>Joined</TableHead>
+                <TableHead>Membership</TableHead>
+                <TableHead>Dogs</TableHead>
+                <TableHead>Role</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((m) => (
+                <TableRow key={m.user_id} data-testid={`admin-member-row-${m.user_id}`}>
+                  <TableCell>
+                    <button className="text-left hover:underline" onClick={() => setViewing(m)} data-testid={`admin-member-open-${m.user_id}`}>
+                      <div className="font-medium text-forest">{[m.first_name, m.last_name].filter(Boolean).join(" ") || "—"}</div>
+                      <div className="text-xs text-sage">{m.email}</div>
+                    </button>
+                  </TableCell>
+                  <TableCell className="text-sm text-sage">{m.created_at ? format(new Date(m.created_at), "dd/MM/yyyy") : "—"}</TableCell>
+                  <TableCell>
+                    <span className="rounded-full bg-cream px-2.5 py-0.5 text-xs font-semibold text-forest">{m.membership_status === "active" ? "Active" : "None"}</span>
+                    {m.deletion_scheduled_for && (
+                      <span className="ml-1.5 rounded-full bg-destructive/10 px-2.5 py-0.5 text-xs font-semibold text-destructive" data-testid={`admin-member-deletion-${m.user_id}`}>
+                        Deleting {format(new Date(m.deletion_scheduled_for), "dd/MM")}
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell>{m.dog_count}</TableCell>
+                  <TableCell>
+                    <Select value={m.role} onValueChange={(v: string) => setRole.mutate({ id: m.user_id, role: v })}>
+                      <SelectTrigger size="sm" className="w-28" data-testid={`admin-member-role-${m.user_id}`}>
+                        <SelectValue>{(v) => (v === "admin" ? "Admin" : "Member")}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {data?.roles.map((r) => (
+                          <SelectItem key={r} value={r}>
+                            {r === "admin" ? "Admin" : "Member"}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Panel>
+          </TabsContent>
+        </Tabs>
+        <p className="text-xs text-sage italic">Refunds and subscription changes are made in your Stripe Dashboard.</p>
+      </main>
+      <MemberDogs member={viewing} onClose={() => setViewing(null)} />
+    </div>
+  );
+}

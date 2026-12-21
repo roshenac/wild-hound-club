@@ -1,0 +1,128 @@
+{
+ "loose-lead-legends": {
+  "levels": {
+   "1": "Quiet path or garden. Reward every 2-3 steps of slack lead. Stop instantly if lead tightens. Keep to 3-5 minutes.",
+   "2": "Practise around 1-2 mild distractions (bench, bush, bin). Add start/stop and a couple of turns.",
+   "3": "Walk a short town route or park loop with multiple distractions. Reward for staying slack during each distraction.",
+   "4": "Dog walks for 5+ minutes on a loose lead with minimal corrections, including start/stop/turns and 2+ distractions (livestock gate, walker, muddy patch)."
+  },
+  "stretch": "Dog switches sides or drops behind on cue to navigate tight trails."
+ },
+ "reliable-recalls": {
+  "levels": {
+   "1": "Enclosed area, call from 3-5m. Reward big every time. End before they lose interest.",
+   "2": "10-15m distance on a long line. Add mild distraction (treat on ground before recall).",
+   "3": "3 recalls during a walk - vary distance and rewards. Mix in play rewards.",
+   "4": "Dog returns on first cue from 15m+ away across mild distractions (sniffing, stream, another dog 30m away)."
+  },
+  "stretch": "Recall away from mid-play or prey interest."
+ },
+ "downstay-masters": {
+  "levels": {
+   "1": "Practise 5-second down-stays at your side. Release before they move.",
+   "2": "Increase to 15-20 seconds. Take 1-2 steps away.",
+   "3": "Down-stay at a park bench for 30 seconds.",
+   "4": "Off-lead down-stay for 2 minutes while handler walks 10+ metres away to check a trail, open a gate, or take a break."
+  },
+  "stretch": "Hold position while other hikers or dogs pass."
+ },
+ "close-and-behind": {
+  "levels": {
+   "1": "Reward for walking \"close\" at your side for 5-10 steps.",
+   "2": "Add \"behind\" for 3-5 steps before gates or narrow spots.",
+   "3": "Use \"close\" or \"behind\" in 3 different walk situations.",
+   "4": "Dog walks at heel or behind for 30+ seconds off-lead on narrow or technical terrain when cued."
+  },
+  "stretch": "Maintains position through distractions or during rest breaks."
+ },
+ "livestock-calm": {
+  "levels": {
+   "1": "From 30m away, reward calm looking at livestock.",
+   "2": "Reduce to 15-20m, rewarding focus on you.",
+   "3": "Walk parallel to a fence with sheep in view.",
+   "4": "Dog remains calm and under control on-lead within 20m of visible livestock with no barking, lunging, or spinning."
+  },
+  "stretch": "Calm behaviour while off-lead but on a long line, showing default disengagement."
+ },
+ "polite-passes-dogs": {
+  "levels": {
+   "1": "Start 20m away, reward calm watching.",
+   "2": "Practise at ~10m distance. Add \"let's go\" as you pass.",
+   "3": "Pass 3 dogs calmly on separate occasions.",
+   "4": "Pass another dog calmly within 2m without barking, lunging, or fixating."
+  },
+  "stretch": "Dog disengages on their own after the pass."
+ },
+ "polite-passes-people": {
+  "levels": {
+   "1": "Pass a stationary person calmly.",
+   "2": "Pass a moving person at walking speed.",
+   "3": "Pass a group of people or a runner calmly.",
+   "4": "Dog calmly passes people (solo, kids, runners, people with food or gear) without jumping, barking, or excessive interest."
+  },
+  "stretch": "Dog holds a loose-lead sit or down at the side while people pass."
+ },
+ "food-manners": {
+  "levels": {
+   "1": "Teach \"leave it\" with treats in hand.",
+   "2": "Practise with treats on the floor.",
+   "3": "Walk past a picnic spot and reward ignoring.",
+   "4": "Walk past discarded food, wrappers, or lunch bags without grabbing or needing a correction."
+  },
+  "stretch": "Dog can be cued to ignore food left out at a rest stop or on a table at a cafe/pub."
+ },
+ "settle-and-wait": {
+  "levels": {
+   "1": "Teach settle for 30 seconds at home.",
+   "2": "Increase to 1-2 minutes in a quiet public space.",
+   "3": "Settle at a coffee stop for 3 minutes.",
+   "4": "Lie down and stay settled for 5 minutes at a trail rest stop with minimal fidgeting."
+  },
+  "stretch": "Dog settles at a pub or cafe during a meal."
+ },
+ "emergency-stop-check-in": {
+  "levels": {
+   "1": "On-lead, stop moving and reward when dog stops with you.",
+   "2": "Stop from 2-3m away on long line.",
+   "3": "Stop mid-trail from a short trot.",
+   "4": "Dog stops or checks in within 3 seconds of cue at 10-20m."
+  },
+  "stretch": "Dog stops at speed mid-run or mid-chase when cued."
+ },
+ "crate-or-car-calm": {
+  "levels": {
+   "1": "Reward calm entry to crate/car.",
+   "2": "Close door for 1-2 minutes quietly.",
+   "3": "Short wait in car post-walk.",
+   "4": "Load into car/crate without lifting and stay calm for 5+ minutes post-hike."
+  },
+  "stretch": "Dog stays calm in the car while you go grab a coffee or gear."
+ },
+ "handling-and-vet-confidence": {
+  "levels": {
+   "1": "Handle paws, ears, tail for 5 seconds each.",
+   "2": "Add harness adjustment and gentle brush.",
+   "3": "Simulate quick first-aid check.",
+   "4": "Tolerate paws wiped, burrs removed, harness adjusted, or first-aid check without mouthing or wriggling."
+  },
+  "stretch": "Dog allows another person to do a check while you're present."
+ },
+ "muzzle-training": {
+  "levels": {
+   "1": "Feed treats through muzzle without fastening.",
+   "2": "Fasten for 5-10 seconds with reward.",
+   "3": "Short walk wearing muzzle.",
+   "4": "Wear muzzle for 15 minutes on a walk without stress signs."
+  },
+  "stretch": "Dog wears muzzle on a full walk, during training or travel, with neutral or happy engagement."
+ },
+ "trail-etiquette-pro": {
+  "levels": {
+   "1": "Start on loose lead, reward staying on path.",
+   "2": "Practise responding to \"this way\" twice per walk.",
+   "3": "Maintain calm on a busy trail.",
+   "4": "Stay on path, respond to cues, and avoid barking/straying during a 1+ hour walk."
+  },
+  "stretch": "Dog follows informal directions like \"wait there\", \"this way\", \"go on\" across mixed terrain and distractions."
+ }
+}

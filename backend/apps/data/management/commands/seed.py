@@ -13,8 +13,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.data.models import Adventure, AppConfig, Milestone, ShopProduct, ShopProductSize, Skill
-from lib.seed import CONFIG, LEVEL_FOCUS, MILESTONES, PLACEHOLDER, SKILLS, STAGES, WALKS_FILE, _sentences
-from lib.shop_catalogue import MERCH_V2, PATCH_PENCE, PATCH_STOCK
+from apps.data.catalogue.seed_data import CONFIG, LEVEL_FOCUS, MILESTONES, PLACEHOLDER, SKILLS, STAGES, WALKS_FILE, _sentences
+from apps.data.catalogue.shop_catalogue import MERCH_V2, PATCH_PENCE, PATCH_STOCK
 
 BACKEND = Path(__file__).resolve().parents[4]
 SKILL_CONTENT = BACKEND / "assets" / "skill_content.json"

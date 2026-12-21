@@ -578,3 +578,12 @@ exactly-once through the shared `payment_transactions` claim, so either app can 
   The Django backend is built on Django 6.1 (database-level ON DELETE in 77 model fields), which needs Python 3.12+.
   So it cannot run inside the hosted backend process as is. Options put to the user (see the latest summary).
 - FastAPI, SQLAlchemy and Alembic are NOT removed: they still serve the public preview and are the rollback.
+
+## Stage 8 — cut-over (preview) DONE
+- Moved to Django 5.2 LTS (Python 3.11 hosting). Django 6.1-only DB-level delete rules reproduced in
+  apps/core/db (fields + backend); fresh-database schema proof identical; 83 tests; parity 872/872; job parity identical.
+- backend/server.py now serves Django (config.settings.hosted); emergent email + storage backends; /health;
+  .emergent/crons.yml active; Django Admin under /api/django-admin/. Testing agent regression passed.
+- Removed: FastAPI server/routers/lib/orm/alembic, emailer/storage/clerk_auth/seed modules, FastAPI-era tests, parity
+  harnesses; fastapi, sqlalchemy, asyncpg, alembic, emergentintegrations uninstalled. Tag `pre-fastapi-removal`.
+- Production untouched (needs a publish, with your approval).

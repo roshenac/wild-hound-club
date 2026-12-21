@@ -1,6 +1,6 @@
 # Wild Hound Club — SPEC (Phases 1–3, Training Pods and Phase 6 admin/launch built)
 
-Dog-training progression PWA. Stack: FastAPI + PostgreSQL (SQLAlchemy 2.0 async + asyncpg, Alembic) backend, Vite/React 19/TS frontend,
+Dog-training progression PWA. Stack: Django 5.2 LTS + PostgreSQL (Django ORM, Django migrations) backend, Vite/React 19/TS frontend,
 Emergent-managed Clerk sign-in (email + password, email verification, password reset), Emergent object storage (dog photos).
 Mock-up reference: 5 PDFs (Progress Overview, Skills Overview, Points & Rewards, Booking Overview, Logged Skills).
 
@@ -194,17 +194,18 @@ Unlock purchases, Stripe, membership codes, bookings, assessments, merch shop, c
 - Waitlist welcome email: new entries only (not updates) get "You're on the Wild Hound Club waiting list" (lib/mailers.send_waitlist_welcome, background, idempotency whc-waitlist-<id>, sets welcome_sent_at).
 - Waitlist map: GET /api/admin/waitlist/map → areas by postcode district (postcodes.io via community.postcode_point, cached) with count, nearby (within 15 km) and pack_ready (≥ MIN_PACK 2); unplaced count. components/WaitlistMap.tsx in the Admin "New sign-ups" panel (gold = could form a pack), auto-fits to markers.
 
-## Backend migration to Django (IN PROGRESS — see memory/django_migration/PROGRESS.md)
-- The live API is still FastAPI (backend/server.py). Django 6.1 + DRF is being built alongside it stage by stage:
-  Stage 0 done (apps/data models = the same 48 tables, Django migration faked onto the preview DB, `manage.py seed`).
-  Stage 1 done (sign-in, roles, errors, rate limits, settings, files; live R2 + Resend checked).
-  Stage 2 done: My Account, dogs and photos, export, delete/restore, purge (`manage.py purge_accounts`), admin members
-  and roles (apps/accounts). Retention rules: memory/django_migration/RETENTION.md.
-- Docker (Django stack): DOCKER.md; docker-compose.yml + override (dev) + prod; Celery worker/beat (config/celery.py).
-- Local dev routing: frontend/django-routes.json sends migrated paths to Django :8002. Delete it to roll back to FastAPI.
-  Existing files: `manage.py copy_legacy_storage` copies them from the old storage.
-- Django: Python 3.13 venv /app/.venv-django; `cd backend && ../.venv-django/bin/python manage.py ...`;
-  tests `../.venv-django/bin/pytest -c pytest-django.ini`.
+## Backend: Django (migration from FastAPI complete — history in memory/django_migration/PROGRESS.md)
+- backend/server.py is the hosted ASGI entry (`uvicorn server:app`, Python 3.11): settings `config.settings.hosted`,
+  runs `migrate --fake-initial` + idempotent seed at boot, then syncs the Stripe catalogue in the background.
+- Code: backend/apps/{core,data,accounts,training,community,commerce,explore}; models in apps/data/models (the same
+  48 tables, schema pinned by apps/data/tests/schema_snapshot.json). Static catalogue data in apps/data/catalogue/.
+- Email `EMAIL_BACKEND=emergent` and storage `STORAGE_BACKEND=emergent` on the hosted app; Docker uses Resend/S3.
+- Jobs: .emergent/crons.yml → POST /api/cron/<purge|reminders|payments|pods|matching> (bearer WEBHOOK_CRON_SECRET);
+  Docker uses Celery beat (JOBS_RUNNER=celery).
+- Django Admin: /api/django-admin/ on the hosted app (only /api reaches the backend), /django-admin/ locally; Clerk
+  admins only.
+- Tests: `cd backend && /root/.venv/bin/python -m pytest -c pytest-django.ini`. Rollback point: git tag
+  `pre-fastapi-removal`. frontend/django-routes.json is now [] (all /api goes to :8001).
 
 ## Database (PostgreSQL — migration complete; history in memory/POSTGRES_MIGRATION_PLAN.md, hosting in /app/SELF_HOSTING.md)
 - Stage 1 done: SQLAlchemy 2.0 async models in backend/orm/, Alembic in backend/alembic/, seed via `python seed.py`.
@@ -225,4 +226,4 @@ Unlock purchases, Stripe, membership codes, bookings, assessments, merch shop, c
 - Stage 7 done: MongoDB removed entirely (lib/db.py deleted, motor/pymongo uninstalled and out of requirements.txt;
   MONGO_URL/DB_NAME in backend/.env are unused leftovers). Settings documented in backend/.env.example; self-hosting
   guide in /app/SELF_HOSTING.md. The app boots and passes its tests with the preview's mongodb program stopped.
-- Backend startup runs Alembic migrations + the idempotent seed automatically (DB_AUTO_MIGRATE=false to disable).
+- (Historical: the FastAPI/SQLAlchemy/Alembic code referenced above was removed at the Django cut-over.)

@@ -62,7 +62,7 @@ CONFIG = {
 }
 
 
-WALKS_FILE = Path(__file__).resolve().parent.parent / "assets" / "uk_walks.json"
+WALKS_FILE = Path(__file__).resolve().parents[3] / "assets" / "uk_walks.json"
 
 
 LEVEL_FOCUS = {

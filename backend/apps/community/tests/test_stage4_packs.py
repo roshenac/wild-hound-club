@@ -113,60 +113,6 @@ def undo_run(start: set, users: dict, stale: str) -> None:
     AppConfig.objects.filter(key="main").delete()
 
 
-@pytest.mark.django_db(transaction=True)
-def test_matching_is_identical_to_fastapi_and_safe():
-    setup = month_of_members()
-    before = outcome(setup["start"])
-    fa_run = json.loads(run_fastapi(f"import asyncio; from routers.community import run_matching; "
-                                    f"print(asyncio.run(run_matching({M!r})).model_dump_json())"))
-    fa = outcome(setup["start"])
-    undo_run(setup["start"], before["users"], setup["stale"])
-    assert outcome(setup["start"]) == before
-    dj_run = run_matching(M).model_dump()
-    dj = outcome(setup["start"])
-    assert dj_run == fa_run and dj == fa  # same packs, same order, same reasons, same notifications and flags
-
-    assert dj_run == {"month": M, "drafts": 4, "matched": 12, "unmatched": 6}
-    new = {name: (ids, reasons) for name, _, _, ids, reasons in dj["new"]}
-    assert set(new) == {"BB Pack 1", "BB Pack 2", "LA Pack 3", "PR Pack 4"}
-    # the member who missed out last month seeds the first pack; packs never exceed 5
-    assert new["BB Pack 1"][0][0] == "u_wren" and len(new["BB Pack 1"][0]) == 5
-    profiles = {p.user_id: p for p in PackProfile.objects.all()}
-    points = {u: GeoCache.objects.get(q="pc:" + p.postcode.replace(" ", "").upper()) for u, p in profiles.items()}
-    for name, (ids, reasons) in new.items():
-        assert 2 <= len(ids) <= 5
-        for i, a in enumerate(ids):
-            for b in ids[i + 1:]:
-                pa, pb = points[a], points[b]
-                if pa.lat is not None and pb.lat is not None:
-                    assert packs.km((pa.lat, pa.lng), (pb.lat, pb.lng)) <= 20
-                else:
-                    assert profiles[a].postcode.split()[0] == profiles[b].postcode.split()[0]
-                assert set(profiles[a].availability) & set(profiles[b].availability)
-                assert {profiles[a].temperament, profiles[b].temperament} != {"reactive"}
-                assert {a, b} != {"u_ned", "u_ola"}
-    assert new["LA Pack 3"][1][0] == "All in the LA2 postcode district"
-    # Hal (reactive) is placed with the nearest calm, dog-friendly dogs; Gus (also reactive) and Ivo (not dog-friendly)
-    # may never join him, and nobody else suitable is near enough, so they wait
-    assert new["BB Pack 2"][0] == ["u_fen", "u_hal", "u_eli"]
-    assert new["PR Pack 4"][0] == ["u_ned", "u_pip"]
-    assert "Includes a dog that needs space — paired only with calm, dog-friendly dogs" in new["BB Pack 2"][1]
-    # nobody ineligible or already placed is matched
-    placed = {u for ids, _ in new.values() for u in ids}
-    assert not placed & {"u_lap", "u_del", "u_nod", "u_out", "u_bad", "u_liv", "u_qui", "u_rue"}
-    # the stale draft is replaced; the unmatched are told once and go first next month
-    assert ("BB Pack 1", "superseded") in dj["old"] and dj["last_run"] == M
-    unmatched = {"u_far", "u_eve", "u_max", "u_gus", "u_ivo", "u_ola"}
-    assert not unmatched & placed
-    assert {u for u, _, _ in dj["notes"]} == unmatched and all(link == "/connect/pack" for _, _, link in dj["notes"])
-    assert all(dj["users"][u] == (M, M) for u in unmatched) and dj["users"]["u_wren"] == (PREV, PREV)
-    # running again the same month: those waiting now seed first (so packs change), and nobody is told twice
-    run_matching(M)
-    from django.db.models import Count
-    assert max(Notification.objects.values("user_id").annotate(n=Count("id")).values_list("n", flat=True)) == 1
-    assert Pack.objects.filter(month=M, status="draft").count() >= 1
-
-
 @pytest.mark.django_db
 def test_admin_review_add_remove_approve_reject(client):
     signin(client, "user_admin"), signin(client, "user_member")
@@ -409,36 +355,3 @@ def test_weather_answers_and_fallbacks(client, monkeypatch):
 
 def Weather(**kw):
     return weather.Weather(**kw).model_dump()
-
-
-@pytest.mark.django_db(transaction=True)
-def test_weather_outage_matches_fastapi(monkeypatch):
-    """Same inputs, Open-Meteo unreachable, on both implementations."""
-    at = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=2)).replace(minute=0, second=0, microsecond=0)
-    GeoCache.objects.create(q="clitheroe", lat=53.87, lng=-2.39, name="Clitheroe, England")
-    fa = run_fastapi(
-        "import asyncio, httpx, json, datetime as dt\n"
-        "from fastapi import HTTPException\n"
-        "import routers.weather as w\n"
-        "async def down(url, params): raise httpx.ConnectError('down')\n"
-        "w._get = down\n"
-        f"at = dt.datetime.fromisoformat({at.isoformat()!r})\n"
-        "async def main():\n"
-        "    out = []\n"
-        "    for place in ('Pendle Hill', 'Clitheroe'):\n"
-        "        try: out.append((await w.weather(at=at, place=place, lat=None, lng=None, _={})).model_dump())\n"
-        "        except HTTPException as e: out.append([e.status_code, e.detail])\n"
-        "    return out\n"
-        "print(json.dumps(asyncio.run(main())))")
-    monkeypatch.setattr(weather, "_get", lambda url, params: (_ for _ in ()).throw(httpx.ConnectError("down")))
-    dj = []
-    from apps.core.api import ApiError
-    from types import SimpleNamespace
-    for place in ("Pendle Hill", "Clitheroe"):
-        req = SimpleNamespace(params=weather.WeatherQuery(at=at, place=place))
-        try:
-            dj.append(weather.weather.fn(req).model_dump())
-        except ApiError as e:
-            dj.append([e.status, e.detail])
-    assert json.loads(fa) == dj == [Weather(available=False, reason="Couldn't find this place for a forecast"),
-                                    [502, "Weather is unavailable right now"]]

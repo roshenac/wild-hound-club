@@ -11,7 +11,7 @@ from apps.core.storage import APP_NAME, get_object, put_object
 from apps.data.models import AdminFile as AdminFileRow, SiteContent
 from models.ops import AboutContent, AboutIn, AboutSection, AdminFile
 from models.waitlist import SignupStatus
-from lib.content_defaults import DEFAULT_SECTIONS, FILE_TYPES, MAX_FILE_BYTES
+from apps.data.catalogue.content_defaults import DEFAULT_SECTIONS, FILE_TYPES, MAX_FILE_BYTES
 
 
 def _is_uuid(v: str) -> bool:

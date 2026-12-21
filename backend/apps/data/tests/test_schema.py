@@ -1,7 +1,7 @@
 """Stage 0 proof that Django manages the existing Wild Hound schema exactly and safely.
 
-Runs on pytest-django's throwaway test database (built by `manage.py migrate`, dropped afterwards); one scratch
-database is also built with Alembic for the comparison. Never touches the development or production database.
+Runs on pytest-django's throwaway test database (built by `manage.py migrate`, dropped afterwards); the result is compared
+with schema_snapshot.json (the original Alembic-built schema, frozen at the cut-over). Never touches the development or production database.
 """
 import os
 import subprocess
@@ -26,26 +26,24 @@ def _url(name: str) -> str:
     return f"postgresql://{s['USER']}:{s['PASSWORD']}@{s['HOST']}:{s['PORT']}/{name}"
 
 
-@pytest.fixture(scope="module")
-def alembic_db(django_db_setup, django_db_blocker):
-    """A scratch database built by the original Alembic migrations (the FastAPI-era source of truth)."""
-    name = connection.settings_dict["NAME"] + "_alembic"
-    with django_db_blocker.unblock():
-        with psycopg.connect(_url("postgres"), autocommit=True) as c:
-            c.execute(f'DROP DATABASE IF EXISTS "{name}"')
-            c.execute(f'CREATE DATABASE "{name}"')
-    env = {**os.environ, "DATABASE_URL": _url(name)}
-    out = subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=BACKEND, env=env,
-                         capture_output=True, text=True)
-    assert out.returncode == 0, out.stderr[-2000:]
-    yield _url(name)
-    with psycopg.connect(_url("postgres"), autocommit=True) as c:
-        c.execute(f'DROP DATABASE IF EXISTS "{name}"')
+SNAPSHOT = Path(__file__).with_name("schema_snapshot.json")
 
 
 @pytest.mark.django_db
-def test_django_schema_identical_to_alembic(alembic_db):
-    problems = diff(snapshot(alembic_db), snapshot(_url(connection.settings_dict["NAME"])))
+def test_django_schema_identical_to_the_original():
+    """schema_snapshot.json was taken from the Alembic-built preview database at the cut-over (Alembic is retired);
+    the database Django builds must still match it exactly."""
+    import json
+    def canon(x):  # sets and tuples become sorted lists, so the frozen JSON and a live snapshot compare equal
+        if isinstance(x, dict):
+            return {k: canon(v) for k, v in x.items()}
+        if isinstance(x, (list, tuple, set, frozenset)):
+            return sorted((canon(v) for v in x), key=repr)
+        return x
+    want = canon(json.loads(SNAPSHOT.read_text()))
+    got = canon(json.loads(json.dumps(snapshot(_url(connection.settings_dict["NAME"])), default=list)))
+    problems = [f"table {t}: only in {'original' if t in want else 'django'}" for t in sorted(set(want) ^ set(got))]
+    problems += [f"table {t} differs" for t in sorted(set(want) & set(got)) if want[t] != got[t]]
     assert problems == [], "\n".join(problems)
 
 

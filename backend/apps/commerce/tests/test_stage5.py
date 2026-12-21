@@ -24,10 +24,8 @@ J = "application/json"
 NOW = dt.datetime.now(dt.timezone.utc)
 
 
-def test_terms_version_matches_fastapi_and_react():
-    fastapi = re.search(r'TERMS_VERSION = "([^"]+)"', open("/app/backend/lib/terms.py").read()).group(1)
-    react = open("/app/frontend/src/pages/Legal.tsx").read()
-    assert payments.TERMS_VERSION == fastapi and fastapi in react
+def test_terms_version_matches_react():
+    assert payments.TERMS_VERSION in open("/app/frontend/src/pages/Legal.tsx").read()
 
 
 def paid_tx(sid, uid, **kw):

@@ -45,6 +45,3 @@ pytest-xdist>=3.9,<4
 
 # TEMPORARY until the Stage 8 cut-over: only used by the schema-equivalence test (it builds the old Alembic
 # schema to compare against). Removed together with backend/alembic/ and backend/orm/.
-sqlalchemy[asyncio]==2.0.43
-asyncpg==0.30.0
-alembic==1.16.5

@@ -4,7 +4,8 @@ Updated by the migration agent at every milestone. Details: `memory/django_migra
 API_CHANGES.md, ASSESSMENT.md). Running locally: `DOCKER.md`.
 
 ## Current stage
-**Stage 8: Cut-over and clean-up (in progress; hosting decision needed).** Stages 0-7 passed; every React flow passes on Django locally.
+**Stage 8: Cut-over and clean-up — passed in the preview.** The hosted preview now runs the Django backend
+(Django 5.2 LTS on Python 3.11). FastAPI, SQLAlchemy and Alembic are removed. Production is unchanged until you publish.
 
 ## Endpoint progress (158 application endpoints; 164 routes including the API root and 5 Clerk proxy routes)
 | Stage | Scope | Endpoints | On Django | Status |
@@ -17,15 +18,18 @@ API_CHANGES.md, ASSESSMENT.md). Running locally: `DOCKER.md`.
 | 5 | Payments, bookings and shop (payments 8, bookings 10, shop 9) | 27 | 27 | **Passed** |
 | 6 | Explore, guide, ops (adventures 7, reviews 5, guide 7, contact 1, waiting list 5) + jobs | 25 | 25 | **Passed** (jobs on Celery, proven equal) |
 | 7 | Django Admin | 0 | — | **Passed** |
-| 8 | Cut-over and clean-up (Docker files done early; Mac run pending) | 0 | — | In progress |
+| 8 | Cut-over and clean-up (preview on Django; FastAPI removed; Mac Docker run pending) | 0 | — | **Passed (preview)** |
 | | **Total** | **158** | **158** | **all endpoints and jobs on Django** |
 
-Scheduled jobs (5): all five still run only on FastAPI in the preview (Celery beat is not started there, so nothing
-runs twice). Account purge already has its Celery task + beat entry (used by the Docker setup, which has no FastAPI).
-Reminders, pack matching, pod housekeeping and fulfilment retry get their Celery tasks in Stage 6; each FastAPI loop is
-switched off in the same change that turns its Celery job on.
+Scheduled jobs (5): on the hosted app they run through `.emergent/crons.yml` → `POST /api/cron/<job>` (bearer
+secret), calling the same Django job code as Celery. Docker runs them on Celery beat. FastAPI's loops no longer exist.
 
 ## Latest test results
+- Django 5.2 LTS on Python 3.11 (the hosting runtime): schema built by Django identical to the original (48 tables,
+  constraints incl. ON DELETE/ON UPDATE rules); 83 tests passed; side by side with FastAPI before removal 872/872
+  identical across all groups; job parity identical.
+- Hosted preview on Django: testing agent regression of all React flows passed (iteration 16); Django Admin at
+  `/api/django-admin/`; cron webhooks reachable and authenticated. Tests after FastAPI removal: 81 passed.
 - Stage 5 side by side: shop 51/51, commerce 77/77 (bookings, checkouts on Stripe test mode, signed webhooks:
   expired hold released, paid unlock handed over once on redelivery).
 - Django: 63 passed (offline), 4 live checks passed (R2 + Resend).
@@ -43,13 +47,13 @@ switched off in the same change that turns its Celery job on.
   `docker compose up` is pending on a Mac (and in GitHub Actions on push).
 
 ## Rollback
-FastAPI serves the public preview. On the local dev server, `frontend/django-routes.json` lists the paths that go to
-Django; delete the file to send everything back to FastAPI. The database is unchanged (identical schema), so both APIs
-work on it at any time.
+Git tag `pre-fastapi-removal` is the last commit that still contains FastAPI (`backend/server_fastapi.py`).
+To roll back: check that tag out (or copy `server_fastapi.py` back to `server.py` with its folders and pip deps) and
+remove `.emergent/crons.yml`. The database schema never changed, so either backend works on it. A pre-removal
+preview database dump is at `/root/backups/` (preview only). Production still runs the last published (FastAPI) build.
 
 ## Blockers
-1. **Hosting runtime:** the Emergent-hosted backend runs Python 3.11; the Django backend (Django 6.1) needs Python
-   3.12+. Your choice decides how the hosted preview/app switches over (see PROGRESS.md, Stage 8C). Docker is unaffected.
+None.
 
 ## Needs your input (work continues around these)
 1. **Resend:** finish verifying your sending domain and set `EMAIL_FROM_ADDRESS` on it (needed before real member
@@ -62,17 +66,15 @@ work on it at any time.
 5. **Fresh-Mac Docker run:** the 8-point checklist in `DOCKER.md`.
 6. **Optional, after cut-over:** audit columns on `deletion_log` (a schema change).
 
-## Background jobs: who runs them where (until cut-over)
+## Background jobs (after cut-over)
 
-| Job | FastAPI loop (hosted preview today) | Celery task (Docker today; everywhere after cut-over) | Schedule |
+| Job | Hosted (Emergent cron → webhook) | Docker (Celery beat) | Schedule |
 | --- | --- | --- | --- |
-| Account purge | `purge_loop` | `apps.accounts.tasks.purge_accounts` | every 6 h (:17) |
-| Booking reminders | `reminder_loop` | `apps.commerce.tasks.send_reminders` | hourly (:05) |
-| Stuck payment retry | `fulfilment_retry_loop` | `apps.commerce.tasks.retry_stuck_payments` | every 10 min |
-| Pod housekeeping | `housekeeping_loop` | `apps.community.tasks.pod_housekeeping` | hourly (:25) |
-| Monthly pack matching | `matching_loop` | `apps.community.tasks.pack_matching` | every 3 h (:40), acts on the 1st once |
+| Account purge | `/api/cron/purge` | `apps.accounts.tasks.purge_accounts` | every 6 h |
+| Booking reminders | `/api/cron/reminders` | `apps.commerce.tasks.send_reminders` | hourly |
+| Stuck payment retry | `/api/cron/payments` | `apps.commerce.tasks.retry_stuck_payments` | every 10 min |
+| Pod housekeeping | `/api/cron/pods` | `apps.community.tasks.pod_housekeeping` | hourly |
+| Monthly pack matching | `/api/cron/matching` | `apps.community.tasks.pack_matching` | every 3 h, acts on the 1st once |
 
-Only one side runs against a database: the hosted preview has no Celery worker, and Docker has no FastAPI. Each job
-also claims its rows before acting (reminder_sent, min_checked, the payment row, last_pack_run) and holds a Redis
-lock, so an overlap at cut-over cannot double-send or double-act. The FastAPI loops are switched off in the same
-change that starts the Django jobs on the hosted app (Stage 8), never before.
+Each job claims its rows before acting (reminder_sent, min_checked, the payment row, last_pack_run), so an overlap
+cannot double-send or double-act.

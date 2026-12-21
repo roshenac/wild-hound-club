@@ -32,8 +32,8 @@ ticket = bapi("/sign_in_tokens", {"user_id": user["id"], "expires_in_seconds": 6
 open(f"/tmp/clerk_ticket_{name}", "w").write(ticket)
 # ensure the role (admin test user) — after first /api/me call creates the doc
 urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8001/api/me", headers={"Authorization": "Bearer " + tok}))
-import asyncio  # noqa: E402
-sys.path.insert(0, "/app/backend")
-from lib import members  # noqa: E402  (members live in PostgreSQL)
-asyncio.run(members.update_user(user["id"], role=role, env="preview"))
+import subprocess  # noqa: E402  (members live in PostgreSQL)
+uid_sql = user["id"].replace("'", "''")
+subprocess.run(["sudo", "-u", "postgres", "psql", "-d", "wildhound", "-qc",
+                f"update users set role = '{role}', env = 'preview' where user_id = '{uid_sql}'"], check=True)
 print("user_id", user["id"])

@@ -17,7 +17,7 @@ from pathlib import Path
 import httpx
 
 from apps.core.api import ApiError
-from email_guard import _assert_safe_email
+from apps.core.email_guard import _assert_safe_email
 
 logger = logging.getLogger(__name__)
 EMAIL_FROM_NAME = "Wild Hound Club"

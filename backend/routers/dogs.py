@@ -165,8 +165,8 @@ async def dog_overview(dog_id: str, member: dict = Depends(current_member)):
         unlocked_skills=[SkillRef(slug=s["slug"], name=s["name"]) for s in skills if s["slug"] in unlocked],
         monthly_skill=SkillRef(slug=monthly["slug"], name=monthly["name"], description=monthly["description"]) if monthly else None,
         activity=Activity(
-            assessments_booked=await db.assessment_bookings.count_documents({"dog_id": dog_id, "status": {"$ne": "cancelled"}}),
-            walks_booked=await db.walk_bookings.count_documents({"dog_id": dog_id, "status": {"$ne": "cancelled"}}),
+            assessments_booked=await db.assessment_bookings.count_documents({"dog_id": dog_id, "status": "confirmed"}),
+            walks_booked=await db.walk_bookings.count_documents({"dog_id": dog_id, "status": "confirmed"}),
             walks_attended=await db.walk_bookings.count_documents({"dog_id": dog_id, "attended": True}),
             skills_passed=await db.skill_passes.count_documents({"dog_id": dog_id}),
         ),

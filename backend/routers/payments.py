@@ -189,6 +189,9 @@ async def fulfil(tx: dict, s: dict) -> None:
             cfg = await db.app_config.find_one({"key": "main"}, {"_id": 0}) or {}
             await award(dog, f"unlock:{dog['id']}:{skill['slug']}", int(cfg.get("unlock_skill_points", 10)), f"Unlocked {skill['name']}")
             await notify(uid, f"{skill['name']} is now unlocked for {dog['name']}.", f"/skills/{skill['slug']}")
+    elif kind in ("walk", "assessment"):
+        from routers.bookings import confirm_booking
+        await confirm_booking(kind, tx["booking_id"], s.get("payment_intent"))
     elif kind == "shop":
         stock_issue = False
         for line in tx["lines"]:
@@ -396,6 +399,10 @@ async def stripe_webhook(request: Request):
         await db.payment_transactions.update_one(
             {"session_id": obj["id"], "payment_status": {"$ne": "paid"}},
             {"$set": {"status": state, "payment_status": state, "updated_at": now()}})
+        tx = await db.payment_transactions.find_one({"session_id": obj["id"], "booking_id": {"$exists": True}}, {"_id": 0})
+        if tx and tx.get("payment_status") != "paid":
+            from routers.bookings import release_hold
+            await release_hold(tx["kind"], tx["booking_id"])
     elif t in ("customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted"):
         await _sync_subscription(obj)
     elif t == "charge.refunded":

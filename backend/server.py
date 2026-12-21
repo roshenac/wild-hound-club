@@ -17,7 +17,7 @@ from lib.seed import seed_defaults  # noqa: E402
 from clerk_auth import clerk_router  # noqa: E402
 from lib import ratelimit  # noqa: E402
 from lib.purge import purge_loop  # noqa: E402
-from routers import admin, catalog, content, dogs, me, payments, pods, reports, rewards, shop, training  # noqa: E402
+from routers import admin, bookings, catalog, content, dogs, me, payments, pods, reports, rewards, shop, training  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -80,6 +80,7 @@ api_router.include_router(content.router)
 api_router.include_router(reports.router)
 api_router.include_router(payments.router)
 api_router.include_router(shop.router)
+api_router.include_router(bookings.router)
 
 _origins = [o.strip() for o in os.environ.get('CORS_ORIGINS', '*').split(',') if o.strip()]
 app.add_middleware(

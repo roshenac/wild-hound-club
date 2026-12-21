@@ -1,0 +1,210 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { format } from "date-fns";
+import { Plus } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Textarea } from "@/components/ui/textarea";
+import { EmptyState, Panel } from "@/components/ui-kit";
+import { apiGet, apiPatch, apiPost, apiPut, errorMessage } from "@/lib/api";
+import type { AssessmentResult, Booking, CancelOut, EventIn, SkillRef, WhcEvent } from "@/lib/types";
+
+const NONE = "__none__";
+const toLocal = (iso: string) => format(new Date(iso), "yyyy-MM-dd'T'HH:mm");
+
+function EventDialog({ ev, onClose }: { ev: WhcEvent | "new"; onClose: () => void }) {
+  const qc = useQueryClient();
+  const editing = ev !== "new" ? ev : null;
+  const [f, setF] = useState<EventIn>(
+    editing
+      ? { kind: editing.kind, title: editing.title, description: editing.description, location: editing.location, start_at: toLocal(editing.start_at), duration_min: editing.duration_min, capacity: editing.capacity, skill_slug: editing.skill_slug }
+      : { kind: "walk", title: "", description: "", location: "", start_at: "", duration_min: 120, capacity: 10, skill_slug: null },
+  );
+  const { data: skills } = useQuery({ queryKey: ["skills"], queryFn: () => apiGet<SkillRef[]>("/skills") });
+  const save = useMutation({
+    mutationFn: () => {
+      const body = { ...f, start_at: new Date(f.start_at).toISOString() };
+      return editing ? apiPut<WhcEvent>(`/admin/events/${editing.id}`, body) : apiPost<WhcEvent>("/admin/events", body);
+    },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["admin-events"] });
+      await qc.invalidateQueries({ queryKey: ["events"] });
+      toast.success(editing ? "Event updated" : "Event created");
+      onClose();
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const names = Object.fromEntries((skills ?? []).map((s) => [s.slug, s.name]));
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto" data-testid="admin-event-dialog">
+        <DialogHeader>
+          <DialogTitle className="font-heading text-xl text-forest">{editing ? "Edit event" : "New event"}</DialogTitle>
+        </DialogHeader>
+        <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-1.5">
+              <Label>Type</Label>
+              <Select value={f.kind} onValueChange={(v: string) => setF({ ...f, kind: v as EventIn["kind"] })} disabled={!!editing}>
+                <SelectTrigger className="w-full" data-testid="admin-event-kind-select">
+                  <SelectValue>{(v) => (v === "walk" ? "Hill walk" : "Assessment day")}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="walk">Hill walk</SelectItem>
+                  <SelectItem value="assessment">Assessment day</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="ev-start">Starts</Label>
+              <Input id="ev-start" type="datetime-local" value={f.start_at} onChange={(e) => setF({ ...f, start_at: e.target.value })} data-testid="admin-event-start-input" />
+            </div>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="ev-title">Title</Label>
+            <Input id="ev-title" maxLength={120} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} data-testid="admin-event-title-input" />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="ev-loc">Meeting point</Label>
+            <Input id="ev-loc" maxLength={200} value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} data-testid="admin-event-location-input" />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-1.5">
+              <Label htmlFor="ev-dur">Duration (minutes)</Label>
+              <Input id="ev-dur" type="number" min={15} max={720} value={f.duration_min} onChange={(e) => setF({ ...f, duration_min: Number(e.target.value) })} data-testid="admin-event-duration-input" />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="ev-cap">Places (dogs)</Label>
+              <Input id="ev-cap" type="number" min={1} max={200} value={f.capacity} onChange={(e) => setF({ ...f, capacity: Number(e.target.value) })} data-testid="admin-event-capacity-input" />
+            </div>
+          </div>
+          {f.kind === "walk" && (
+            <div className="grid gap-1.5">
+              <Label>Skill this walk unlocks</Label>
+              <Select value={f.skill_slug ?? NONE} onValueChange={(v: string) => setF({ ...f, skill_slug: v === NONE ? null : v })}>
+                <SelectTrigger className="w-full" data-testid="admin-event-skill-select">
+                  <SelectValue>{(v) => (v === NONE ? "None" : names[v as string])}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>None</SelectItem>
+                  {skills?.map((s) => <SelectItem key={s.slug} value={s.slug}>{s.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+          <div className="grid gap-1.5">
+            <Label htmlFor="ev-desc">Description</Label>
+            <Textarea id="ev-desc" maxLength={2000} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} data-testid="admin-event-description-input" />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose} data-testid="admin-event-cancel-button">Close</Button>
+            <Button type="submit" disabled={save.isPending || !f.title.trim() || !f.start_at} data-testid="admin-event-save-button">{save.isPending ? "Saving…" : "Save event"}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Attendees({ ev, onClose }: { ev: WhcEvent | null; onClose: () => void }) {
+  const qc = useQueryClient();
+  const { data: rows } = useQuery({ queryKey: ["admin-event-bookings", ev?.id], queryFn: () => apiGet<Booking[]>(`/admin/events/${ev!.id}/bookings`), enabled: !!ev });
+  const mark = useMutation({
+    mutationFn: ({ b, attended, result }: { b: Booking; attended: boolean | null; result: AssessmentResult | null }) =>
+      apiPatch<Booking>(`/admin/bookings/${b.kind}/${b.id}`, { attended, result }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["admin-event-bookings", ev?.id] });
+      toast.success("Saved");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <Sheet open={!!ev} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="overflow-y-auto" data-testid="admin-attendees-sheet">
+        <SheetHeader>
+          <SheetTitle className="font-heading text-forest">{ev?.title}</SheetTitle>
+          <SheetDescription>{ev ? format(new Date(ev.start_at), "EEE d MMM yyyy, HH:mm") : ""}</SheetDescription>
+        </SheetHeader>
+        <ul className="grid gap-2 px-4 pb-6">
+          {rows?.length === 0 && <EmptyState>No bookings yet.</EmptyState>}
+          {rows?.map((b) => (
+            <li key={b.id} className="grid gap-2 rounded-xl border border-tan p-3" data-testid={`admin-attendee-${b.id}`}>
+              <div className="text-sm">
+                <b className="text-forest">{b.dog_name}</b> · {b.owner_name || b.owner_email}
+                <div className="text-xs text-sage">{b.owner_email} · {b.status === "cancelled" ? `Cancelled${b.refunded ? " (refunded)" : ""}` : b.paid ? `Paid £${b.amount_gbp.toFixed(2)}` : "Member (free)"}</div>
+              </div>
+              {b.status === "confirmed" && (
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant={b.attended ? "default" : "outline"} onClick={() => mark.mutate({ b, attended: true, result: b.result })} data-testid={`admin-attended-${b.id}`}>Attended</Button>
+                  <Button size="sm" variant={b.attended === false ? "default" : "outline"} onClick={() => mark.mutate({ b, attended: false, result: b.result })} data-testid={`admin-missed-${b.id}`}>Missed</Button>
+                  {b.kind === "assessment" && (
+                    <>
+                      <Button size="sm" variant={b.result === "passed" ? "default" : "outline"} onClick={() => mark.mutate({ b, attended: true, result: "passed" })} data-testid={`admin-result-passed-${b.id}`}>Passed</Button>
+                      <Button size="sm" variant={b.result === "not_yet" ? "default" : "outline"} onClick={() => mark.mutate({ b, attended: true, result: "not_yet" })} data-testid={`admin-result-notyet-${b.id}`}>Not yet</Button>
+                    </>
+                  )}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+export function AdminEvents() {
+  const qc = useQueryClient();
+  const [editing, setEditing] = useState<WhcEvent | "new" | null>(null);
+  const [viewing, setViewing] = useState<WhcEvent | null>(null);
+  const { data: events, isError } = useQuery({ queryKey: ["admin-events"], queryFn: () => apiGet<WhcEvent[]>("/admin/events") });
+  const cancel = useMutation({
+    mutationFn: (id: string) => apiPost<CancelOut>(`/admin/events/${id}/cancel`),
+    onSuccess: async (r) => {
+      await qc.invalidateQueries({ queryKey: ["admin-events"] });
+      await qc.invalidateQueries({ queryKey: ["events"] });
+      toast.success(r.message);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <Panel testId="admin-events-panel">
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <h2 className="text-lg font-semibold text-forest">Walks &amp; assessments</h2>
+        <Button size="sm" className="ml-auto" onClick={() => setEditing("new")} data-testid="admin-event-add-button">
+          <Plus className="size-4" /> New event
+        </Button>
+      </div>
+      {isError && <EmptyState>Events couldn't load.</EmptyState>}
+      {events?.length === 0 && <EmptyState testId="admin-events-empty">No events yet. Create your first hill walk or assessment day.</EmptyState>}
+      <ul className="grid gap-2">
+        {events?.map((e) => (
+          <li key={e.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-tan p-3" data-testid={`admin-event-${e.id}`}>
+            <div className="min-w-0 flex-1">
+              <div className="font-medium text-forest">{e.title} {e.cancelled && <span className="text-xs text-brick">(cancelled)</span>}</div>
+              <div className="text-xs text-sage">
+                {e.kind === "walk" ? "Hill walk" : "Assessment"} · {format(new Date(e.start_at), "dd/MM/yyyy HH:mm")} · {e.capacity - e.spots_left}/{e.capacity} booked{e.skill_name ? ` · unlocks ${e.skill_name}` : ""}
+              </div>
+            </div>
+            <Button size="sm" variant="outline" onClick={() => setViewing(e)} data-testid={`admin-event-bookings-${e.id}`}>Bookings</Button>
+            {!e.cancelled && (
+              <>
+                <Button size="sm" variant="outline" onClick={() => setEditing(e)} data-testid={`admin-event-edit-${e.id}`}>Edit</Button>
+                <Button size="sm" variant="ghost" className="text-destructive" disabled={cancel.isPending}
+                  onClick={() => window.confirm("Cancel this event? Everyone booked is notified and paid bookings are refunded in full.") && cancel.mutate(e.id)}
+                  data-testid={`admin-event-cancel-${e.id}`}>Cancel</Button>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      {editing && <EventDialog key={editing === "new" ? "new" : editing.id} ev={editing} onClose={() => setEditing(null)} />}
+      <Attendees ev={viewing} onClose={() => setViewing(null)} />
+    </Panel>
+  );
+}

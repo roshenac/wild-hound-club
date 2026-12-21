@@ -511,3 +511,61 @@ export interface Order {
   stock_issue: boolean;
   created_at: string;
 }
+
+// ---------- Phase 5: walks + assessments (models/bookings.py) ----------
+export type EventKind = "walk" | "assessment";
+export type BookingStatus = "pending_payment" | "confirmed" | "cancelled";
+export type AssessmentResult = "passed" | "not_yet";
+
+export interface EventIn {
+  kind: EventKind;
+  title: string;
+  description: string;
+  location: string;
+  start_at: string;
+  duration_min: number;
+  capacity: number;
+  skill_slug: string | null;
+}
+
+export interface WhcEvent extends EventIn {
+  id: string;
+  skill_name: string;
+  price_gbp: number;
+  member_free: boolean;
+  cancelled: boolean;
+  spots_left: number;
+  booked_dog_ids: string[];
+}
+
+export interface BookOut {
+  status: "confirmed" | "checkout";
+  checkout_url: string | null;
+  booking_id: string;
+}
+
+export interface Booking {
+  id: string;
+  kind: EventKind;
+  event_id: string;
+  event_title: string;
+  start_at: string;
+  location: string;
+  dog_id: string;
+  dog_name: string;
+  owner_name: string;
+  owner_email: string;
+  status: BookingStatus;
+  paid: boolean;
+  amount_gbp: number;
+  refunded: boolean;
+  attended: boolean | null;
+  result: AssessmentResult | null;
+  event_cancelled: boolean;
+  created_at: string;
+}
+
+export interface CancelOut {
+  refunded: boolean;
+  message: string;
+}

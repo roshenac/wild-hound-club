@@ -11,6 +11,8 @@ import type { PaymentStatus } from "@/lib/types";
 const DONE: Record<string, { title: string; body: string; to: string; cta: string }> = {
   membership: { title: "Welcome to the club!", body: "Your membership is active and every skill is now unlocked for your dogs.", to: "/skills", cta: "See your skills" },
   skill_unlock: { title: "Skill unlocked", body: "Your new skill is ready. Head to the skills page to start Level 1.", to: "/skills", cta: "Go to skills" },
+  walk: { title: "You're booked on the walk", body: "Your place is confirmed and the walk's skill is now unlocked for your dog.", to: "/booking", cta: "See my bookings" },
+  assessment: { title: "Assessment booked", body: "Your place is confirmed. We'll see you there!", to: "/booking", cta: "See my bookings" },
   shop: { title: "Order confirmed", body: "Thanks for your order! We'll let you know when it's dispatched.", to: "/shop/orders", cta: "View my orders" },
 };
 
@@ -106,7 +108,8 @@ export function PaymentSuccess() {
 
 export function PaymentCancel() {
   const [params] = useSearchParams();
-  const back = params.get("kind") === "shop" ? "/shop" : "/skills";
+  const kind = params.get("kind");
+  const back = kind === "shop" ? "/shop" : kind === "walk" || kind === "assessment" ? "/booking" : "/skills";
   return (
     <Shell>
       <div data-testid="payment-cancel-page">

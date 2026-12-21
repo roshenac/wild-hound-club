@@ -90,3 +90,11 @@ Unlock purchases, Stripe, membership codes, bookings, assessments, merch shop, c
 - Tax: membership/unlocks = Stripe-managed tax (falls back to calc-only), shop = Stripe calculates only (needs Stripe Tax enabled).
 - Shop: /shop (basket in localStorage whc.cart), /shop/orders; admin /admin Shop tab (products CRUD w/ image from file library, stock, hide; orders status/notes; delivery fee). 3 placeholder products seeded.
 - Frontend: /payment/success (polls status), /payment/cancel (public routes). Skills page Buy Membership / Unlock buttons; Account membership join/manage. Reports payments panel shows revenue (first payments; renewals are in Stripe Dashboard).
+
+## Phase 5 – Walks & assessments (built)
+- events {id, kind walk|assessment, title, description, location, start_at, duration_min, capacity (dogs), skill_slug (walks), cancelled}. Prices from app_config walk_price_gbp (25) / assessment_price_gbp (40).
+- Bookings in walk_bookings / assessment_bookings {id, event_id, dog_id, owner_id, status pending_payment|confirmed|cancelled, paid, amount_pence, payment_intent, refunded, attended, result passed|not_yet}. Capacity = confirmed + checkout holds < 35 min old. One booking per dog per event.
+- Walks are FREE for active members (confirmed instantly); otherwise Stripe checkout (kind walk/assessment, 30-min expiry; expired webhook releases the hold). Confirmation: walk → +12 pts (booking:<id>) and unlocks the walk's skill (+10 unlock pts once). Notifications sent.
+- Member cancel: ≥48h before start → automatic full Stripe refund; <48h → cancelled, no refund. Walk points reversed with booking-cancel:<id> (-12); skill unlock kept. Admin cancel event → refunds every paid booking + notifies.
+- Routes: GET /api/events, POST /api/events/{id}/book, GET /api/bookings, POST /api/bookings/{kind}/{id}/cancel; admin GET/POST/PUT /api/admin/events, POST /api/admin/events/{id}/cancel, GET /api/admin/events/{id}/bookings, PATCH /api/admin/bookings/{kind}/{id} (attended / result).
+- UI: /booking (Explore → Walks & Assessments), admin tab "Walks & assessments" (create/edit/cancel, attendee sheet with Attended/Missed/Passed/Not yet).

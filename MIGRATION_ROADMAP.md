@@ -24,7 +24,9 @@ Scheduled jobs (5): account purge **on Celery** (Django task + beat schedule; Fa
 until cut-over). Reminders, pack matching, pod housekeeping and fulfilment retry are still on FastAPI.
 
 ## Latest test results
-- Django: 46 passed (offline), 4 live checks passed (R2 + Resend).
+- Django: 50 passed (offline), 4 live checks passed (R2 + Resend).
+- Stage 4 side by side so far: pods 123/123 (journeys: join/leave/share, check-in, graduation, certificate,
+  chat + photo, moderation, admin create/edit/cancel/delete), packs 27/27.
 - Side by side with FastAPI: core 56/56, members 82/82, training 226/226 (includes full journeys: levels, undo,
   Mastery approval, Stretch Goal, unlocks, practice logs with media, reward claims, certificates, reports, CSVs).
 - Stage 3 React journeys on Django: skill levels/undo, Mastery approval, skill editor, practice logs with photo,

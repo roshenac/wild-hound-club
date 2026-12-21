@@ -14,12 +14,13 @@ from typing import Optional
 import requests
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel, Field
-from pymongo.errors import DuplicateKeyError
 from starlette.concurrency import run_in_threadpool
 
 from lib.auth import current_member, require_role
 from lib import members
+from lib import catalogue
 from lib.db import db
+from lib import progress
 from lib.progress import sync_log_points, unlocked_slugs
 from models.core import FavouriteIn, SkillDetail, Stage, UTCDateTime
 from models.pods import LogMedia, PracticeLogIn, TrainingLog
@@ -99,7 +100,7 @@ async def _own_dog(dog_id: str, me: dict) -> dict:
 
 
 async def _skill(slug: str) -> dict:
-    s = await db.skills.find_one({"slug": slug, "active": True}, {"_id": 0})
+    s = await catalogue.get_skill(slug, active_only=True)
     if not s:
         raise HTTPException(404, "Skill not found")
     return s
@@ -112,27 +113,17 @@ def _checklist(stage: dict) -> list[str]:
 async def _award(dog: dict, key: str, points: int, reason: str) -> None:
     if points <= 0:
         return
-    try:
-        await db.points_ledger.insert_one({"id": str(uuid.uuid4()), "source_key": key, "dog_id": dog["id"],
-                                           "owner_id": dog["owner_id"], "points": points, "reason": reason,
-                                           "created_at": datetime.now(timezone.utc)})
-    except DuplicateKeyError:
-        pass  # already awarded — never twice
+    await progress.award(dog, key, points, reason)  # idempotent — never twice
 
 
 async def _achieve(dog: dict, key: str, badge: str, title: str, detail: str) -> None:
-    try:
-        await db.achievements.insert_one({"id": str(uuid.uuid4()), "key": key, "badge": badge, "title": title,
-                                          "detail": detail, "user_id": dog["owner_id"], "dog_id": dog["id"],
-                                          "created_at": datetime.now(timezone.utc)})
-    except DuplicateKeyError:
-        pass
+    await progress.achieve(dog["owner_id"], dog["id"], key, badge, title, detail)
 
 
 async def _progress(dog: dict, skill: dict) -> SkillProgress:
-    skills = await db.skills.find({"active": True}, {"_id": 0, "slug": 1, "default_unlocked": 1}).to_list(100)
+    skills = await catalogue.list_skills()
     unlocked = skill["slug"] in await unlocked_slugs(dog["id"], skills)
-    rows = {r["stage"]: r for r in await db.stage_progress.find({"dog_id": dog["id"], "skill_slug": skill["slug"]}, {"_id": 0}).to_list(10)}
+    rows = await progress.stage_rows(dog["id"], skill["slug"])
     states, prev_done = [], True
     for st in sorted(skill["stages"], key=lambda s: s["number"]):
         n = st["number"]
@@ -146,7 +137,7 @@ async def _progress(dog: dict, skill: dict) -> SkillProgress:
                                  completed_at=row.get("completed_at")))
         if n != STRETCH:
             prev_done = status == "completed"
-    passed = bool(await db.skill_passes.find_one({"dog_id": dog["id"], "skill_slug": skill["slug"]}))
+    passed = bool(await progress.get_pass(dog["id"], skill["slug"]))
     return SkillProgress(skill=SkillDetail(**skill), unlocked=unlocked, passed=passed, stages=states)
 
 
@@ -172,11 +163,7 @@ async def set_checks(dog_id: str, slug: str, n: int, body: ChecksIn, me: dict = 
     if s.status in ("completed", "pending_approval"):
         raise HTTPException(409, "This level is already submitted")
     checked = sorted({i for i in body.checked if 0 <= i < len(s.checklist)})
-    await db.stage_progress.update_one(
-        {"dog_id": dog_id, "skill_slug": slug, "stage": n},
-        {"$set": {"checked": checked, "status": "in_progress" if checked else "available", "owner_id": dog["owner_id"],
-                  "updated_at": datetime.now(timezone.utc)},
-         "$setOnInsert": {"id": str(uuid.uuid4())}}, upsert=True)
+    await progress.save_checks(dog_id, dog["owner_id"], slug, n, checked, "in_progress" if checked else "available")
     return await _progress(dog, skill)
 
 
@@ -191,11 +178,9 @@ async def complete_stage(dog_id: str, slug: str, n: int, me: dict = Depends(curr
     stage = next(x for x in skill["stages"] if x["number"] == n)
     now = datetime.now(timezone.utc)
     if n == MASTERY:
-        await db.stage_progress.update_one({"dog_id": dog_id, "skill_slug": slug, "stage": n},
-                                           {"$set": {"status": "pending_approval", "submitted_at": now, "feedback": ""}})
+        await progress.set_stage(dog_id, slug, n, status="pending_approval", submitted_at=now, feedback="")
         return await _progress(dog, skill)
-    await db.stage_progress.update_one({"dog_id": dog_id, "skill_slug": slug, "stage": n},
-                                       {"$set": {"status": "completed", "completed_at": now}})
+    await progress.set_stage(dog_id, slug, n, status="completed", completed_at=now)
     await _award(dog, f"stage:{dog_id}:{slug}:{n}", stage["points"], f"{skill['name']} – {stage['title']}")
     if n == STRETCH:
         await _achieve(dog, f"stretch:{dog_id}:{slug}", "stretch-star", "Stretch Star", skill["name"])
@@ -217,55 +202,50 @@ async def undo_stage(dog_id: str, slug: str, n: int, me: dict = Depends(current_
         later = [x for x in p.stages if x.number > n and x.number != STRETCH and x.status in ("completed", "pending_approval")]
         if later:
             raise HTTPException(409, "Undo the later level first")
-    await db.stage_progress.update_one({"dog_id": dog_id, "skill_slug": slug, "stage": n},
-                                       {"$set": {"status": "in_progress", "completed_at": None, "submitted_at": None}})
-    await db.points_ledger.delete_one({"source_key": f"stage:{dog_id}:{slug}:{n}", "dog_id": dog_id})
+    await progress.set_stage(dog_id, slug, n, status="in_progress", completed_at=None, submitted_at=None)
+    await progress.revoke_points(f"stage:{dog_id}:{slug}:{n}")
     if n == STRETCH:
-        await db.achievements.delete_one({"key": f"stretch:{dog_id}:{slug}", "dog_id": dog_id})
+        await progress.revoke_achievement(f"stretch:{dog_id}:{slug}")
     return await _progress(dog, skill)
 
 
 # ---------- admin: Mastery approvals + skill content ----------
 @router.get("/admin/approvals", response_model=list[Approval])
 async def approvals(_: dict = Depends(require_role("admin"))):
-    rows = await db.stage_progress.find({"stage": MASTERY, "status": "pending_approval"}, {"_id": 0}).sort("submitted_at", 1).to_list(500)
+    rows = await progress.stage_rows_for(stage=MASTERY, status="pending_approval")
     out = []
     for r in rows:
         dog = await members.get_dog(r["dog_id"])
         if not dog:
             continue
         owner = await members.get_user(dog["owner_id"]) or {}
-        skill = await db.skills.find_one({"slug": r["skill_slug"]}, {"_id": 0}) or {}
+        skill = await catalogue.get_skill(r["skill_slug"]) or {}
         out.append(Approval(id=r["id"], dog_id=dog["id"], dog_name=dog["name"], owner_name=_first_name(owner),
                             owner_email=owner.get("email", ""), skill_slug=r["skill_slug"], skill_name=skill.get("name", r["skill_slug"]),
                             submitted_at=r.get("submitted_at"),
-                            practice_logs=await db.training_logs.count_documents({"dog_id": dog["id"], "skill_slug": r["skill_slug"], "is_deleted": {"$ne": True}})))
+                            practice_logs=await progress.count_logs(dog_id=dog["id"], skill_slug=r["skill_slug"])))
     return out
 
 
 @router.post("/admin/approvals/{approval_id}", status_code=204)
 async def decide(approval_id: str, body: DecisionIn, admin: dict = Depends(require_role("admin"))):
-    r = await db.stage_progress.find_one({"id": approval_id, "status": "pending_approval"}, {"_id": 0})
+    r = await progress.get_stage(approval_id, status="pending_approval")
     if not r:
         raise HTTPException(404, "Nothing waiting for approval")
     dog = await members.get_dog(r["dog_id"])
-    skill = await db.skills.find_one({"slug": r["skill_slug"]}, {"_id": 0})
+    skill = await catalogue.get_skill(r["skill_slug"])
     if not dog or not skill:
         raise HTTPException(404, "Dog or skill no longer exists")
     now = datetime.now(timezone.utc)
     if not body.approve:
-        await db.stage_progress.update_one({"id": approval_id}, {"$set": {"status": "in_progress", "feedback": body.feedback.strip()}})
+        await progress.set_stage_by_id(approval_id, status="in_progress", feedback=body.feedback.strip())
         await notify(dog["owner_id"], f"{skill['name']} Mastery for {dog['name']} needs a little more work. See the trainer's feedback.", f"/skills/{skill['slug']}")
         return Response(status_code=204)
-    await db.stage_progress.update_one({"id": approval_id}, {"$set": {"status": "completed", "completed_at": now,
-                                                                     "approved_by": admin["user_id"], "feedback": body.feedback.strip()}})
+    await progress.set_stage_by_id(approval_id, status="completed", completed_at=now, approved_by=admin["user_id"],
+                                   feedback=body.feedback.strip())
     stage = next(x for x in skill["stages"] if x["number"] == MASTERY)
     await _award(dog, f"stage:{dog['id']}:{skill['slug']}:{MASTERY}", stage["points"], f"{skill['name']} – {stage['title']}")
-    try:
-        await db.skill_passes.insert_one({"id": str(uuid.uuid4()), "dog_id": dog["id"], "skill_slug": skill["slug"],
-                                          "source": "mastery_approval", "created_at": now})
-    except DuplicateKeyError:
-        pass
+    await progress.add_pass(dog["id"], skill["slug"], "mastery_approval")
     await _achieve(dog, f"skill-master:{dog['id']}:{skill['slug']}", "skill-master", "Skill Master", skill["name"])
     await notify(dog["owner_id"], f"{dog['name']} passed {skill['name']}! Skill Master earned.", f"/skills/{skill['slug']}")
     return Response(status_code=204)
@@ -279,19 +259,15 @@ async def edit_skill(slug: str, body: SkillEdit, _: dict = Depends(require_role(
     for st in skill["stages"]:
         e = edits.get(st["number"])
         stages.append({**st, **(e.model_dump(exclude={"number"}) if e else {})})
-    await db.skills.update_one({"slug": slug}, {"$set": {"name": body.name.strip(), "description": body.description.strip(), "stages": stages}})
+    await catalogue.update_skill(slug, name=body.name.strip(), description=body.description.strip(), stages=stages)
     return SkillDetail(**{**skill, "name": body.name.strip(), "description": body.description.strip(), "stages": [Stage(**s) for s in stages]})
 
 
 # ---------- practice logs ----------
-def _log_query(me: dict) -> dict:
-    return {"owner_id": me["user_id"], "is_deleted": {"$ne": True}}
-
-
 @router.put("/skills/{slug}/favourite", status_code=204)
 async def favourite_skill(slug: str, body: FavouriteIn, me: dict = Depends(current_member)):
     """Favourite skills are per member (shared across all their dogs) and are listed first."""
-    if not await db.skills.find_one({"slug": slug, "active": True}):
+    if not await catalogue.get_skill(slug, active_only=True):
         raise HTTPException(404, "Skill not found")
     await members.set_favourite(me["user_id"], slug, body.favourite)
     return Response(status_code=204)
@@ -299,12 +275,10 @@ async def favourite_skill(slug: str, body: FavouriteIn, me: dict = Depends(curre
 
 @router.delete("/training-logs/{log_id}", status_code=204)
 async def delete_log(log_id: str, me: dict = Depends(current_member)):
-    doc = await db.training_logs.find_one_and_update({"id": log_id, "owner_id": me["user_id"], "is_deleted": {"$ne": True}},
-                                                     {"$set": {"is_deleted": True, "deleted_at": datetime.now(timezone.utc)}},
-                                                     projection={"_id": 0, "dog_id": 1, "date": 1})
-    if not doc:
+    done = await progress.soft_delete_logs(me["user_id"], [log_id])
+    if not done:
         raise HTTPException(404, "Session not found")
-    await sync_log_points(doc["dog_id"], doc["date"])
+    await sync_log_points(*done[0])
     return Response(status_code=204)
 
 
@@ -312,14 +286,8 @@ async def delete_log(log_id: str, me: dict = Depends(current_member)):
 async def list_logs(dog_id: Optional[str] = None, skill_slug: Optional[str] = None,
                     date_from: Optional[date] = Query(None, alias="from"), date_to: Optional[date] = Query(None, alias="to"),
                     me: dict = Depends(current_member)):
-    q = _log_query(me)
-    if dog_id:
-        q["dog_id"] = dog_id
-    if skill_slug:
-        q["skill_slug"] = skill_slug
-    if date_from or date_to:
-        q["date"] = {**({"$gte": date_from.isoformat()} if date_from else {}), **({"$lte": date_to.isoformat()} if date_to else {})}
-    docs = await db.training_logs.find(q, {"_id": 0}).sort([("date", -1), ("created_at", -1)]).to_list(2000)
+    docs = await progress.list_logs(owner_id=me["user_id"], dog_id=dog_id or None, skill_slug=skill_slug or None,
+                                    date_from=date_from, date_to=date_to)
     return [TrainingLog(**d) for d in docs]
 
 
@@ -338,14 +306,14 @@ async def _validate_log(body: PracticeLogIn, me: dict) -> dict:
 async def create_log(body: PracticeLogIn, me: dict = Depends(current_member)):
     dog = await _validate_log(body, me)
     log = TrainingLog(owner_id=me["user_id"], owner_name=_first_name(me), dog_name=dog["name"], **body.model_dump())
-    await db.training_logs.insert_one({**log.model_dump(), "date": body.date.isoformat(), "is_deleted": False})
+    await progress.create_log(log.model_dump())
     await sync_log_points(dog["id"], body.date.isoformat())
     return log
 
 
 @router.put("/training-logs/{log_id}", response_model=TrainingLog)
 async def update_log(log_id: str, body: PracticeLogIn, me: dict = Depends(current_member)):
-    doc = await db.training_logs.find_one({"id": log_id, **_log_query(me)}, {"_id": 0})
+    doc = await progress.get_log(log_id, owner_id=me["user_id"])
     if not doc:
         raise HTTPException(404, "Log not found")
     dog = await _validate_log(body, me)
@@ -353,7 +321,7 @@ async def update_log(log_id: str, body: PracticeLogIn, me: dict = Depends(curren
     if doc.get("pod_id"):
         changes["dog_id"] = doc["dog_id"]  # pod sessions stay with the pod's dog
         changes["dog_name"] = doc.get("dog_name", "")
-    await db.training_logs.update_one({"id": log_id}, {"$set": changes})
+    await progress.update_log(log_id, **changes)
     for dog_id, day in {(doc["dog_id"], doc["date"]), (changes["dog_id"] if "dog_id" in changes else dog["id"], changes["date"])}:
         await sync_log_points(dog_id, day)
     return TrainingLog(**{**doc, **changes})
@@ -361,17 +329,14 @@ async def update_log(log_id: str, body: PracticeLogIn, me: dict = Depends(curren
 
 @router.post("/training-logs/bulk-delete", status_code=204)
 async def bulk_delete(body: BulkIds, me: dict = Depends(current_member)):
-    docs = await db.training_logs.find({"id": {"$in": body.ids}, "owner_id": me["user_id"]}, {"_id": 0, "dog_id": 1, "date": 1}).to_list(1000)
-    await db.training_logs.update_many({"id": {"$in": body.ids}, "owner_id": me["user_id"]},
-                                       {"$set": {"is_deleted": True, "deleted_at": datetime.now(timezone.utc)}})
-    for dog_id, day in {(d["dog_id"], d["date"]) for d in docs}:
+    for dog_id, day in set(await progress.soft_delete_logs(me["user_id"], body.ids)):
         await sync_log_points(dog_id, day)
     return Response(status_code=204)
 
 
 @router.post("/training-logs/{log_id}/media", response_model=TrainingLog)
 async def add_log_media(log_id: str, file: UploadFile = File(...), me: dict = Depends(current_member)):
-    doc = await db.training_logs.find_one({"id": log_id, **_log_query(me)}, {"_id": 0})
+    doc = await progress.get_log(log_id, owner_id=me["user_id"])
     if not doc:
         raise HTTPException(404, "Log not found")
     if len(doc.get("media", [])) >= 6:
@@ -386,21 +351,17 @@ async def add_log_media(log_id: str, file: UploadFile = File(...), me: dict = De
         result = await run_in_threadpool(put_object, f"{APP_NAME}/logs/{me['user_id']}/{uuid.uuid4()}.{ext}", data, MEDIA_TYPES[ext])
     except requests.RequestException:
         raise HTTPException(502, "Upload failed. Please try again shortly.")
-    fid = str(uuid.uuid4())
-    await db.files.insert_one({"id": fid, "owner_id": me["user_id"], "log_id": log_id, "storage_path": result["path"],
-                               "original_filename": file.filename, "content_type": MEDIA_TYPES[ext],
-                               "size": result.get("size", len(data)), "is_deleted": False, "created_at": datetime.now(timezone.utc)})
+    fid = await progress.add_log_media(log_id, me["user_id"], result["path"], file.filename or "", MEDIA_TYPES[ext],
+                                       result.get("size", len(data)))
     media = doc.get("media", []) + [LogMedia(id=fid, content_type=MEDIA_TYPES[ext]).model_dump()]
-    await db.training_logs.update_one({"id": log_id}, {"$set": {"media": media}})
     return TrainingLog(**{**doc, "media": media})
 
 
 @router.get("/training-logs/{log_id}/media/{file_id}")
 async def get_log_media(log_id: str, file_id: str, me: dict = Depends(current_member)):
-    q = {"id": log_id} if me["role"] == "admin" else {"id": log_id, "owner_id": me["user_id"]}
-    if not await db.training_logs.find_one(q):
+    if not await progress.get_log(log_id, owner_id=None if me["role"] == "admin" else me["user_id"]):
         raise HTTPException(404, "Log not found")
-    rec = await db.files.find_one({"id": file_id, "log_id": log_id, "is_deleted": False}, {"_id": 0})
+    rec = await progress.get_log_file(log_id, file_id)
     if not rec:
         raise HTTPException(404, "File not found")
     try:
@@ -423,13 +384,9 @@ async def admin_unlock(dog_id: str, body: UnlockIn, admin: dict = Depends(requir
         raise HTTPException(404, "Dog not found")
     if skill.get("default_unlocked"):
         raise HTTPException(409, "This skill is already open to every dog")
-    try:
-        await db.skill_unlocks.insert_one({"id": str(uuid.uuid4()), "dog_id": dog_id, "owner_id": dog["owner_id"],
-                                           "skill_slug": skill["slug"], "source": "admin", "granted_by": admin["user_id"],
-                                           "created_at": datetime.now(timezone.utc)})
-    except DuplicateKeyError:
+    if not await progress.unlock(dog, skill["slug"], "admin", granted_by=admin["user_id"]):
         raise HTTPException(409, "Already unlocked for this dog")
-    cfg = await db.app_config.find_one({"key": "main"}, {"_id": 0}) or {}
+    cfg = await catalogue.get_config()
     await _award(dog, f"unlock:{dog_id}:{skill['slug']}", int(cfg.get("unlock_skill_points", 10)), f"Unlocked {skill['name']}")
     await notify(dog["owner_id"], f"{skill['name']} is now unlocked for {dog['name']}.", f"/skills/{skill['slug']}")
     return {"ok": True}
@@ -440,8 +397,8 @@ async def skill_certificate(dog_id: str, slug: str, me: dict = Depends(current_m
     """Skill Master certificate for the caller's own dog once all four formal levels are complete."""
     from lib.certificate import render_certificate
     dog = await _own_dog(dog_id, me)
-    skill = await db.skills.find_one({"slug": slug}, {"_id": 0})
-    passed = await db.skill_passes.find_one({"dog_id": dog_id, "skill_slug": slug}, {"_id": 0})
+    skill = await catalogue.get_skill(slug)
+    passed = await progress.get_pass(dog_id, slug)
     if not skill:
         raise HTTPException(404, "Skill not found")
     if not passed:

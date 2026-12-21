@@ -15,6 +15,8 @@ from lib.auth import current_member, require_role
 from lib.certificate import render_certificate
 from lib.dates import today_iso
 from lib import members as member_repo
+from lib import catalogue
+from lib import progress as progress_repo
 from lib.db import db
 from models.pods import (POD_CATEGORIES, AssignIn, CheckIn, CheckInIn, JoinIn, MessageIn, Notification,
                          PodDetail, PodIn, PodMemberDog, PodMemberView, PodMessage, PodSummary, Report,
@@ -183,7 +185,7 @@ async def get_pod(pod_id: str, me: dict = Depends(current_member)):
             dog=PodMemberDog(id=d["id"], name=d["name"], breed=d.get("breed", ""), has_photo=bool(d.get("photo_path"))) if d else None,
             share_progress=m.get("share_progress", True), progress_visible=visible,
             checkins_done=await db.pod_checkins.count_documents({"pod_id": pod_id, "user_id": m["user_id"]}) if visible else None,
-            sessions_logged=await db.training_logs.count_documents({"pod_id": pod_id, "owner_id": m["user_id"], "is_deleted": {"$ne": True}}) if visible else None,
+            sessions_logged=await progress_repo.count_logs(pod_id=pod_id, owner_id=m["user_id"]) if visible else None,
             completed=bool(m.get("completed_at")) if visible else None,
         ))
     mine = next((m for m in members if m["user_id"] == me["user_id"]), None)
@@ -246,13 +248,9 @@ async def check_in(pod_id: str, body: CheckInIn, me: dict = Depends(current_memb
     done = await db.pod_checkins.count_documents({"pod_id": pod_id, "user_id": me["user_id"]})
     if done >= pod["duration_weeks"] and not mine.get("completed_at"):
         await db.pod_members.update_one({"id": mine["id"]}, {"$set": {"completed_at": datetime.now(timezone.utc)}})
-        try:  # completion recognition, once per dog per pod (feeds the Adventure Passport later)
-            await db.achievements.insert_one({"id": str(uuid.uuid4()), "key": f"pod-graduate:{pod_id}:{mine['dog_id']}",
-                                              "badge": "wild-hound-graduate", "title": "Wild Hound Graduate",
-                                              "detail": pod["name"], "user_id": me["user_id"], "dog_id": mine["dog_id"],
-                                              "created_at": datetime.now(timezone.utc)})
-        except DuplicateKeyError:
-            pass
+        # completion recognition, once per dog per pod (feeds the Adventure Passport later)
+        await progress_repo.achieve(me["user_id"], mine["dog_id"], f"pod-graduate:{pod_id}:{mine['dog_id']}",
+                                    "wild-hound-graduate", "Wild Hound Graduate", pod["name"])
         await notify(me["user_id"], f"Challenge complete! You finished “{pod['name']}”.", f"/connect/pods/{pod_id}")
     return CheckIn(**doc)
 
@@ -262,7 +260,7 @@ async def pod_sessions(pod_id: str, me: dict = Depends(current_member)):
     _, members = await _pod_for_member(pod_id, me)
     visible = [m["user_id"] for m in members
                if m["user_id"] == me["user_id"] or m.get("share_progress", True) or me["role"] == "admin"]
-    docs = await db.training_logs.find({"pod_id": pod_id, "owner_id": {"$in": visible}, "is_deleted": {"$ne": True}}, {"_id": 0}).sort("date", -1).to_list(500)
+    docs = await progress_repo.list_logs(pod_id=pod_id, owner_ids=visible, limit=500)
     return [TrainingLog(**d) for d in docs]
 
 
@@ -274,18 +272,13 @@ async def log_pod_session(pod_id: str, body: TrainingLogIn, me: dict = Depends(c
     dog = await member_repo.get_dog(mine["dog_id"])
     log = TrainingLog(owner_id=me["user_id"], owner_name=_first_name(me), dog_id=mine["dog_id"],
                       dog_name=dog["name"] if dog else "", pod_id=pod_id, skill_slug=pod.get("skill_slug"), **body.model_dump())
-    await db.training_logs.insert_one({**log.model_dump(), "date": body.date.isoformat()})
+    await progress_repo.create_log(log.model_dump())
     from lib.progress import sync_log_points
     await sync_log_points(log.dog_id, body.date.isoformat())
-    if await db.training_logs.count_documents({"dog_id": mine["dog_id"], "is_deleted": {"$ne": True}}) >= 10:
-        try:
-            await db.achievements.insert_one({"id": str(uuid.uuid4()), "key": f"consistency-club:{mine['dog_id']}",
-                                              "badge": "consistency-club", "title": "Consistency Club",
-                                              "detail": "10 training sessions logged", "user_id": me["user_id"],
-                                              "dog_id": mine["dog_id"], "created_at": datetime.now(timezone.utc)})
+    if await progress_repo.count_logs(dog_id=mine["dog_id"]) >= 10:
+        if await progress_repo.achieve(me["user_id"], mine["dog_id"], f"consistency-club:{mine['dog_id']}",
+                                       "consistency-club", "Consistency Club", "10 training sessions logged"):
             await notify(me["user_id"], f"{log.dog_name} joined the Consistency Club — 10 sessions logged!", "/progress/passport")
-        except DuplicateKeyError:
-            pass
     return log
 
 
@@ -301,7 +294,7 @@ async def pod_certificate(pod_id: str, me: dict = Depends(current_member)):
     dog = await member_repo.get_dog(mine["dog_id"])
     if not dog:
         raise HTTPException(404, "This dog's profile has been removed")
-    ach = await db.achievements.find_one({"key": f"pod-graduate:{pod_id}:{mine['dog_id']}"}, {"_id": 0}) or {}
+    ach = await progress_repo.get_achievement(f"pod-graduate:{pod_id}:{mine['dog_id']}") or {}
     owner = " ".join(x for x in [me.get("first_name"), me.get("last_name")] if x) or _first_name(me)
     pdf = await run_in_threadpool(
         render_certificate, dog_name=dog["name"], owner_name=owner, pod_name=pod["name"], category=pod["category"],
@@ -405,7 +398,7 @@ async def admin_pods(admin: dict = Depends(require_role("admin"))):
 
 @router.post("/admin/pods", response_model=PodSummary, status_code=201)
 async def create_pod(body: PodIn, admin: dict = Depends(require_role("admin"))):
-    if body.skill_slug and not await db.skills.find_one({"slug": body.skill_slug}):
+    if body.skill_slug and not await catalogue.get_skill(body.skill_slug):
         raise HTTPException(404, "Skill not found")
     doc = {"id": str(uuid.uuid4()), **body.model_dump(), "start_date": body.start_date.isoformat(),
            "cancelled": False, "created_by": admin["user_id"], "created_at": datetime.now(timezone.utc)}
@@ -541,7 +534,7 @@ async def _open_pod_for(skill: dict, exclude: str = "") -> dict:
 
 async def pod_housekeeping() -> None:
     today = _today()
-    skills = {s["slug"]: s for s in await db.skills.find({"active": {"$ne": False}}, {"_id": 0}).to_list(50)}
+    skills = {s["slug"]: s for s in await catalogue.list_skills()}
     # 1) pods that have reached their start date with fewer than 2 members: move everyone to the next pod for that skill
     for pod in await db.pods.find({"cancelled": {"$ne": True}, "is_deleted": {"$ne": True}, "min_checked": {"$ne": True},
                                    # only pods starting now (today, or yesterday if a run was missed) — pods already under way keep running

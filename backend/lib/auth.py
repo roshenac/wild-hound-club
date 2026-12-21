@@ -11,6 +11,7 @@ from starlette.concurrency import run_in_threadpool
 
 from clerk_auth import require_user
 from lib import members
+from lib import catalogue
 from lib.db import db
 from lib.members import ENV
 
@@ -57,7 +58,7 @@ _bg: set = set()  # keep background tasks referenced until done
 
 
 async def signups_open() -> bool:
-    cfg = await db.app_config.find_one({"key": "main"}, {"_id": 0, "signups_open": 1}) or {}
+    cfg = await catalogue.get_config()
     return cfg.get("signups_open", True) is not False
 
 

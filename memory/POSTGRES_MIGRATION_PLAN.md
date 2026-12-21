@@ -108,3 +108,26 @@
   first sign-ins -> 1 row, tests/test_pg_stage2_members.py (3) + stage 1 (3) pass in parallel, browser add-dog flow.
 - Expected mixed-state effect: Mongo still holds old notifications/progress keyed by the same Clerk user ids, so the
   bell count shows legacy Mongo notifications until stage 6. Old Mongo users/dogs are simply no longer read.
+
+## Stage 3 — DONE (skills, levels, logs, points, certificates, rewards)
+- 3a DONE: `backend/lib/catalogue.py` (skills, milestones, app_config "main" via get_config/set_config; set_config merges
+  with `value || :patch` bound as JSONB — never cast a json *string*, that appends a string and turns the object into an array).
+  Every db.skills / db.milestones / db.app_config call outside lib/seed.py now uses it. Smoke-tested.
+- 3b DONE: `backend/lib/progress.py` is the Postgres repository for skill_unlocks, stage_progress, skill_passes,
+  training_logs (+ media = PG `files` rows with log_id; log["media"] is derived, never stored), points_ledger,
+  achievements and reward_claims. All writes are INSERT ... ON CONFLICT DO NOTHING on the unique keys (award/unlock/
+  add_pass/achieve/create_claim return True only when newly created). Rewritten owners: routers/training.py,
+  routers/rewards.py; cross-refs moved in dogs, me (export), payments, bookings, pods, community, reviews, shop, reports
+  (pods/community/reports import it as `progress_repo`: they have locals named `progress`). lib/purge.py no longer
+  touches these Mongo collections (Postgres cascades from users/dogs cover them).
+- Alembic 0002 drops FK training_logs.pod_id → pods (pod sessions still carry Mongo pod ids). **Stage 4 must add
+  migration 0003 re-creating `fk_training_logs_pod_id_pods` (ON DELETE SET NULL) and restore the ForeignKey in
+  orm/training.py.** Pod-chat media (pods.py db.files) also moves to PG files.pod_id in stage 4.
+- Still Mongo by design until stage 5: walk_bookings/assessment_bookings (master_requirements + rewards eligibility read
+  walk attendance from Mongo). lib/seed.py seed_defaults still seeds Mongo skills/config/walks: dead for skills/config,
+  still needed for Mongo adventures until stage 6; delete it in stage 7.
+- Verified: 40-check API smoke (levels 1–3, undo rules + point removal, mastery submit → admin approve → pass,
+  certificate PDF, achievements, admin unlock 409 on repeat, logs CRUD/filter/media/bulk delete, points history,
+  rewards incl. claim + 409 repeat + admin update, reports summary + CSV, export), tests/test_pg_stage3_progress.py
+  (3) + stages 1–2 (6) pass together, browser: log a session (+2 pts) and skill page.
+

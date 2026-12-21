@@ -15,6 +15,8 @@ from starlette.concurrency import run_in_threadpool
 from lib.auth import current_member, require_role
 from lib import members as member_repo
 from lib.members import User
+from lib import catalogue
+from lib import progress as progress_repo
 from lib.db import db
 from storage import APP_NAME, get_object, put_object
 from models.community import (Adventure, AdventureIn, Pack, PackDog, PackMember, PackMessage, PackMessageIn,
@@ -355,7 +357,7 @@ async def run_matching(month: str) -> RunOut:
                 "id": str(uuid.uuid4()), "user_id": c["user_id"], "read": False, "created_at": now(), "link": "/connect/pack",
                 "text": "We couldn't find enough members near you for a pack this month. You'll be first in line next month, "
                         "and the Wild Hound team may place you by hand before then."})
-    await db.app_config.update_one({"key": "main"}, {"$set": {"last_pack_run": month}})
+    await catalogue.set_config(**{"last_pack_run": month})
     return RunOut(month=month, drafts=drafts, matched=matched, unmatched=len(pool) - matched)
 
 
@@ -363,7 +365,7 @@ async def matching_loop() -> None:
     """Drafts packs automatically on the 1st of each month (admins still approve before anyone is told)."""
     while True:
         try:
-            cfg = await db.app_config.find_one({"key": "main"}, {"_id": 0}) or {}
+            cfg = await catalogue.get_config()
             if now().day == 1 and cfg.get("last_pack_run") != month_key():
                 r = await run_matching(month_key())
                 logger.info("pack matching: %s", r)
@@ -453,12 +455,7 @@ async def admin_decide(pack_id: str, decision: str, admin: dict = Depends(requir
                                                "text": f"You've been matched with {p['name']}! Say hello in your pack chat.",
                                                "link": "/connect/pack"})
             for dog in await member_repo.dogs_of(uid, limit=10):
-                try:
-                    await db.achievements.insert_one({"id": str(uuid.uuid4()), "key": f"pack-starter:{dog['id']}", "badge": "pack-starter",
-                                                      "title": "Pack Starter", "detail": p["name"], "user_id": uid,
-                                                      "dog_id": dog["id"], "created_at": now()})
-                except Exception:
-                    pass
+                await progress_repo.achieve(uid, dog["id"], f"pack-starter:{dog['id']}", "pack-starter", "Pack Starter", p["name"])
     return await _pack_out({**p, "status": status}, admin)
 
 

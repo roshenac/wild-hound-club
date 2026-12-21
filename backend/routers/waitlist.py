@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from lib.auth import require_role, signups_open
 from lib import members
+from lib import catalogue
 from lib.db import db
 from models.waitlist import SignupAdmin, SignupStatus, WaitlistArea, WaitlistEntry, WaitlistIn, WaitlistMap, WaitlistOut
 
@@ -80,7 +81,7 @@ async def waitlist_map(_: dict = Depends(require_role("admin"))):
 
 @router.get("/admin/signups", response_model=SignupAdmin)
 async def admin_signups(_: dict = Depends(require_role("admin"))):
-    cfg = await db.app_config.find_one({"key": "main"}, {"_id": 0, "signups_closed_at": 1}) or {}
+    cfg = await catalogue.get_config()
     docs = await db.waitlist.find({"removed": {"$ne": True}}, {"_id": 0}).sort("created_at", 1).to_list(5000)
     emails = await members.emails_with_accounts(d["email"] for d in docs)
     return SignupAdmin(open=await signups_open(), closed_since=cfg.get("signups_closed_at"),
@@ -90,7 +91,7 @@ async def admin_signups(_: dict = Depends(require_role("admin"))):
 
 @router.put("/admin/signups", response_model=SignupStatus)
 async def set_signups(body: SignupStatus, _: dict = Depends(require_role("admin"))):
-    await db.app_config.update_one({"key": "main"}, {"$set": {"signups_open": body.open, "signups_closed_at": None if body.open else now()}})
+    await catalogue.set_config(**{"signups_open": body.open, "signups_closed_at": None if body.open else now()})
     return SignupStatus(open=body.open)
 
 

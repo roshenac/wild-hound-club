@@ -6,6 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from lib.auth import current_member, require_role
 from lib import members
+from lib import catalogue
+from lib import progress
 from lib.db import db
 from models.payments import DeliveryIn, Order, OrderUpdate, Product, ProductIn
 
@@ -35,13 +37,13 @@ PATCH_PENCE, PATCH_STOCK = 600, 50
 
 async def passed_skills(user_id: str) -> set[str]:
     dog_ids = [d["id"] for d in await members.dogs_of(user_id)]
-    return {p["skill_slug"] for p in await db.skill_passes.find({"dog_id": {"$in": dog_ids}}, {"_id": 0, "skill_slug": 1}).to_list(500)}
+    return {p["skill_slug"] for p in await progress.passes_for(dog_ids)}
 
 
 async def seed_shop() -> None:
     now = datetime.now(timezone.utc)
     # one sew-on patch per skill badge (inserted once; admin edits kept)
-    for s in await db.skills.find({}, {"_id": 0, "slug": 1, "name": 1, "order": 1}).sort("order", 1).to_list(50):
+    for s in await catalogue.list_skills(active_only=False):
         await db.shop_products.update_one({"id": f"whc-patch-{s['slug']}"}, {"$setOnInsert": {
             "id": f"whc-patch-{s['slug']}", "name": f"{s['name']} Patch",
             "description": f"Embroidered sew-on patch of the {s['name']} skill badge. Unlocks when one of your dogs passes {s['name']}.",
@@ -143,4 +145,4 @@ async def update_order(order_id: str, body: OrderUpdate, _: dict = Depends(requi
 
 @router.put("/admin/shop/delivery", status_code=204)
 async def set_delivery(body: DeliveryIn, _: dict = Depends(require_role("admin"))):
-    await db.app_config.update_one({"key": "main"}, {"$set": {"shop_delivery_pence": round(body.delivery_gbp * 100)}})
+    await catalogue.set_config(**{"shop_delivery_pence": round(body.delivery_gbp * 100)})

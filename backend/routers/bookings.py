@@ -15,6 +15,8 @@ from starlette.concurrency import run_in_threadpool
 from lib.terms import require_terms
 from lib.auth import current_member, require_role
 from lib import members
+from lib import catalogue
+from lib import progress
 from lib.db import db
 from models.bookings import (AttendanceIn, BookIn, BookOut, Booking, CancelOut, Event, EventIn)
 from routers.payments import _check_origin, award, create_session, logger, notify, require_admin_free, stripe_ready, unlock
@@ -35,7 +37,7 @@ def _aware(d: datetime) -> datetime:
 
 
 async def _cfg() -> dict:
-    return await db.app_config.find_one({"key": "main"}, {"_id": 0}) or {}
+    return await catalogue.get_config()
 
 
 async def _price_pence(kind: str) -> int:
@@ -73,7 +75,7 @@ async def _taken(ev: dict) -> int:
 
 
 async def _event_out(ev: dict, me: Optional[dict] = None) -> Event:
-    skill = await db.skills.find_one({"slug": ev.get("skill_slug")}, {"_id": 0, "name": 1}) if ev.get("skill_slug") else None
+    skill = await catalogue.get_skill(ev.get("skill_slug")) if ev.get("skill_slug") else None
     mine = []
     if me:
         mine = [b["dog_id"] for b in await db[COLL[ev["kind"]]].find(
@@ -105,7 +107,7 @@ async def confirm_booking(kind: str, booking_id: str, payment_intent: Optional[s
     if kind == "walk":
         cfg = await _cfg()
         await award(dog, f"booking:{booking_id}", int(cfg.get("walk_booking_points", 12)), f"Booked {ev.get('title', 'a hill walk')}")
-        skill = await db.skills.find_one({"slug": ev.get("skill_slug")}, {"_id": 0}) if ev.get("skill_slug") else None
+        skill = await catalogue.get_skill(ev.get("skill_slug")) if ev.get("skill_slug") else None
         if skill and not skill.get("default_unlocked") and await unlock(dog, skill["slug"], "walk"):
             await award(dog, f"unlock:{dog['id']}:{skill['slug']}", int(cfg.get("unlock_skill_points", 10)), f"Unlocked {skill['name']}")
             msg += f" {skill['name']} is now unlocked."
@@ -137,14 +139,9 @@ async def _cancel(kind: str, b: dict, refund: bool, reason: str) -> bool:
                                                                "refunded": refunded, "cancel_reason": reason}})
     if kind == "walk":  # take back the booking points (the skill unlock is kept)
         dog = await members.get_dog(b["dog_id"])
-        earned = await db.points_ledger.find_one({"source_key": f"booking:{b['id']}"}, {"_id": 0, "points": 1})
+        earned = await progress.points_entry(f"booking:{b['id']}")
         if dog and earned:
-            try:
-                await db.points_ledger.insert_one({"id": str(uuid.uuid4()), "source_key": f"booking-cancel:{b['id']}",
-                                                   "dog_id": dog["id"], "owner_id": dog["owner_id"], "points": -earned["points"],
-                                                   "reason": "Walk booking cancelled", "created_at": now()})
-            except DuplicateKeyError:
-                pass
+            await progress.award(dog, f"booking-cancel:{b['id']}", -earned["points"], "Walk booking cancelled")
     return refunded
 
 
@@ -160,11 +157,7 @@ async def _booking_out(kind: str, b: dict, admin: bool = False) -> Booking:
 
 
 async def _badge(dog: dict, key: str, badge: str, title: str, detail: str) -> None:
-    try:
-        await db.achievements.insert_one({"id": str(uuid.uuid4()), "key": key, "badge": badge, "title": title, "detail": detail,
-                                          "user_id": dog["owner_id"], "dog_id": dog["id"], "created_at": now()})
-    except DuplicateKeyError:
-        pass
+    await progress.achieve(dog["owner_id"], dog["id"], key, badge, title, detail)
 
 
 # ---------- member routes ----------
@@ -263,7 +256,7 @@ async def cancel_booking(kind: str, booking_id: str, me: dict = Depends(current_
 
 # ---------- admin ----------
 async def _check_skill(body: EventIn) -> None:
-    if body.kind == "walk" and body.skill_slug and not await db.skills.find_one({"slug": body.skill_slug, "active": True}):
+    if body.kind == "walk" and body.skill_slug and not await catalogue.get_skill(body.skill_slug, active_only=True):
         raise HTTPException(422, "Choose a valid skill")
 
 

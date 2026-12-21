@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from lib import members
 from lib.auth import current_member, effective_role
+from lib import progress
 from lib.db import db
 from lib.members import User
 from models.core import Dog, Profile, ProfileUpdate
@@ -80,8 +81,13 @@ async def export_my_data(member: dict = Depends(current_member)):
     return {
         "profile": Profile(**member).model_dump(mode="json"),
         "dogs": [Dog(**d).model_dump(mode="json") for d in dogs],
-        "skill_unlocks": await db.skill_unlocks.find({"dog_id": {"$in": dog_ids}}, {"_id": 0}).to_list(1000),
-        "points_ledger": await db.points_ledger.find({"dog_id": {"$in": dog_ids}}, {"_id": 0}).to_list(5000),
+        "skill_unlocks": await progress.unlocks_for(dog_ids),
+        "points_ledger": await progress.points_entries(dog_ids),
+        "reward_claims": await progress.claims(dog_ids),
+        "training_logs": await progress.list_logs(owner_id=uid, limit=100000),
+        "stage_progress": await progress.stage_rows_for(dog_ids),
+        "skill_passes": await progress.passes_for(dog_ids),
+        "achievements": await progress.achievements_of(user_id=uid),
         **{name: await db[coll].find(q, {"_id": 0}).to_list(10000) for name, coll, q in (
             ("medical_cards", "medical_cards", {"dog_id": {"$in": dog_ids}}),
             ("emergency_plan", "emergency_plans", {"user_id": uid}),
@@ -90,11 +96,6 @@ async def export_my_data(member: dict = Depends(current_member)):
             ("assessment_bookings", "assessment_bookings", {"owner_id": uid}),
             ("shop_orders", "shop_orders", {"user_id": uid}),
             ("payments", "payment_transactions", {"user_id": uid}),
-            ("reward_claims", "reward_claims", {"owner_id": uid}),
-            ("training_logs", "training_logs", {"owner_id": uid, "is_deleted": {"$ne": True}}),
-            ("stage_progress", "stage_progress", {"owner_id": uid}),
-            ("skill_passes", "skill_passes", {"dog_id": {"$in": dog_ids}}),
-            ("achievements", "achievements", {"user_id": uid}),
             ("pack_profile", "pack_profiles", {"user_id": uid}),
             ("pack_messages", "pack_messages", {"user_id": uid, "is_deleted": {"$ne": True}}),
             ("pack_walks_proposed", "pack_walks", {"created_by": uid}),

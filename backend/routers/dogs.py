@@ -7,6 +7,8 @@ from starlette.concurrency import run_in_threadpool
 
 from lib import members
 from lib.auth import current_member
+from lib import catalogue
+from lib import progress
 from lib.db import db
 from lib.progress import active_skills, dog_points, master_requirements, rank_milestones, unlocked_slugs
 from models.core import (Activity, Dog, DogIn, NextRank, Overview, RankInfo, SkillCard, SkillRef)
@@ -80,8 +82,6 @@ async def delete_dog(dog_id: str, member: dict = Depends(current_member)):
     await _get_dog(dog_id, {**member, "role": "member"})  # only the owner deletes
     await members.delete_dog(dog_id)  # Postgres: photo files flagged deleted, dog removed
     # dog data still kept in MongoDB until its stage moves (then ON DELETE CASCADE covers it)
-    await db.skill_unlocks.delete_many({"dog_id": dog_id})
-    await db.points_ledger.delete_many({"dog_id": dog_id})
     await db.medical_cards.delete_many({"dog_id": dog_id})
     return Response(status_code=204)
 
@@ -134,9 +134,9 @@ async def dog_skills(dog_id: str, member: dict = Depends(current_member)):
     await _get_dog(dog_id, member)
     skills = await active_skills()
     unlocked = await unlocked_slugs(dog_id, skills)
-    passed = {p["skill_slug"] for p in await db.skill_passes.find({"dog_id": dog_id}, {"_id": 0, "skill_slug": 1}).to_list(100)}
-    started = {p["skill_slug"] for p in await db.stage_progress.find(
-        {"dog_id": dog_id, "status": {"$in": ["in_progress", "completed", "pending_approval"]}}, {"_id": 0, "skill_slug": 1}).to_list(500)}
+    passed = {p["skill_slug"] for p in await progress.passes_for([dog_id])}
+    started = {p["skill_slug"] for p in await progress.stage_rows_for([dog_id])
+               if p["status"] in ("in_progress", "completed", "pending_approval")}
 
     def status(slug: str) -> str:
         if slug in passed:
@@ -165,7 +165,7 @@ async def dog_overview(dog_id: str, member: dict = Depends(current_member)):
     base = current["threshold"] if current else 0
     nxt = upcoming[0] if upcoming else None
     pct = 100 if not nxt else int(100 * (points - base) / max(1, nxt["threshold"] - base))
-    cfg = await db.app_config.find_one({"key": "main"}, {"_id": 0}) or {}
+    cfg = await catalogue.get_config()
     monthly = next((s for s in skills if s["slug"] == cfg.get("monthly_skill_slug")), None)
     return Overview(
         dog_id=dog_id, points=points,
@@ -180,7 +180,7 @@ async def dog_overview(dog_id: str, member: dict = Depends(current_member)):
             assessments_booked=await db.assessment_bookings.count_documents({"dog_id": dog_id, "status": "confirmed"}),
             walks_booked=await db.walk_bookings.count_documents({"dog_id": dog_id, "status": "confirmed"}),
             walks_attended=await db.walk_bookings.count_documents({"dog_id": dog_id, "attended": True}),
-            skills_passed=await db.skill_passes.count_documents({"dog_id": dog_id}),
+            skills_passed=len(await progress.passes_for([dog_id])),
         ),
     )
 
@@ -188,8 +188,4 @@ async def dog_overview(dog_id: str, member: dict = Depends(current_member)):
 @router.get("/dogs/{dog_id}/achievements")
 async def dog_achievements(dog_id: str, member: dict = Depends(current_member)):
     await _get_dog(dog_id, member)
-    docs = await db.achievements.find({"dog_id": dog_id}, {"_id": 0, "user_id": 0}).sort("created_at", -1).to_list(200)
-    for d in docs:
-        if d.get("created_at") and d["created_at"].tzinfo is None:
-            d["created_at"] = d["created_at"].replace(tzinfo=timezone.utc)
-    return docs
+    return [{k: v for k, v in d.items() if k != "user_id"} for d in await progress.achievements_of(dog_id=dog_id)]

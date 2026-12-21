@@ -18,6 +18,8 @@ from lib.terms import require_terms
 from lib.auth import current_member, effective_role, require_role
 from lib import members
 from lib.members import User
+from lib import catalogue
+from lib import progress
 from lib.db import db
 from lib.progress import active_skills, unlocked_slugs
 from models.payments import CheckoutIn, CheckoutOut, PaymentStatus, PortalIn, PortalOut, Pricing, StuckPayment
@@ -103,7 +105,7 @@ def create_session(kwargs: dict, tax_mode: str):
 
 
 async def delivery_pence() -> int:
-    cfg = await db.app_config.find_one({"key": "main"}, {"_id": 0}) or {}
+    cfg = await catalogue.get_config()
     return int(cfg.get("shop_delivery_pence", DEFAULT_DELIVERY_PENCE))
 
 
@@ -116,26 +118,17 @@ async def notify(user_id: str, text: str, link: str = "") -> None:
 async def award(dog: dict, key: str, points: int, reason: str) -> None:
     if points <= 0:
         return
-    try:
-        await db.points_ledger.insert_one({"id": str(uuid.uuid4()), "source_key": key, "dog_id": dog["id"],
-                                           "owner_id": dog["owner_id"], "points": points, "reason": reason, "created_at": now()})
-    except DuplicateKeyError:
-        pass
+    await progress.award(dog, key, points, reason)
 
 
 async def _passed_all_previous(dog_id: str, skills: list[dict], skill: dict) -> bool:
     earlier = {s["slug"] for s in skills if s["order"] < skill["order"]}
-    passed = {p["skill_slug"] for p in await db.skill_passes.find({"dog_id": dog_id}, {"_id": 0, "skill_slug": 1}).to_list(100)}
+    passed = {p["skill_slug"] for p in await progress.passes_for([dog_id])}
     return earlier <= passed
 
 
 async def unlock(dog: dict, slug: str, source: str) -> bool:
-    try:
-        await db.skill_unlocks.insert_one({"id": str(uuid.uuid4()), "dog_id": dog["id"], "owner_id": dog["owner_id"],
-                                           "skill_slug": slug, "source": source, "created_at": now()})
-        return True
-    except DuplicateKeyError:
-        return False
+    return await progress.unlock(dog, slug, source)
 
 
 async def grant_membership(dog: dict) -> int:
@@ -148,7 +141,7 @@ async def grant_membership(dog: dict) -> int:
         if s["slug"] in have or s.get("requires_all_previous"):
             continue
         n += await unlock(dog, s["slug"], "membership")
-    cfg = await db.app_config.find_one({"key": "main"}, {"_id": 0}) or {}
+    cfg = await catalogue.get_config()
     await award(dog, f"membership:{dog['id']}", int(cfg.get("membership_points", 20)), "Joined as a member")
     return n
 
@@ -186,10 +179,10 @@ async def fulfil(tx: dict, s: dict) -> None:
         await notify(uid, "Welcome to Wild Hound Club membership — every skill is now unlocked for your dogs.", "/skills")
     elif kind == "skill_unlock":
         dog = await members.get_dog(tx["dog_id"], owner_id=uid)
-        skill = await db.skills.find_one({"slug": tx["skill_slug"]}, {"_id": 0})
+        skill = await catalogue.get_skill(tx["skill_slug"])
         if dog and skill:
             await unlock(dog, skill["slug"], "purchase")
-            cfg = await db.app_config.find_one({"key": "main"}, {"_id": 0}) or {}
+            cfg = await catalogue.get_config()
             await award(dog, f"unlock:{dog['id']}:{skill['slug']}", int(cfg.get("unlock_skill_points", 10)), f"Unlocked {skill['name']}")
             await notify(uid, f"{skill['name']} is now unlocked for {dog['name']}.", f"/skills/{skill['slug']}")
     elif kind in ("walk", "assessment"):

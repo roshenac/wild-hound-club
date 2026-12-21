@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from lib.auth import current_member, require_role
 from lib import members
+from lib import progress
 from lib.db import db
 from models.reviews import AdminReview, Review, ReviewDecision, ReviewIn
 from routers.payments import notify
@@ -21,12 +22,8 @@ async def award_trail_critic(user_id: str) -> None:
         return
     new = 0
     for dog in await members.dogs_of(user_id):
-        res = await db.achievements.update_one(
-            {"key": f"trail-critic:{dog['id']}"},
-            {"$setOnInsert": {"id": str(uuid.uuid4()), "badge": "trail-critic", "title": "Trail Critic",
-                              "detail": f"{CRITIC_REVIEWS} walk reviews approved", "user_id": user_id, "dog_id": dog["id"], "created_at": now()}},
-            upsert=True)
-        new += bool(res.upserted_id)
+        new += await progress.achieve(user_id, dog["id"], f"trail-critic:{dog['id']}", "trail-critic", "Trail Critic",
+                                      f"{CRITIC_REVIEWS} walk reviews approved")
     if new:
         await notify(user_id, "You earned the Trail Critic badge for sharing three walk reviews. Thank you!", "/progress/passport")
 

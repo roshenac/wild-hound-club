@@ -7,11 +7,12 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from pymongo.errors import DuplicateKeyError
 
 from lib.auth import current_member, require_role
 from lib import members
+from lib import catalogue
 from lib.db import db
+from lib import progress
 from lib.progress import dog_points, master_requirements
 from models.core import UTCDateTime
 from routers.pods import _first_name, notify
@@ -102,7 +103,7 @@ async def _eligibility(m: dict, dog: dict, points: int) -> tuple[bool, str]:
         n = await db.walk_bookings.count_documents({"dog_id": dog["id"], "attended": True})
         return n >= 10, f"{min(n, 10)}/10 walks attended"
     if m["key"] == "all-14-skills-passed":
-        n = await db.skill_passes.count_documents({"dog_id": dog["id"]})
+        n = len(await progress.passes_for([dog["id"]]))
         return n >= 14, f"{min(n, 14)}/14 skills passed"
     return False, ""
 
@@ -111,9 +112,9 @@ async def _eligibility(m: dict, dog: dict, points: int) -> tuple[bool, str]:
 async def dog_rewards(dog_id: str, me: dict = Depends(current_member)):
     dog = await _own_dog(dog_id, me)
     points = await dog_points(dog_id)
-    claims = {c["milestone_key"]: c for c in await db.reward_claims.find({"dog_id": dog_id}, {"_id": 0}).to_list(100)}
+    claims = {c["milestone_key"]: c for c in await progress.claims([dog_id])}
     out = []
-    for m in await db.milestones.find({"active": True}, {"_id": 0}).sort("order", 1).to_list(100):
+    for m in await catalogue.list_milestones():
         ok, note = await _eligibility(m, dog, points)
         c = claims.get(m["key"])
         out.append(RewardState(**m, physical=_physical(m["reward"]), eligible=ok, progress_note=note,
@@ -124,7 +125,7 @@ async def dog_rewards(dog_id: str, me: dict = Depends(current_member)):
 @router.post("/dogs/{dog_id}/rewards/{key}/claim", response_model=RewardState)
 async def claim_reward(dog_id: str, key: str, body: ClaimIn, me: dict = Depends(current_member)):
     dog = await _own_dog(dog_id, {**me, "role": "member"})
-    m = await db.milestones.find_one({"key": key, "active": True}, {"_id": 0})
+    m = await catalogue.get_milestone(key, active_only=True)
     if not m:
         raise HTTPException(404, "Reward not found")
     ok, _ = await _eligibility(m, dog, await dog_points(dog_id))
@@ -138,9 +139,7 @@ async def claim_reward(dog_id: str, key: str, body: ClaimIn, me: dict = Depends(
            "title": m["title"], "reward": m["reward"], "physical": physical,
            "address": body.address.model_dump() if physical and body.address else None,
            "status": "requested" if physical else "fulfilled", "note": "", "created_at": now, "updated_at": now}
-    try:
-        await db.reward_claims.insert_one(doc.copy())
-    except DuplicateKeyError:
+    if not await progress.create_claim(doc):
         raise HTTPException(409, "Already claimed")
     await _achieve(dog, f"reward:{dog_id}:{key}", f"reward-{key}", m["title"], m["reward"])
     return RewardState(**m, physical=physical, eligible=True, claim_status=doc["status"], claimed_at=now)
@@ -149,7 +148,7 @@ async def claim_reward(dog_id: str, key: str, body: ClaimIn, me: dict = Depends(
 @router.get("/dogs/{dog_id}/points-history", response_model=list[LedgerRow])
 async def points_history(dog_id: str, me: dict = Depends(current_member)):
     await _own_dog(dog_id, me)
-    docs = await db.points_ledger.find({"dog_id": dog_id}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    docs = await progress.points_entries([dog_id])
     return [LedgerRow(id=d.get("id") or d["source_key"], points=d["points"], reason=d.get("reason", ""), created_at=d["created_at"]) for d in docs]
 
 
@@ -157,7 +156,7 @@ async def points_history(dog_id: str, me: dict = Depends(current_member)):
 @router.get("/admin/reward-claims", response_model=list[Claim])
 async def admin_claims(_: dict = Depends(require_role("admin"))):
     out = []
-    claims = await db.reward_claims.find({}, {"_id": 0}).sort("created_at", -1).to_list(2000)
+    claims = await progress.claims()
     dogs, owners = await members.get_dogs(c["dog_id"] for c in claims), await members.get_users(c["owner_id"] for c in claims)
     for c in claims:
         dog, owner = dogs.get(c["dog_id"], {}), owners.get(c["owner_id"], {})
@@ -167,11 +166,10 @@ async def admin_claims(_: dict = Depends(require_role("admin"))):
 
 @router.patch("/admin/reward-claims/{claim_id}", status_code=204)
 async def update_claim(claim_id: str, body: ClaimUpdate, _: dict = Depends(require_role("admin"))):
-    c = await db.reward_claims.find_one({"id": claim_id}, {"_id": 0})
+    c = await progress.get_claim(claim_id)
     if not c:
         raise HTTPException(404, "Claim not found")
-    await db.reward_claims.update_one({"id": claim_id}, {"$set": {"status": body.status, "note": body.note.strip(),
-                                                                 "updated_at": datetime.now(timezone.utc)}})
+    await progress.update_claim(claim_id, status=body.status, note=body.note.strip())
     if body.status in ("dispatched", "fulfilled") and body.status != c["status"]:
         await notify(c["owner_id"], f"Your “{c['title']}” reward is {body.status}.", "/rewards")
     return None
@@ -179,11 +177,11 @@ async def update_claim(claim_id: str, body: ClaimUpdate, _: dict = Depends(requi
 
 @router.put("/admin/milestones/{key}", status_code=204)
 async def edit_milestone(key: str, body: MilestoneEdit, _: dict = Depends(require_role("admin"))):
-    m = await db.milestones.find_one({"key": key}, {"_id": 0})
+    m = await catalogue.get_milestone(key)
     if not m:
         raise HTTPException(404, "Milestone not found")
     if m["kind"] == "rank" and body.threshold is None:
         raise HTTPException(400, "Rank milestones need a points threshold")
-    await db.milestones.update_one({"key": key}, {"$set": {"title": body.title.strip(), "reward": body.reward.strip(),
-                                                          "threshold": body.threshold if m["kind"] == "rank" else None}})
+    await catalogue.update_milestone(key, title=body.title.strip(), reward=body.reward.strip(),
+                                     threshold=body.threshold if m["kind"] == "rank" else None)
     return None

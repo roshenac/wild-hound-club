@@ -197,5 +197,7 @@ Unlock purchases, Stripe, membership codes, bookings, assessments, merch shop, c
 ## Database (PostgreSQL migration in progress — see memory/POSTGRES_MIGRATION_PLAN.md)
 - Stage 1 done: SQLAlchemy 2.0 async models in backend/orm/, Alembic in backend/alembic/, seed via `python seed.py`.
 - Stage 2 done: members, sign-up gate, dogs and photos read/write Postgres via backend/lib/members.py.
-- Everything else still uses MongoDB (backend/lib/db.py) until stages 3–6 move each area to Postgres.
+- Stage 3 done: skills/milestones/settings (backend/lib/catalogue.py) and all training progress — levels, logs + media,
+  points, passes, achievements, certificates, reward claims (backend/lib/progress.py) — are on Postgres.
+- Pods, packs, bookings, payments, shop, reviews, notifications and the rest still use MongoDB until stages 4–6.
 - Backend startup runs Alembic migrations + the idempotent seed automatically (DB_AUTO_MIGRATE=false to disable).

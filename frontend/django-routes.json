@@ -48,5 +48,7 @@
   "/api/admin/events(/[^/?]+(/(cancel|bookings))?)?(\\?|$)",
   "/api/admin/bookings/[^/?]+/[^/?]+(\\?|$)",
   "/api/adventures(/[^/?]+/favourite)?(\\?|$)",
-  "/api/admin/adventures(/[^/?]+)?(\\?|$)"
+  "/api/admin/adventures(/[^/?]+)?(\\?|$)",
+  "/api/adventures/[^/?]+/reviews(/mine)?(\\?|$)",
+  "/api/admin/reviews(/[^/?]+/decision)?(\\?|$)"
 ]

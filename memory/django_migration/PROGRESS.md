@@ -484,5 +484,12 @@ exactly-once through the shared `payment_transactions` claim, so either app can 
   un-saves a TEST_ adventure on /explore, survives reload, no errors; the TEST_ adventure is deleted afterwards.
 - Parity tokens: `python tests/clerk_helper.py <email> <role> <name>` (see memory/test_credentials.md) for member,
   member2, parity and admin before each parity run (they expire).
-- Next: reviews (5), guide (7), contact (1), waiting list (5), then the job cut-over (reminders, pack matching,
+### Slice B: walk reviews (5). 145/158
+- `apps/explore/reviews.py`: list (approved + own), save/edit (always back to pending), delete own, admin queue by
+  status, approve/reject with notification and the Trail Critic badge at three approved reviews.
+- Evidence: parity `explore` 62/62 (adds 25 review reads/refusals and a TEST_ flow: pending hidden from others,
+  approve -> visible + rating 4.0 (1), edit -> pending again + rating gone, reject with note, both notices, delete).
+  pytest: Trail Critic once at the third approval, hidden adventure refuses reviews/favourites, own dog only,
+  one review per member.
+- Next: guide (7), contact (1), waiting list (5), then the job cut-over (reminders, pack matching,
   pod housekeeping, fulfilment retry) to Celery with each FastAPI loop switched off in the same change.

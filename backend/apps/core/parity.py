@@ -1141,6 +1141,25 @@ def explore_cases(ctx):
             ("update bad id", "PUT", "/api/admin/adventures/nope", "admin", J, base),
             ("delete unknown", "DELETE", f"/api/admin/adventures/{x}", "admin", {}, None),
             ("delete not admin", "DELETE", f"/api/admin/adventures/{x}", "member", {}, None)]
+    adv = sql("select id from adventures where active and not is_deleted order by created_at limit 1")
+    for who in ("member", "parity", "admin"):
+        out.append((f"reviews {who}", "GET", f"/api/adventures/{adv}/reviews", who, {}, None))
+    for st in ("pending", "approved", "rejected", "all", "bogus"):
+        out.append((f"admin reviews {st}", "GET", f"/api/admin/reviews?status={st}", "admin", {}, None))
+    rv = {"rating": 4, "text": "x"}
+    out += [("admin reviews member", "GET", "/api/admin/reviews", "member", {}, None),
+            ("reviews unknown adv", "GET", f"/api/adventures/{x}/reviews", "member", {}, None),
+            ("reviews anon", "GET", f"/api/adventures/{adv}/reviews", None, {}, None),
+            ("review unknown adv", "PUT", f"/api/adventures/{x}/reviews/mine", "member", J, rv),
+            ("review rating 6", "PUT", f"/api/adventures/{adv}/reviews/mine", "member", J, {"rating": 6}),
+            ("review no rating", "PUT", f"/api/adventures/{adv}/reviews/mine", "member", J, {}),
+            ("review long text", "PUT", f"/api/adventures/{adv}/reviews/mine", "member", J, {"rating": 3, "text": "y" * 1501}),
+            ("review other dog", "PUT", f"/api/adventures/{adv}/reviews/mine", "parity", J, {"rating": 3, "dog_id": x}),
+            ("delete review bad id", "DELETE", "/api/adventures/nope/reviews/mine", "member", {}, None),
+            ("decide unknown", "POST", f"/api/admin/reviews/{x}/decision", "admin", J, {"status": "approved"}),
+            ("decide bad id", "POST", "/api/admin/reviews/nope/decision", "admin", J, {"status": "approved"}),
+            ("decide bad status", "POST", f"/api/admin/reviews/{x}/decision", "admin", J, {"status": "pending"}),
+            ("decide not admin", "POST", f"/api/admin/reviews/{x}/decision", "member", J, {"status": "approved"})]
     return out
 
 
@@ -1164,12 +1183,33 @@ def explore_flows(base) -> list:
         out.append(("update hidden", r.status_code, norm(r.json(), (adv,)), mine()))
         out.append(("fav hidden", req("PUT", f"/api/adventures/{adv}/favourite", M).json()))
         out.append(("admin lists hidden", norm([a for a in req("GET", "/api/admin/adventures", A).json() if a["id"] == adv], (adv,))))
+        P = tok("parity")
+        req("PUT", f"/api/admin/adventures/{adv}", A, json=body)
+        dog = req("GET", "/api/dogs", M).json()[0]["id"]
+        r = req("PUT", f"/api/adventures/{adv}/reviews/mine", M, json={"rating": 4, "text": "  Lovely ridge  ", "tip": "Go early", "dog_id": dog})
+        rid = r.json().get("id", "")
+        ids = (adv, rid, dog)
+        out.append(("review saved", r.status_code, norm(r.json(), ids)))
+        out.append(("others can't see pending", req("GET", f"/api/adventures/{adv}/reviews", P).json(), norm(req("GET", f"/api/adventures/{adv}/reviews", M).json(), ids)))
+        out.append(("pending queue", norm([d for d in req("GET", "/api/admin/reviews", A).json() if d["id"] == rid], ids)))
+        r = req("POST", f"/api/admin/reviews/{rid}/decision", A, json={"status": "approved", "note": " fine "})
+        out.append(("approved", r.status_code, norm(r.json(), ids), norm(req("GET", f"/api/adventures/{adv}/reviews", P).json(), ids)))
+        out.append(("rating counted", [(a["rating_avg"], a["rating_count"]) for a in req("GET", "/api/adventures", P).json() if a["id"] == adv]))
+        r = req("PUT", f"/api/adventures/{adv}/reviews/mine", M, json={"rating": 2, "text": "Muddy"})
+        out.append(("edit goes back to pending", norm(r.json(), ids), req("GET", f"/api/adventures/{adv}/reviews", P).json(),
+                    [(a["rating_avg"], a["rating_count"]) for a in req("GET", "/api/adventures", P).json() if a["id"] == adv]))
+        r = req("POST", f"/api/admin/reviews/{rid}/decision", A, json={"status": "rejected", "note": "Please keep it kind"})
+        out.append(("rejected", norm(r.json(), ids), norm([d for d in req("GET", "/api/admin/reviews?status=rejected", A).json() if d["id"] == rid], ids)))
+        out.append(("notices", sql(f"select string_agg(text || ' ' || link, ' | ' order by created_at) from notifications where text like '%TEST\\_ parity fell%'")))
+        r = req("DELETE", f"/api/adventures/{adv}/reviews/mine", M)
+        out.append(("review deleted", r.status_code, req("GET", f"/api/adventures/{adv}/reviews", M).json()))
         r = req("DELETE", f"/api/adventures/{adv}/favourite", M)
         out.append(("unfavourite", r.status_code, sql(f"select count(*) from adventure_favourites where adventure_id = '{adv}'")))
         r = req("DELETE", f"/api/admin/adventures/{adv}", A)
         out.append(("delete", r.status_code, r.headers.get("content-type"), req("PUT", f"/api/admin/adventures/{adv}", A, json=body).json(),
                     [a for a in req("GET", "/api/admin/adventures", A).json() if a["id"] == adv]))
     finally:
+        sql("delete from notifications where text like '%TEST\\_ parity fell%'")
         sql("delete from adventures where title like 'TEST\\_ parity fell%'")
     return out
 

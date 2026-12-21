@@ -1,5 +1,9 @@
 """URL root. Every /api path keeps the FastAPI app's URL. Feature groups are added stage by stage."""
-from django.urls import re_path
+from django.contrib import admin
+from django.contrib.staticfiles.urls import staticfiles_urlpatterns
+from django.urls import path, re_path
+
+from apps.core.admin_auth import clerk_admin_login
 
 from apps.accounts.views import urlpatterns as accounts_urls
 from apps.content.views import urlpatterns as content_urls
@@ -52,6 +56,9 @@ urlpatterns = [
     *shop_urls,
     *payment_urls,
     *booking_urls,
+    path("django-admin/login/", clerk_admin_login, name="django-admin-login"),  # Clerk admin login, no passwords
+    path("django-admin/", admin.site.urls),
+    *staticfiles_urlpatterns(),  # dev only (DEBUG); Docker's nginx serves /django-static/ from collectstatic
     re_path(r"^api(/.*)?$", not_found),  # unknown /api path -> 404 {"detail": "Not Found"} (or 307 slash fix), as FastAPI
 ]
 

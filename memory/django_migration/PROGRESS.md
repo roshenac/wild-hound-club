@@ -528,3 +528,23 @@ exactly-once through the shared `payment_transactions` claim, so either app can 
 - Stage 8 note: the Emergent hosting starts `uvicorn server:app` on :8001 and has no Celery worker. Cut-over plan:
   `server.py` becomes a thin ASGI entry that serves Django, and the five jobs run from platform cron webhooks
   (`.emergent/crons.yml`, scheduled-recurring-tasks skill) that call the same task functions; Docker keeps Celery.
+
+## Stage 7: Django Admin (PASSED)
+- `/django-admin/` (Vite and Docker nginx forward it to Django). Sign-in: `apps/core/admin_auth.py` reads the Clerk
+  `__session` cookie of the React app on the same domain, verifies it like the API, and lets in Wild Hound admins only,
+  as a Django staff user named after the Clerk id with no usable password. `AdminAccessMiddleware` re-checks the role
+  on every admin request: demotion or a scheduled deletion logs them out at once. Sessions last 8 hours / browser.
+  Django's own Users and Groups are hidden (no passwords anywhere).
+- `apps/data/admin.py`: members (search/filters, Make admin / Make member keeping at least one admin), dogs (rename,
+  breed, birthday), skills (name, description), achievements (view), packs with members (view; approval stays in the
+  app because it notifies), pods with members (name, objective), events with bookings (title, description, location;
+  time/capacity/cancel-with-refunds stay in the app), bookings and payments (view only), products (with per-size stock
+  shown; sized stock is edited in the app; no negatives), orders (status + note with the app's dispatched/fulfilled
+  notice), adventures (editable, https-only map link), reviews (Approve/Reject actions call the API's own `decide`
+  with notices and the Trail Critic badge), waiting list (Remove action, soft). Nothing can be added or hard-deleted.
+- Evidence: pytest 81 passed (7 new: Clerk-only sign-in incl. bad token/member 403/no password, open-redirect refused,
+  demotion and pending deletion end access on the next request, no add/delete + payments view-only + dog edit,
+  keep-one-admin, order notice once + invalid status refused, review/waitlist actions). Every list and a change page
+  per model return 200 against the preview data; real browser: the signed-in admin opens /django-admin/ straight from
+  the app's Clerk session, lists orders and users, no delete action offered. Parity explore 62/62 after the
+  review-decision refactor.

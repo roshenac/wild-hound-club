@@ -4,7 +4,7 @@ Updated by the migration agent at every milestone. Details: `memory/django_migra
 API_CHANGES.md, ASSESSMENT.md). Running locally: `DOCKER.md`.
 
 ## Current stage
-**Stage 7: Django Admin (next).** Stages 0-6 passed.
+**Stage 8: Cut-over and clean-up (next).** Stages 0-7 passed.
 
 ## Endpoint progress (158 application endpoints; 164 routes including the API root and 5 Clerk proxy routes)
 | Stage | Scope | Endpoints | On Django | Status |
@@ -16,7 +16,7 @@ API_CHANGES.md, ASSESSMENT.md). Running locally: `DOCKER.md`.
 | 4 | Pods and community (pods 26, packs 19, weather/geocode 2) | 47 | 47 | **Passed** |
 | 5 | Payments, bookings and shop (payments 8, bookings 10, shop 9) | 27 | 27 | **Passed** |
 | 6 | Explore, guide, ops (adventures 7, reviews 5, guide 7, contact 1, waiting list 5) + jobs | 25 | 25 | **Passed** (jobs on Celery, proven equal) |
-| 7 | Django Admin | 0 | — | Not started |
+| 7 | Django Admin | 0 | — | **Passed** |
 | 8 | Cut-over and clean-up (Docker files done early; Mac run pending) | 0 | — | In progress |
 | | **Total** | **158** | **158** | **all endpoints and jobs on Django** |
 

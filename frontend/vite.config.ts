@@ -115,6 +115,9 @@ export default defineConfig(async () => {
         // Django migration: paths listed in django-routes.json (regexes) go to the Django API on :8002,
         // everything else to FastAPI on :8001. Delete the file to send everything back to FastAPI (rollback).
         ...djangoRoutes(),
+        // Django Admin (Clerk admin login) and its static files are served by Django.
+        "/django-admin": { target: process.env.DJANGO_ADMIN_TARGET || "http://localhost:8002", changeOrigin: false },
+        "/django-static": { target: process.env.DJANGO_ADMIN_TARGET || "http://localhost:8002", changeOrigin: false },
         "/api": {
           // Docker Compose sets API_PROXY_TARGET=http://django:8000 (everything goes to Django there).
           target: process.env.API_PROXY_TARGET || "http://localhost:8001",

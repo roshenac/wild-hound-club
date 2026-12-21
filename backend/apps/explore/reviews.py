@@ -102,18 +102,25 @@ def admin_reviews(request):
 
 @endpoint("POST", access="admin", body=ReviewDecision, response=Review)
 def decide_review(request, review_id: str):
-    body = request.payload
-    note = body.note.strip()
-    if not _is_uuid(review_id) or not AdventureReview.objects.filter(id=review_id).update(status=body.status, admin_note=note):
+    doc = decide(review_id, request.payload.status, request.payload.note)
+    if not doc:
         raise ApiError(404, "Review not found")
+    return _out(doc)
+
+
+def decide(review_id: str, status: str, note: str = "") -> dict | None:
+    """Approve or reject a review and tell its author (also used by Django Admin's review actions)."""
+    note = note.strip()
+    if not _is_uuid(review_id) or not AdventureReview.objects.filter(id=review_id).update(status=status, admin_note=note):
+        return None
     doc = _rows(AdventureReview.objects.filter(id=review_id))[0]
     title = titles([doc["adventure_id"]]).get(doc["adventure_id"], "the walk")
-    if body.status == "approved":
+    if status == "approved":
         notify(doc["user_id"], f"Your review of “{title}” is now live. Thanks for sharing!", "/explore")
         award_trail_critic(doc["user_id"])
     else:
         notify(doc["user_id"], f"Your review of “{title}” wasn't published." + (f" {note}" if note else ""), "/explore")
-    return _out(doc)
+    return doc
 
 
 urlpatterns = [

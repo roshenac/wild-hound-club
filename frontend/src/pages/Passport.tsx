@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Award, BadgeCheck, Download, Share2, Footprints, Mountain, Repeat, Route, Star, Trophy } from "lucide-react";
+import { Award, BadgeCheck, Download, Share2, Footprints, MessageSquareQuote, Mountain, Repeat, Route, Star, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { downloadCertificate, downloadSkillCertificate } from "@/lib/certificate";
 import { shareSkillCard } from "@/lib/shareCard";
@@ -19,6 +19,7 @@ export const BADGES = [
   { badge: "skill-master", title: "Skill Master", how: "Complete all four levels of a training skill", icon: Award },
   { badge: "stretch-star", title: "Stretch Star", how: "Complete an optional Stretch Goal", icon: Star },
   { badge: "trail-regular", title: "Trail Regular", how: "Attend three hill walks", icon: Route },
+  { badge: "trail-critic", title: "Trail Critic", how: "Have three walk reviews approved", icon: MessageSquareQuote },
   { badge: "assessment-ace", title: "Assessment Ace", how: "Pass an assessment day", icon: BadgeCheck },
 ];
 

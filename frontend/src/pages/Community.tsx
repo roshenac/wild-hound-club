@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ReviewsButton } from "@/components/WalkReviews";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { CalendarCheck, CalendarPlus, Camera, CheckCircle2, Circle, Clock, LocateFixed, Navigation, ExternalLink, Flag, Heart, MapPin, Mountain, Route, Send, X, Download } from "lucide-react";
+import { CalendarCheck, CalendarPlus, Camera, CheckCircle2, Circle, Clock, LocateFixed, Navigation, ExternalLink, Flag, Heart, MapPin, Mountain, Route, Send, Star, X, Download } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -50,13 +50,18 @@ export function Explore() {
   const [diff, setDiff] = useState<string>(ALL);
   const [q, setQ] = useState("");
   const [saved, setSaved] = useState(false);
+  const [top, setTop] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [me, setMe] = useState<LatLng | null>(null);
   const [locating, setLocating] = useState(false);
   const { data, isError, isLoading } = useAdventures();
   const away = (a: Adventure) => (me && a.lat != null && a.lng != null ? km(me, [a.lat, a.lng]) : null);
   const filtered = (data ?? []).filter((a) => (!saved || a.is_favourite) && (diff === ALL || a.difficulty === diff) && `${a.title} ${a.area} ${a.terrain}`.toLowerCase().includes(q.toLowerCase()));
-  const shown = me ? [...filtered].sort((a, b) => (away(a) ?? 1e9) - (away(b) ?? 1e9)) : filtered;
+  const byDistance = (a: Adventure, b: Adventure) => (away(a) ?? 1e9) - (away(b) ?? 1e9);
+  // Top rated: highest average first, more reviews breaks ties, unrated walks last (then nearest if location is on).
+  const byRating = (a: Adventure, b: Adventure) => (b.rating_avg ?? -1) - (a.rating_avg ?? -1) || b.rating_count - a.rating_count || byDistance(a, b);
+  const shown = top ? [...filtered].sort(byRating) : me ? [...filtered].sort(byDistance) : filtered;
+  const rated = (data ?? []).filter((a) => a.rating_count > 0).length;
   const nearMe = () => {
     if (me) return setMe(null);
     if (!navigator.geolocation) return toast.error("Location isn't available on this device");
@@ -84,8 +89,11 @@ export function Explore() {
         <Button variant={saved ? "default" : "outline"} onClick={() => setSaved(!saved)} aria-pressed={saved} data-testid="explore-saved-toggle">
           <Heart className={cn("size-4", saved && "fill-current")} /> Saved ({(data ?? []).filter((a) => a.is_favourite).length})
         </Button>
+        <Button variant={top ? "default" : "outline"} onClick={() => setTop(!top)} aria-pressed={top} data-testid="explore-top-rated-toggle">
+          <Star className={cn("size-4", top && "fill-current")} /> Top rated{rated ? ` (${rated})` : ""}
+        </Button>
         <Button variant={me ? "default" : "outline"} onClick={nearMe} disabled={locating} aria-pressed={!!me} data-testid="explore-near-me-toggle">
-          <LocateFixed className="size-4" /> {locating ? "Finding you…" : me ? "Nearest first" : "Near me"}
+          <LocateFixed className="size-4" /> {locating ? "Finding you…" : me ? (top ? "Near me" : "Nearest first") : "Near me"}
         </Button>
       </div>
       {isLoading && <div className="h-48 animate-pulse rounded-[14px] bg-cream" />}

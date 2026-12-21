@@ -11,6 +11,23 @@ from models.reviews import AdminReview, Review, ReviewDecision, ReviewIn
 from routers.payments import notify
 
 router = APIRouter()
+CRITIC_REVIEWS = 3
+
+
+async def award_trail_critic(user_id: str) -> None:
+    """Three approved reviews earn the Trail Critic badge for each of the member's dogs (once; kept if a review is later hidden)."""
+    if await db.adventure_reviews.count_documents({"user_id": user_id, "status": "approved"}) < CRITIC_REVIEWS:
+        return
+    new = 0
+    for dog in await db.dogs.find({"owner_id": user_id}, {"_id": 0, "id": 1}).to_list(100):
+        res = await db.achievements.update_one(
+            {"key": f"trail-critic:{dog['id']}"},
+            {"$setOnInsert": {"id": str(uuid.uuid4()), "badge": "trail-critic", "title": "Trail Critic",
+                              "detail": f"{CRITIC_REVIEWS} walk reviews approved", "user_id": user_id, "dog_id": dog["id"], "created_at": now()}},
+            upsert=True)
+        new += bool(res.upserted_id)
+    if new:
+        await notify(user_id, "You earned the Trail Critic badge for sharing three walk reviews. Thank you!", "/progress/passport")
 
 
 def now() -> datetime:
@@ -95,6 +112,7 @@ async def decide_review(review_id: str, body: ReviewDecision, _: dict = Depends(
     title = adv.get("title", "the walk")
     if body.status == "approved":
         await notify(doc["user_id"], f"Your review of “{title}” is now live. Thanks for sharing!", "/explore")
+        await award_trail_critic(doc["user_id"])
     else:
         await notify(doc["user_id"], f"Your review of “{title}” wasn't published." + (f" {body.note.strip()}" if body.note.strip() else ""), "/explore")
     return _out(doc)

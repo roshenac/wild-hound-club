@@ -73,7 +73,7 @@ a GitHub Actions check plus checks here; development seed = catalogue only).
 **Preview Postgres fix:** `scripts/pg_preview.sh` now waits for the postgres OS user and binaries after a pod resume,
 supervisor retries 10 times, and the `wildhound` role has CREATEDB (needed for test databases).
 
-## Stage 1: Core platform (DONE locally; live R2/Resend checks waiting for your keys)
+## Stage 1: Core platform (DONE: live R2 and Resend checks passed)
 
 **Built (backend/apps/core unless noted)**
 - `api.py`: the DRF bridge. The `@endpoint(method, access=, body=, response=, status=, file=)` decorator and
@@ -100,7 +100,8 @@ supervisor retries 10 times, and the `wildhound` role has CREATEDB (needed for t
   `APP_URL/api/brand/logo-192.png`.
 - `accounts/welcome.py`: the welcome email (same content). It is claimed atomically and sent after commit; it moves
   to Celery in Stage 6.
-- Endpoints ported (16 + 5 proxy methods):
+- Endpoints ported: **14 of the 158 application endpoints**, plus the API root and the Clerk proxy (5 methods), which
+  sit outside the 158:
   - `/api/`, `/api/clerk/config`, `/api/__clerk/*`, `/api/brand/logo-{192,512}.png`
   - `/api/config`, `/api/milestones`, `/api/skills`, `/api/skills/{slug}`, `/api/admin/config/monthly-skill`
   - `/api/content/about` (GET), `/api/admin/content/about` (PUT)
@@ -134,8 +135,41 @@ supervisor retries 10 times, and the `wildhound` role has CREATEDB (needed for t
   - the email guard, and Resend headers/payload/errors (mocked HTTP)
 - The FastAPI Postgres tests still pass (9/9 spot check) and the frontend typecheck is clean.
 
-**Not yet verified (needs your keys):** a live R2/S3 upload and download, and a live Resend send. The production
-Clerk proxy needs `pk_live_` keys, so it gets tested at deployment.
+**React frontend against Django**
+- The public preview URL sends `/api` straight to FastAPI on 8001 (Emergent ingress), so browser tests there
+  exercise FastAPI only.
+- Instead, `frontend/django-routes.json` makes the Vite dev server send the migrated paths to Django on 8002.
+  Deleting that file sends everything back to FastAPI (rollback).
+- The browser was tested against `http://localhost:3000` as the admin. Django's access log confirms Chrome requests
+  served by Django.
+- 12 of the 14 endpoints were used by the real UI, all 2xx, with no console errors:
+  - Clerk config, settings, sign-up status, both logos
+  - About view and save (edited, then restored)
+  - file list, upload and remove
+  - skills list, monthly skill (changed, then restored), milestones
+- Not reachable from the UI here: skill detail (needs a dog) and file download (needs an attached About file).
+  Both are covered by parity and the pytest suite.
+- The parity harness now also compares the write flows: About save, and upload → download (bytes) → listed →
+  delete → gone. **47/47 identical.**
+
+**Live provider checks (your development credentials):**
+`LIVE_PROVIDER_CHECKS=1 pytest -c pytest-django.ini apps/core/tests/test_live_providers.py` gives **3 passed**:
+- R2 bucket put → get (bytes) → delete → gone.
+- Admin upload → member download (byte-identical) → delete through the API with `STORAGE_BACKEND=s3`.
+- A real Resend send to `delivered@resend.dev`. A retry with the same idempotency key returned the same email id
+  (no second send).
+
+Findings:
+- `S3_REGION` held R2's location label ("Western Europe (WEUR)"). The code now always uses `auto` for
+  `*.r2.cloudflarestorage.com`, as Cloudflare documents.
+- **User action:** `EMAIL_FROM_ADDRESS` is a googlemail.com address. Resend only sends from a domain you have
+  verified in Resend (gmail/googlemail can never be verified), so the live check sends from Resend's test sender
+  `onboarding@resend.dev`. Before real member emails go out, verify your own domain (e.g. `mail.<yourdomain>`) in
+  Resend and set `EMAIL_FROM_ADDRESS` to an address on it. Then re-run with `LIVE_FROM_OWN_DOMAIN=1`.
+- The Resend key is "sending access" only (it can't list domains). That's correct for an app key.
+- The production Clerk proxy needs `pk_live_` keys, so it gets tested at deployment.
+- The preview's Django process still uses `STORAGE_BACKEND=local` and `EMAIL_BACKEND=console`, so development
+  activity doesn't fill your bucket or send mail. Switch them in `/etc/supervisor/conf.d/django.conf` when wanted.
 
 **Known deviation:** `/api/brand/logo-abc.png` (not a number) returns 404 in Django. FastAPI returns 422 (int path
 parsing). The frontend never requests it.

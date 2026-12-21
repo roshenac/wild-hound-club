@@ -1,0 +1,13 @@
+[
+  "/api/clerk/config$",
+  "/api/brand/logo-(192|512)\\.png",
+  "/api/config(\\?|$)",
+  "/api/milestones(\\?|$)",
+  "/api/skills(/[^/?]+)?(\\?|$)",
+  "/api/admin/config/monthly-skill(\\?|$)",
+  "/api/content/about(\\?|$)",
+  "/api/admin/content/about(\\?|$)",
+  "/api/admin/files(/[^/?]+)?(\\?|$)",
+  "/api/files/[^/?]+(\\?|$)",
+  "/api/signup-status(\\?|$)"
+]

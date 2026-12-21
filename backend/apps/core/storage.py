@@ -3,7 +3,7 @@
 - `local` (default for development): files under STORAGE_LOCAL_DIR (default backend/var/storage).
 - `s3`: any S3-compatible service: Cloudflare R2, AWS S3, or MinIO (the Docker Compose dev stack).
   Settings: S3_ENDPOINT_URL, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_REGION (R2: "auto"),
-  S3_ADDRESSING_STYLE (default "path"). Keep the bucket private; files are served through the API with access checks.
+  S3_ADDRESSING_STYLE (default "path"). For an R2 endpoint the region is always "auto". Keep the bucket private; files are served through the API with access checks.
 
 Object paths are unchanged from the old storage ("wild-hound-club/<area>/<id>.<ext>").
 """
@@ -51,8 +51,11 @@ def s3_client():
     for name in ("S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"):
         if not os.environ.get(name):
             raise StorageError(f"{name} is not set")
-    return _s3(os.environ.get("S3_ENDPOINT_URL", ""), os.environ["S3_ACCESS_KEY_ID"],
-               os.environ.get("S3_REGION", "auto"), os.environ.get("S3_ADDRESSING_STYLE", "path"))
+    endpoint = os.environ.get("S3_ENDPOINT_URL", "").strip()
+    region = os.environ.get("S3_REGION", "").strip() or "auto"
+    if "r2.cloudflarestorage.com" in endpoint:
+        region = "auto"  # Cloudflare R2 always takes "auto" (its dashboard's location label is not a region)
+    return _s3(endpoint, os.environ["S3_ACCESS_KEY_ID"], region, os.environ.get("S3_ADDRESSING_STYLE", "path"))
 
 
 def put_object(path: str, data: bytes, content_type: str) -> dict:

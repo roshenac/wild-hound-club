@@ -1,4 +1,14 @@
+import fs from "node:fs";
 import path from "node:path";
+
+function djangoRoutes(): Record<string, { target: string; changeOrigin: boolean }> {
+  const file = path.resolve(__dirname, "django-routes.json");
+  if (!fs.existsSync(file)) return {};
+  const routes = JSON.parse(fs.readFileSync(file, "utf8")) as string[];
+  return Object.fromEntries(
+    routes.map((r) => [`^${r}`, { target: "http://localhost:8002", changeOrigin: true }]),
+  );
+}
 import { defineConfig, type UserConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -102,6 +112,9 @@ export default defineConfig(async () => {
       // The /api proxy convention: frontend code calls relative /api/*, never an
       // absolute backend URL. Target is the FastAPI dev server (supervisor: backend).
       proxy: {
+        // Django migration: paths listed in django-routes.json (regexes) go to the Django API on :8002,
+        // everything else to FastAPI on :8001. Delete the file to send everything back to FastAPI (rollback).
+        ...djangoRoutes(),
         "/api": {
           target: "http://localhost:8001",
           changeOrigin: true,

@@ -90,6 +90,32 @@ def call(base, method, path, who, headers, body):
     return r.status_code, payload, {k: r.headers.get(k) for k in HEADERS if r.headers.get(k) is not None}
 
 
+def core_flows(base) -> list:
+    """Success paths of the write endpoints, run on one server; volatile values (ids, times) are normalised."""
+    A, M = tok("admin"), tok("member")
+    out = []
+    about = httpx.get(base + "/api/content/about", timeout=30).json()
+    sections = [{k: v for k, v in s.items() if k in ("id", "title", "body", "file_id")} for s in about["sections"]]
+    r = httpx.put(base + "/api/admin/content/about", headers=A, json={"sections": sections}, timeout=30)
+    body = r.json()
+    out.append(("about save (unchanged content)", r.status_code, {**body, "updated_at": bool(body.get("updated_at"))}))
+    png = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 4
+    r = httpx.post(base + "/api/admin/files", headers=A, files={"file": ("TEST_parity.png", png, "image/png")}, timeout=60)
+    f = r.json()
+    fid = f.get("id", "")
+    out.append(("upload", r.status_code, {**f, "id": len(fid), "created_at": bool(f.get("created_at")),
+                                          "url": f.get("url", "").replace(fid, "<id>")}))
+    g = httpx.get(base + f"/api/files/{fid}", headers=M, timeout=60)
+    out.append(("download", g.status_code, (hashlib.sha256(g.content).hexdigest(), g.headers.get("content-type"),
+                                            g.headers.get("content-disposition"))))
+    out.append(("listed", 200, any(x["id"] == fid for x in httpx.get(base + "/api/admin/files", headers=A, timeout=30).json())))
+    d = httpx.delete(base + f"/api/admin/files/{fid}", headers=A, timeout=30)
+    out.append(("delete", d.status_code, d.content))
+    g = httpx.get(base + f"/api/files/{fid}", headers=M, timeout=30)
+    out.append(("gone after delete", g.status_code, g.json()))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--fastapi", default="http://127.0.0.1:8001")
@@ -113,6 +139,14 @@ def main():
             diffs.append(f"body {str(f[1])[:300]} vs {str(d[1])[:300]}")
         diffs += [f"header {k}: {f[2].get(k)!r} vs {d[2].get(k)!r}" for k in sorted(set(f[2]) | set(d[2])) if f[2].get(k) != d[2].get(k)]
         print(f"DIFF  {name}: " + " | ".join(diffs))
+    if a.group == "core":
+        for (name, *fv), (_, *dv) in zip(core_flows(a.fastapi), core_flows(a.django)):
+            cases.append(name)
+            if fv == dv:
+                print(f"SAME  {fv[0]}  flow: {name}")
+            else:
+                failures += 1
+                print(f"DIFF  flow: {name}\n   fastapi: {str(fv)[:300]}\n   django:  {str(dv)[:300]}")
     print(f"\n{len(cases) - failures}/{len(cases)} identical")
     sys.exit(1 if failures else 0)
 

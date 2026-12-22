@@ -11,7 +11,7 @@ jobs:
   compose-config:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Validate development and production Compose files
         run: |
           cp .env.example .env
@@ -24,7 +24,7 @@ jobs:
   multi-arch-build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - name: Combined app image (arm64 + amd64)
@@ -36,7 +36,7 @@ jobs:
   stack:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Start the development stack
         run: |
           cp .env.example .env
@@ -55,8 +55,7 @@ jobs:
         run: docker compose exec -T django python -c "import django; django.setup(); from apps.accounts.tasks import purge_accounts; r = purge_accounts.delay(); print('queued', r.id)"
       - name: PostgreSQL and Redis are not published
         run: |
-          test -z "$(docker compose port postgres 5432 2>/dev/null || true)"
-          test -z "$(docker compose port redis 6379 2>/dev/null || true)"
+          docker compose config --format json | python -c 'import json, sys; services = json.load(sys.stdin)["services"]; assert not services["postgres"].get("ports"), "PostgreSQL has published ports"; assert not services["redis"].get("ports"), "Redis has published ports"'
       - name: Django tests inside the stack
         run: docker compose exec -T -e DJANGO_SETTINGS_MODULE=config.settings.test django pytest -c pytest-django.ini -q -p no:cacheprovider
       - name: Logs on failure
@@ -71,7 +70,7 @@ jobs:
     needs: [compose-config, multi-arch-build, stack]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - name: Log in to Docker Hub

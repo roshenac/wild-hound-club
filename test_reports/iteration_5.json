@@ -1,4 +1,0 @@
-{"passed":2,"failed":0,"bugs":[],"action_items":["WebKit/iPhone not available; verified in Chromium at 390x844 only - real iOS Safari rendering not directly verified"],"retest_needed":false,
-"checks":[
-{"criterion":"Logged filter From/To no overlap, To inside panel; date filtering works","name":"logged-date-filter-mobile-layout","lane":"browser","status":"passed","evidence":"From x33 w156, To x201 w156, panel x33 w324 (right edge 357<=390); values retained; filter to 2020 renders list"},
-{"criterion":"Other date/datetime inputs render within 390px and accept values","name":"date-inputs-fit-containers-mobile","lane":"browser","status":"passed","evidence":"dog DOB, log dialog date, pack walk datetime-local all within viewport and accept values"}]}

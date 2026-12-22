@@ -39,8 +39,6 @@ def send_email(*, to: list[str], subject: str, html: str, idempotency_key: str |
     """Send one email (html from a server-side template). Returns the provider id."""
     _assert_safe_email(subject, html)
     backend = _backend()
-    if backend == "emergent":
-        return _send_emergent(to, subject, html, idempotency_key, reply_to)
     if backend == "resend":
         return _send_resend(to, subject, html, idempotency_key, reply_to)
     if idempotency_key and idempotency_key in _sent_keys:
@@ -55,8 +53,17 @@ def send_email(*, to: list[str], subject: str, html: str, idempotency_key: str |
             m["Reply-To"] = reply_to
         m.set_content("This email needs an HTML-capable mail client.")
         m.add_alternative(html, subtype="html")
-        with smtplib.SMTP(os.environ.get("EMAIL_SMTP_HOST", "localhost"), int(os.environ.get("EMAIL_SMTP_PORT", "1025")),
-                          timeout=10) as s:
+        host, port = os.environ.get("EMAIL_SMTP_HOST", "localhost"), int(os.environ.get("EMAIL_SMTP_PORT", "1025"))
+        if os.environ.get("EMAIL_SMTP_USE_SSL", "false").lower() in ("1", "true", "yes"):
+            smtp = smtplib.SMTP_SSL(host, port, timeout=15)
+        else:
+            smtp = smtplib.SMTP(host, port, timeout=15)
+        with smtp as s:
+            if os.environ.get("EMAIL_SMTP_USE_TLS", "false").lower() in ("1", "true", "yes"):
+                s.starttls()
+            username = os.environ.get("EMAIL_SMTP_USERNAME", "")
+            if username:
+                s.login(username, os.environ.get("EMAIL_SMTP_PASSWORD", ""))
             s.send_message(m)
     elif backend == "file":
         out = Path(os.environ.get("EMAIL_FILE_DIR") or Path(__file__).resolve().parents[2] / "var" / "emails")
@@ -68,43 +75,6 @@ def send_email(*, to: list[str], subject: str, html: str, idempotency_key: str |
     if idempotency_key:
         _sent_keys.add(idempotency_key)
     return f"local-{idempotency_key or len(outbox)}"
-
-
-BILLING_CODES = ("insufficient_credits", "integration_disabled", "daily_limit_reached")
-
-
-def _send_emergent(to, subject, html, idempotency_key, reply_to) -> str:
-    """Emergent-managed email (the hosted app's existing sender; same request and error rules as FastAPI's emailer)."""
-    key = os.environ.get("EMERGENT_EMAIL_KEY")
-    if not key:
-        raise ApiError(503, "Email is not configured yet")
-    payload = {"to": to, "subject": subject, "html": html, "from_name": EMAIL_FROM_NAME}
-    if reply_to:
-        payload["contact_email"] = reply_to
-    if idempotency_key:
-        payload["idempotency_key"] = idempotency_key
-    base = (os.environ.get("INTEGRATION_PROXY_URL") or "").strip() or "https://integrations.emergentagent.com"
-    try:
-        resp = httpx.post(f"{base.rstrip('/')}/api/v1/email/send", headers={"X-Email-Key": key}, json=payload, timeout=30)
-    except httpx.HTTPError as exc:
-        logger.error("Email send failed: network %s", exc.__class__.__name__)
-        raise ApiError(502, "Failed to send email")
-    if resp.status_code == 202:
-        return resp.json().get("id", "")
-    try:
-        err = resp.json()
-    except ValueError:
-        err = {}
-    if err.get("code") in BILLING_CODES:
-        logger.warning("Email paused: %s: %s", err.get("code"), err.get("message", ""))
-        raise ApiError(503, "Email is temporarily unavailable")
-    if resp.status_code == 422:
-        logger.warning("Email rejected: %s", err.get("error") or resp.text[:200])
-        raise ApiError(422, "This email could not be sent")
-    if resp.status_code == 429:
-        raise ApiError(429, "Too many emails, try again in a few minutes")
-    logger.error("Email send failed: %s %s", resp.status_code, resp.text[:200])
-    raise ApiError(502, "Failed to send email")
 
 
 def _send_resend(to, subject, html, idempotency_key, reply_to) -> str:

@@ -1,50 +1,11 @@
-"""Stage 0 proof that Django manages the existing Wild Hound schema exactly and safely.
-
-Runs on pytest-django's throwaway test database (built by `manage.py migrate`, dropped afterwards); the result is compared
-with schema_snapshot.json (the original Alembic-built schema, frozen at the cut-over). Never touches the development or production database.
-"""
-import os
-import subprocess
-import sys
-from pathlib import Path
-
-import psycopg
+"""Django database migrations, seed data, and schema constraints."""
 import pytest
 from django.core.management import call_command
 from django.db import IntegrityError, connection, transaction
 
-from apps.core.schema_diff import diff, snapshot
 from apps.data.models import (Dog, Milestone, PointsEntry, RewardClaim, ShopProduct, ShopProductSize, Skill,
                               SkillUnlock, User, WaitlistAttempt, WaitlistEntry)
 from apps.data.management.commands.seed import seed_all
-
-BACKEND = Path(__file__).resolve().parents[3]
-
-
-def _url(name: str) -> str:
-    s = connection.settings_dict
-    return f"postgresql://{s['USER']}:{s['PASSWORD']}@{s['HOST']}:{s['PORT']}/{name}"
-
-
-SNAPSHOT = Path(__file__).with_name("schema_snapshot.json")
-
-
-@pytest.mark.django_db
-def test_django_schema_identical_to_the_original():
-    """schema_snapshot.json was taken from the Alembic-built preview database at the cut-over (Alembic is retired);
-    the database Django builds must still match it exactly."""
-    import json
-    def canon(x):  # sets and tuples become sorted lists, so the frozen JSON and a live snapshot compare equal
-        if isinstance(x, dict):
-            return {k: canon(v) for k, v in x.items()}
-        if isinstance(x, (list, tuple, set, frozenset)):
-            return sorted((canon(v) for v in x), key=repr)
-        return x
-    want = canon(json.loads(SNAPSHOT.read_text()))
-    got = canon(json.loads(json.dumps(snapshot(_url(connection.settings_dict["NAME"])), default=list)))
-    problems = [f"table {t}: only in {'original' if t in want else 'django'}" for t in sorted(set(want) ^ set(got))]
-    problems += [f"table {t} differs" for t in sorted(set(want) & set(got)) if want[t] != got[t]]
-    assert problems == [], "\n".join(problems)
 
 
 @pytest.mark.django_db

@@ -1,5 +1,4 @@
-"""Stage 2: My Account, dogs and photos, deletion/restore/purge, data export, admin members and roles.
-Offline: Clerk tokens are signed with a test key and storage is a temporary folder (see Stage 1 fakes)."""
+"""Stage 2: My Account, dogs and photos, deletion/restore/purge, data export, admin members and roles."""
 import datetime as dt
 from pathlib import Path
 
@@ -8,7 +7,7 @@ from django.apps import apps as django_apps
 from django.utils import timezone
 
 from apps.accounts import purge
-from apps.core.tests.test_stage1 import H, fakes  # noqa: F401  (offline Clerk sign-in + storage fakes)
+from apps.core.tests.test_stage1 import H, fakes  # noqa: F401
 from apps.data.management.commands.seed import seed_all
 from apps.data.models import (DeletionLog, Dog, File, MedicalCard, Notification, Pack, PackMessage, PackMessagePhoto,
                               PaymentTransaction, PointsEntry, Pod, PodMember, ShopOrder, SkillUnlock, TrainingLog,
@@ -250,13 +249,10 @@ def _member_with_everything(client) -> tuple[str, list, list]:
 
 def test_purge_removes_all_personal_data_and_keeps_financial_records(client, monkeypatch):
     uid, dog_ids, paths = _member_with_everything(client)
-    clerk_deleted = []
-    monkeypatch.setattr(purge, "delete_clerk_user", clerk_deleted.append)
     assert purge.purge_due()["removed"] == 0  # grace period not over: nothing happens
     assert User.objects.filter(user_id=uid).exists()
     later = timezone.now() + dt.timedelta(days=31)
     assert purge.purge_due(later)["removed"] == 1
-    assert clerk_deleted == [uid]
     assert not User.objects.filter(user_id=uid).exists()
     assert _references(uid, dog_ids) == {}  # no row anywhere still points at the member or their dogs
     assert not any(stored(p) for p in paths)  # every stored file erased
@@ -270,7 +266,6 @@ def test_purge_removes_all_personal_data_and_keeps_financial_records(client, mon
 
 def test_purge_waits_when_storage_cannot_be_erased_and_skips_restored(client, monkeypatch):
     uid, dog_ids, paths = _member_with_everything(client)
-    monkeypatch.setattr(purge, "delete_clerk_user", lambda u: None)
     later = timezone.now() + dt.timedelta(days=31)
     real = purge.remove_objects
     monkeypatch.setattr(purge, "remove_objects", lambda p: list(p)[:1])  # storage refuses one erase

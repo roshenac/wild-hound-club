@@ -24,6 +24,7 @@ from django.views.decorators.csrf import csrf_exempt
 from pydantic import TypeAdapter, ValidationError
 from pydantic_core import to_jsonable_python
 from rest_framework import exceptions as drf_exc
+from rest_framework.authentication import SessionAuthentication
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -82,7 +83,7 @@ class Endpoint:
 
 def endpoint(method: str, *, access: str = "public", body: Any = None, response: Any = None, status: int = 200,
              query: Any = None, file: Optional[str] = None, bare_204: bool = False, path: Optional[dict] = None):
-    """access: public | clerk (valid session only) | member (signed-in member) | admin.
+    """access: public | session (signed-in user) | member (provisioned member) | admin.
     body/response/query: Pydantic models (or list[...] types). file: name of a required multipart file field.
     bare_204: the FastAPI handler returns an explicit Response(status_code=204), which carries no Content-Type;
     a FastAPI handler that just returns None on a 204 route sends Content-Type: application/json (the default).
@@ -124,7 +125,7 @@ def _render(ep: Endpoint, result: Any):
 
 class _ApiView(APIView):
     endpoints: dict[str, Endpoint] = {}
-    authentication_classes: list = []
+    authentication_classes = [SessionAuthentication]
     permission_classes: list = []
 
     def _run(self, request, **kwargs):

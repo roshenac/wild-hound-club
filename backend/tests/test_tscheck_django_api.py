@@ -4,17 +4,19 @@ import subprocess, uuid, httpx, pytest
 import os
 BASE = os.environ.get("TS_BASE", "http://localhost:3000/api")
 
-def _tok(name, email, role):
-    subprocess.run(["python", "tests/clerk_helper.py", email, role, name], cwd="/app/backend", capture_output=True)
-    return open(f"/tmp/tok_{name}").read().strip()
+def _session(name, email, role):
+    result = subprocess.run(["python", "tests/local_session_helper.py", name, email, role], cwd="/app/backend",
+                            check=True, capture_output=True, text=True)
+    session, csrf = result.stdout.split()
+    return {"Cookie": f"sessionid={session}; csrftoken={csrf}", "X-CSRFToken": csrf}
 
 @pytest.fixture(scope="module")
 def member():
-    return {"Authorization": "Bearer " + _tok("member", "member+clerk_test@example.com", "member")}
+    return _session("member", "member+local_test@example.com", "member")
 
 @pytest.fixture(scope="module")
 def admin():
-    return {"Authorization": "Bearer " + _tok("admin", "admin+clerk_test@example.com", "admin")}
+    return _session("admin", "admin+local_test@example.com", "admin")
 
 def test_unauthenticated_rejected():
     assert httpx.get(f"{BASE}/dogs", timeout=30).status_code == 401

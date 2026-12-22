@@ -14,8 +14,8 @@ WORKDIR /app
 
 RUN groupadd --system app && useradd --system --gid app --home-dir /app --shell /usr/sbin/nologin app
 
-COPY requirements-django.txt .
-RUN pip install -r requirements-django.txt
+COPY requirements.txt .
+RUN pip install -r requirements.txt
 
 COPY . .
 RUN chmod +x docker/entrypoint.sh \

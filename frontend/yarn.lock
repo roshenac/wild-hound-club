@@ -268,24 +268,6 @@
     reselect "^5.2.0"
     use-sync-external-store "^1.6.0"
 
-"@clerk/react@6.17.0":
-  version "6.17.0"
-  resolved "https://registry.yarnpkg.com/@clerk/react/-/react-6.17.0.tgz#0439ea198ad3e345c30b239877e3756d468dfcd9"
-  integrity sha512-0luuv9yXXfEuXnG15zE9CRLC4DQNe+BvsochIu06uIyEVNW2BZJfux9JI5BCaUCCfCKd4TgWA2Mh5T1ST5z5Yw==
-  dependencies:
-    "@clerk/shared" "^4.34.0"
-    tslib "2.8.1"
-
-"@clerk/shared@^4.34.0":
-  version "4.55.0"
-  resolved "https://registry.yarnpkg.com/@clerk/shared/-/shared-4.55.0.tgz#bfd447b38db71e6025156d98d76f92a9e38762ba"
-  integrity sha512-cOh2FU5tMyU0eyDArcdfSWJDyvpYzL/JeXcQnarBTDzI1p6QGLcdTEN1l56imR8Hs6Af7JQ7DrAXwGizVIai0g==
-  dependencies:
-    "@tanstack/query-core" "^5.101.4"
-    dequal "2.0.3"
-    glob-to-regexp "0.4.1"
-    js-cookie "3.0.8"
-
 "@date-fns/tz@^1.4.1":
   version "1.5.0"
   resolved "https://registry.yarnpkg.com/@date-fns/tz/-/tz-1.5.0.tgz#e9e79b7583f0b1322c53db884a0112551095e3f3"
@@ -317,16 +299,6 @@
   version "0.8.0"
   resolved "https://registry.yarnpkg.com/@dotenvx/primitives/-/primitives-0.8.0.tgz#25f3af8f876717deb00b21c64df8a7ba05d16b2c"
   integrity sha512-VYJy0uhFm9zTJ1TxBaW/pA8bjbOM/OttaNMwZ1RHG4JKyRG7DhSdiqD1ipQoAyoD22olUtxbP78W9xY3Wd11bg==
-
-"@emergentbase/overlay@https://assets.emergent.sh/npm/emergentbase-overlay-0.1.31.tgz":
-  version "0.1.31"
-  resolved "https://assets.emergent.sh/npm/emergentbase-overlay-0.1.31.tgz#34ef84415d729ae89a1eb6748a53f511cc130b1b"
-  dependencies:
-    "@jridgewell/trace-mapping" "^0.3.25"
-
-"@emergentbase/visual-edits@https://assets.emergent.sh/npm/emergentbase-visual-edits-1.0.18.tgz":
-  version "1.0.18"
-  resolved "https://assets.emergent.sh/npm/emergentbase-visual-edits-1.0.18.tgz#8b4788703059197f65e35fa19be6279ee670b7e5"
 
 "@emnapi/core@1.11.1":
   version "1.11.1"

@@ -1,9 +1,0 @@
-{"passed":5,"failed":0,"bugs":[],"action_items":[],"retest_needed":false,
-"notes":"Integrations (Stripe, email, object-storage specifics, Clerk UI beyond ticket sign-in) not exercised: not relevant to these criteria. Member profile photo removed at end; header shows initials.",
-"checks":[
-{"criterion":"Profile photo API: upload 200, has_photo true/false, no-cache, replace changes bytes, text->415, unauth->401","name":"test_tscheck_profile_photo.py::test_profile_photo_flow","lane":"backend","status":"passed","evidence":"2 tests passed with dog photo tests (5 passed)"},
-{"criterion":"Dog photo Cache-Control private, no-cache","name":"test_tscheck_profile_photo.py::test_dog_photo_cache_header","lane":"backend","status":"passed","evidence":"header == 'private, no-cache'"},
-{"criterion":"Profile photo replaces initials, persists, change & remove (390px)","name":"profile-photo-replaces-initials-mobile","lane":"browser","status":"passed","evidence":"toast, my-avatar-photo in trigger, survives reload, new bytes after change, removed -> initials, no overflow"},
-{"criterion":"Milestone badges load, greyed locked, fit 390px (via public preview URL)","name":"rewards-milestone-badges-mobile","lane":"browser","status":"passed","evidence":"10 badges naturalWidth>0, no horizontal overflow; screenshot shows greyed locked"},
-{"criterion":"Dog photo change shows new photo","name":"mobile-dog-photo-change-saves","lane":"browser","status":"passed","evidence":"before/after signatures differ in card and header, persists after reload"}
-]}

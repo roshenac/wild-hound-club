@@ -1,6 +1,5 @@
 import { Navigate, Route, Routes } from "react-router-dom";
-import { Show, useClerk } from "@clerk/react";
-import ClerkAuthProvider from "@/components/auth/ClerkAuthProvider";
+import { useQuery } from "@tanstack/react-query";
 import AppShell from "@/components/AppShell";
 import { Toaster } from "@/components/ui/sonner";
 import { ActiveDogProvider } from "@/lib/hooks";
@@ -15,9 +14,11 @@ import About from "@/pages/About";
 import Dogs from "@/pages/Dogs";
 import Account, { AccountSecurity } from "@/pages/Account";
 import Admin from "@/pages/Admin";
-import { SignInPage, SignUpPage, SignupsClosedScreen } from "@/pages/AuthPages";
+import { ForgotPasswordPage, ResetPasswordPage, SignInPage, SignUpPage, SignupsClosedScreen, VerifyEmailPage } from "@/pages/AuthPages";
 import { ApiError } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
+import { apiGet } from "@/lib/api";
+import { endSession } from "@/lib/session";
 import Connect from "@/pages/Connect";
 import { Explore, FindYourPack } from "@/pages/Community";
 import PodDetail from "@/pages/PodDetail";
@@ -29,27 +30,18 @@ import Legal from "@/pages/Legal";
 import { TermsDialogHost } from "@/components/TermsDialog";
 
 function Protected({ children }: { children: React.ReactNode }) {
+  const { data, isLoading } = useQuery({ queryKey: ["local-session"], queryFn: () => apiGet<{authenticated:boolean}>("/auth/session"), staleTime: 30_000, enabled: !OFFLINE_BOOT });
   if (OFFLINE_BOOT) return <ActiveDogProvider>{children}</ActiveDogProvider>;
-  return (
-    <>
-      <Show when="signed-in">
-        <SignupGate>
-          <ActiveDogProvider>{children}</ActiveDogProvider>
-        </SignupGate>
-      </Show>
-      <Show when="signed-out">
-        <Navigate to="/sign-in" replace />
-      </Show>
-    </>
-  );
+  if (isLoading) return null;
+  if (!data?.authenticated) return <Navigate to="/sign-in" replace />;
+  return <SignupGate><ActiveDogProvider>{children}</ActiveDogProvider></SignupGate>;
 }
 
 /** If sign-ups are closed and this login has no member account yet, show the waiting list instead of the app. */
 function SignupGate({ children }: { children: React.ReactNode }) {
   const { error } = useMe();
-  const { signOut } = useClerk();
   if (error instanceof ApiError && error.status === 403 && (error.body as { detail?: string } | null)?.detail === "signups_closed")
-    return <SignupsClosedScreen onSignOut={() => void signOut({ redirectUrl: "/sign-in" })} />;
+    return <SignupsClosedScreen onSignOut={() => void endSession("/sign-in")} />;
   return <>{children}</>;
 }
 
@@ -63,10 +55,13 @@ function OfflineNotice() {
 
 export default function App() {
   return (
-    <ClerkAuthProvider>
+    <>
       <Routes>
         <Route path="/sign-in/*" element={OFFLINE_BOOT ? <OfflineNotice /> : <SignInPage />} />
         <Route path="/sign-up/*" element={OFFLINE_BOOT ? <OfflineNotice /> : <SignUpPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route path="/legal/:doc" element={<Legal />} />
         <Route path="/payment/success" element={<PaymentSuccess />} />
         <Route path="/payment/cancel" element={<PaymentCancel />} />
@@ -108,6 +103,6 @@ export default function App() {
       </Routes>
       <Toaster richColors />
       <TermsDialogHost />
-    </ClerkAuthProvider>
+    </>
   );
 }

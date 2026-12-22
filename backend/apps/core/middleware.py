@@ -12,6 +12,7 @@ from django.http import HttpResponse
 GLOBAL = ("all", 600, 60)  # (name, limit, window seconds)
 WRITES = ("write", 120, 60)
 UPLOADS = ("upload", 40, 600)
+AUTH = ("auth", 12, 600)
 UPLOAD_SUFFIXES = ("/media", "/photo", "/photos", "/admin/files")
 _redis = None
 _mem: dict[str, deque] = {}
@@ -19,21 +20,11 @@ _lock = threading.Lock()
 
 
 def client_ip(request) -> str:
-    """CF-Connecting-IP (Cloudflare), else X-Forwarded-For counted from the right. RATE_LIMIT_PROXY_HOPS = proxies
-    in front of Django that append to X-Forwarded-For (1 = the nginx container). The left-most entry is
-    client-supplied and never trusted on its own.
-    RATE_LIMIT_TRUST_CLOUDFLARE (default true, as the hosted app sits behind Cloudflare): set false when the server
-    is not behind Cloudflare, or any visitor could send CF-Connecting-IP themselves and dodge the limits."""
-    trust_cf = os.environ.get("RATE_LIMIT_TRUST_CLOUDFLARE", "true").strip().lower() not in ("0", "false", "no")
-    cf = request.headers.get("cf-connecting-ip", "").strip() if trust_cf else ""
-    if cf:
-        return cf
+    """Use X-Forwarded-For only when a trusted proxy count is configured."""
     fwd = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",") if p.strip()]
     hops = int(os.environ.get("RATE_LIMIT_PROXY_HOPS", "0"))
     if hops and len(fwd) >= hops:
         return fwd[-hops]
-    if len(fwd) >= 3:  # client, CDN, load balancer: take the hop the CDN saw
-        return fwd[-3]
     return request.META.get("REMOTE_ADDR", "unknown")
 
 
@@ -88,6 +79,8 @@ def check_rate(request) -> int:
         return 0
     ip = client_ip(request)
     rules = [GLOBAL]
+    if path.startswith("/api/auth/") and method == "POST":
+        rules.append(AUTH)
     if method in ("POST", "PUT", "PATCH", "DELETE"):
         rules.append(WRITES)
         if method == "POST" and path.rstrip("/").endswith(UPLOAD_SUFFIXES):

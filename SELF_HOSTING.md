@@ -3,7 +3,7 @@
 This guide sets up the app on a Linux server (Ubuntu 22.04/24.04 used in the examples) with your own PostgreSQL
 database. The app is two parts:
 
-- **Backend**: Python (FastAPI) in `backend/`. It serves everything under `/api` and talks to PostgreSQL.
+- **Backend**: Python (Django) in `backend/`. It serves everything under `/api` and talks to PostgreSQL.
 - **Frontend**: a React site in `frontend/`, built once into static files and served by nginx.
 
 nginx serves the site and forwards `/api` to the backend. MongoDB is no longer used.
@@ -12,20 +12,19 @@ nginx serves the site and forwards `/api` to the backend. MongoDB is no longer u
 
 ## Before you go live: services that need your own accounts
 
-The database is fully yours. Four outside services were managed by Emergent in the preview, and their keys won't
-work on your server:
+The database and sign-in accounts are local to your server. Stripe remains the external payment provider; storage and
+email can also run on infrastructure you control:
 
 | Service | What it does | What you need |
 |---|---|---|
-| **Clerk** | Sign-in, sign-up, password reset | Your own Clerk application → `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` |
 | **Stripe** | Membership, skill unlocks, bookings, shop | Your own Stripe account → `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET` |
-| **File storage** | Dog photos, profile photos, training and chat media, admin files | `backend/storage.py` calls Emergent object storage. It needs a small change to use your own storage (e.g. S3, Cloudflare R2 or Backblaze B2) |
-| **Email** | Booking and order confirmations, waiting-list welcome, contact form | `backend/emailer.py` calls Emergent's managed email. It needs a small change to use your own Resend (or similar) account |
+| **File storage** | Dog photos, profile photos, training and chat media, admin files | Local persistent storage is built in; optional S3-compatible storage can use a MinIO server you operate |
+| **Email** | Booking and order confirmations, waiting-list welcome, contact form | SMTP to a mail server you operate |
 
-**Note:** until storage and email are switched over, uploads and emails will fail. Everything else works.
+**Note:** keep local files on persistent storage and configure SMTP before inviting members.
 
 **Start fresh:** the database begins empty. Skills, levels, rewards, shop products, starter UK walks and settings
-are created automatically on first start. Members sign up again with your own Clerk application.
+are created automatically on first start. Members register through the app's own email/password flow.
 
 ---
 
@@ -51,7 +50,7 @@ SQL
 ```
 
 If PostgreSQL runs on another machine, allow the app server in that machine's `pg_hba.conf`, and use
-`sslmode=require` in the URL: `postgresql+asyncpg://...?ssl=require`.
+`sslmode=require` in the URL: `postgresql://...?sslmode=require`.
 
 ## 3. Get the code and install the backend
 
@@ -68,11 +67,13 @@ cp .env.example .env   # then edit .env (next step)
 Every setting is explained in `backend/.env.example`. At minimum:
 
 ```
-DATABASE_URL=postgresql+asyncpg://wildhound:choose-a-long-password@127.0.0.1:5432/wildhound
+DATABASE_URL=postgresql://wildhound:choose-a-long-password@127.0.0.1:5432/wildhound
+DJANGO_SETTINGS_MODULE=config.settings.prod
+DJANGO_SECRET_KEY=...                 # long random secret, at least 40 characters
+DJANGO_ALLOWED_HOSTS=www.your-domain.co.uk
 APP_URL=https://www.your-domain.co.uk
 CORS_ORIGINS=https://www.your-domain.co.uk
 ADMIN_EMAIL=you@your-domain.co.uk
-CLERK_PUBLISHABLE_KEY=...   CLERK_SECRET_KEY=...
 STRIPE_SECRET_KEY=...       STRIPE_PUBLISHABLE_KEY=...   STRIPE_WEBHOOK_SECRET=...
 STRIPE_MODE=live
 ```
@@ -83,12 +84,13 @@ Keep the file private: `chmod 600 backend/.env`.
 
 ```bash
 cd /srv/wildhound/backend
-.venv/bin/alembic upgrade head     # creates every table (safe to re-run; only applies new migrations)
-.venv/bin/python seed.py           # skills, levels, rewards, shop, walks, settings (safe to re-run)
+.venv/bin/python manage.py migrate --noinput
+.venv/bin/python manage.py seed
+.venv/bin/python manage.py collectstatic --noinput
 ```
 
-The backend also runs both commands each time it starts (`DB_AUTO_MIGRATE=true`). Running them by hand first
-shows any problem straight away.
+Run migrations once for each deployment before restarting the web process. The seed command only inserts missing
+catalogue rows and preserves admin edits.
 
 ## 6. Stripe set-up (once)
 
@@ -96,7 +98,7 @@ shows any problem straight away.
    keys `whc_membership_monthly` and `whc_skill_unlock`. Create them once:
    ```bash
    cd /srv/wildhound/backend
-   .venv/bin/python -c "from dotenv import load_dotenv; load_dotenv('.env'); import os, stripe; stripe.api_key = os.environ['STRIPE_SECRET_KEY']; from routers.payments import sync_catalog; sync_catalog(); print('Stripe products ready')"
+   DJANGO_SETTINGS_MODULE=config.settings.prod .venv/bin/python manage.py shell -c "from apps.commerce.payments import sync_catalog; sync_catalog(); print('Stripe products ready')"
    ```
    Shop items, walks and assessments need no Stripe products, because their prices come from the database.
 2. **Webhook.** In Stripe → Developers → Webhooks, add the endpoint `https://www.your-domain.co.uk/api/stripe/webhook`
@@ -112,12 +114,11 @@ shows any problem straight away.
 If the webhook is missed, payments still complete. The success page checks with Stripe, and a background job
 retries any paid order that hasn't been handed over yet. Admins can also retry from Admin → Payments.
 
-## 7. Clerk set-up (once)
+## 7. First-party sign-in
 
-In your Clerk application, enable **Email + password** and **email verification**. Add your domain under
-**Domains**. With `pk_live_` keys, the app treats this as the production environment.
-
-The first person to sign in with an `ADMIN_EMAIL` address becomes an admin.
+No auth provider setup or provider keys are needed. Set `APP_URL` to the HTTPS site and configure SMTP so account
+verification and password reset messages can be delivered. A verified account with an email in `ADMIN_EMAIL` becomes
+an admin.
 
 ## 8. Run the backend as a service
 
@@ -131,7 +132,8 @@ After=network.target postgresql.service
 [Service]
 User=www-data
 WorkingDirectory=/srv/wildhound/backend
-ExecStart=/srv/wildhound/backend/.venv/bin/uvicorn server:app --host 127.0.0.1 --port 8001 --proxy-headers --forwarded-allow-ips=127.0.0.1
+Environment=DJANGO_SETTINGS_MODULE=config.settings.prod
+ExecStart=/srv/wildhound/backend/.venv/bin/gunicorn config.wsgi:application --bind 127.0.0.1:8001 --workers 3 --timeout 120
 Restart=always
 RestartSec=3
 
@@ -145,11 +147,8 @@ sudo systemctl daemon-reload && sudo systemctl enable --now wildhound
 curl -s http://127.0.0.1:8001/api/payments/pricing    # should print the prices as JSON
 ```
 
-**Use one backend process** (no `--workers`). It is asynchronous and handles many members at once.
-
-The background jobs start inside it: account purge, booking reminders, monthly pack matching, pod housekeeping and
-the payment retry. If you ever run several processes, set `DB_AUTO_MIGRATE=false` and run step 5 during each deploy
-instead.
+Celery worker and beat processes run scheduled maintenance, reminders, and retries. In Docker these run as separate
+services; for a non-Docker server, run `celery -A config worker` and `celery -A config beat` as separate systemd units.
 
 ## 9. Build the frontend and configure nginx
 
@@ -159,8 +158,8 @@ yarn install --frozen-lockfile
 yarn build                      # output: frontend/dist
 ```
 
-The frontend needs no settings of its own. It calls `/api/...` on the same domain, and it fetches the Clerk key
-from the backend.
+The frontend needs no settings of its own. It calls `/api/...` on the same domain and uses the app's first-party
+session cookie.
 
 `/etc/nginx/sites-available/wildhound`:
 
@@ -214,7 +213,7 @@ sudo apt install -y certbot python3-certbot-nginx && sudo certbot --nginx -d www
 ```bash
 cd /srv/wildhound && git pull
 backend/.venv/bin/pip install -r backend/requirements.txt
-(cd backend && .venv/bin/alembic upgrade head && .venv/bin/python seed.py)
+(cd backend && .venv/bin/python manage.py migrate --noinput && .venv/bin/python manage.py seed && .venv/bin/python manage.py collectstatic --noinput)
 (cd frontend && yarn install --frozen-lockfile && yarn build)
 sudo systemctl restart wildhound
 ```
@@ -235,18 +234,16 @@ Uploaded photos and files live in your file storage, not the database, so back t
 
 ## Troubleshooting
 
-- **The backend won't start:** run `journalctl -u wildhound -n 100`. A `DATABASE_URL` or password problem shows
-  up here as `postgres migrate/seed: ...`.
+- **The backend won't start:** run `journalctl -u wildhound -n 100`. Database migration or seed errors appear here.
 - **The database restarted:** the backend reconnects by itself (connections are checked before use). No restart
   is needed.
 - **"Invalid origin_url" at checkout:** `APP_URL` must match the address members use, including `www`.
 - **Payments complete but nothing unlocks:** check the webhook's signing secret, and look under
   Admin → Payments → stuck payments. Pressing **Retry** there re-runs the hand-over safely.
-- **Schema check (for developers):** `cd backend && .venv/bin/alembic check` should report
-  "No new upgrade operations detected".
+- **Schema changes:** create Django migrations with `python manage.py makemigrations`, review them, then apply them
+  with `python manage.py migrate`.
 
 ## Where things are (for developers)
 
-- Tables: `backend/orm/*.py` (SQLAlchemy 2.0). Migrations: `backend/alembic/versions/`. Seed: `backend/lib/seed_pg.py`.
-- Data access: `backend/lib/*_repo.py`, `members.py`, `progress.py`, `catalogue.py`, `notifications.py`.
-- Connection and sessions: `backend/lib/pg.py`. The migration history is in `memory/POSTGRES_MIGRATION_PLAN.md`.
+- Tables: `backend/apps/data/models/`. Migrations: `backend/apps/data/migrations/`. Seed: `backend/apps/data/management/commands/seed.py`.
+- API and business logic: `backend/apps/`. Django settings and URL routing: `backend/config/`.

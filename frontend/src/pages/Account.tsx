@@ -3,7 +3,6 @@ import { MembershipPerks } from "@/components/MembershipPerks";
 import { AdminFreeButton } from "@/components/AdminShortcut";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { UserProfile } from "@clerk/react";
 import { format } from "date-fns";
 import { ArrowLeft, Download, KeyRound, LogOut, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -189,7 +188,7 @@ export default function Account() {
           <Panel title="Security & privacy" testId="account-security-panel">
             <div className="grid gap-2">
               <Link to="/account/security" className={buttonVariants({ variant: "outline" })} data-testid="account-security-link">
-                <KeyRound className="size-4" /> Password, email &amp; sessions
+                <KeyRound className="size-4" /> Password
               </Link>
               <Button variant="outline" onClick={() => exportData.mutate()} disabled={exportData.isPending} data-testid="account-export-button">
                 <Download className="size-4" /> Download my data
@@ -250,15 +249,31 @@ function DeleteAccount() {
 }
 
 export function AccountSecurity() {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const change = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setMessage(""); setError("");
+    try { await apiPost("/auth/password/change", { current_password: current, new_password: next }); setCurrent(""); setNext(""); setMessage("Password updated."); }
+    catch (e) { setError(errorMessage(e)); }
+    finally { setBusy(false); }
+  };
   if (OFFLINE_BOOT) return <p className="p-6 text-sage" data-testid="security-offline">Connect to the internet to manage your password and sessions.</p>;
   return (
     <div>
       <Link to="/account" className="mb-4 inline-flex items-center gap-1.5 text-sm text-sage hover:text-forest" data-testid="security-back-link">
         <ArrowLeft className="size-4" /> My account
       </Link>
-      <div className="flex justify-center" data-testid="security-user-profile">
-        {/* Name and photo are managed on My account, so Clerk's own profile row is hidden. */}
-        <UserProfile routing="path" path="/account/security" appearance={{ elements: { profileSection__profile: { display: "none" } } }} />
+      <div className="mx-auto w-full max-w-lg rounded-2xl border border-sand bg-white p-6" data-testid="security-user-profile">
+        <h1 className="font-heading text-xl text-forest">Change password</h1>
+        <form className="mt-4 grid gap-4" onSubmit={change}>
+          <div className="grid gap-1.5"><Label htmlFor="current-password">Current password</Label><Input id="current-password" type="password" autoComplete="current-password" value={current} onChange={e => setCurrent(e.target.value)} required /></div>
+          <div className="grid gap-1.5"><Label htmlFor="next-password">New password</Label><Input id="next-password" type="password" autoComplete="new-password" minLength={10} value={next} onChange={e => setNext(e.target.value)} required /></div>
+          {error && <p className="text-sm text-destructive" role="alert">{error}</p>}{message && <p className="text-sm text-forest">{message}</p>}
+          <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Update password"}</Button>
+        </form>
       </div>
     </div>
   );

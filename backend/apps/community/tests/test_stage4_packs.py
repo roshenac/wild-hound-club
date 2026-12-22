@@ -30,7 +30,7 @@ def run_fastapi(code: str) -> str:
     """Runs FastAPI's code (backend venv) against this test's database and returns what it prints."""
     s = connection.settings_dict
     url = f"postgresql://{s['USER']}:{s['PASSWORD']}@{s['HOST'] or '127.0.0.1'}:{s['PORT'] or 5432}/{s['NAME']}"
-    env = {**os.environ, "DATABASE_URL": url, "CLERK_PUBLISHABLE_KEY": "pk_test_fake"}
+    env = {**os.environ, "DATABASE_URL": url}
     r = subprocess.run(["/root/.venv/bin/python", "-c", code], cwd="/app/backend", env=env, capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, r.stderr[-2000:]
     return r.stdout.strip().splitlines()[-1]
@@ -73,7 +73,7 @@ def month_of_members():
     member("u_ned", "PR1 1AA", (53.760, -2.700))
     member("u_ola", "PR1 2AA", (53.762, -2.702))
     member("u_pip", "PR1 3AA", (53.765, -2.705))
-    # not eligible: lapsed, leaving, no dog, opted out, no postcode area, other Clerk instance
+    # not eligible: lapsed, leaving, no dog, opted out, no postcode area, another deployment environment
     member("u_lap", "BB7 1AB", (53.871, -2.391), status="none")
     member("u_del", "BB7 1AC", (53.871, -2.391), deletion_scheduled_for=dt.datetime.now(dt.timezone.utc))
     member("u_nod", "BB7 1AD", (53.871, -2.391), dog=False)

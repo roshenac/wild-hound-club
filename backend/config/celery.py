@@ -14,8 +14,7 @@ app.config_from_object("django.conf:settings", namespace="CELERY")
 app.autodiscover_tasks()
 
 # Timetable (UK time, settings.CELERY_TIMEZONE). Every job is idempotent and takes a Redis lock, so a missed or
-# doubled tick is harmless. These replace FastAPI's in-process loops (server.py lifespan); only one of the two may run
-# against a database: Docker runs Django + Celery only, and the hosted preview runs FastAPI's loops until cut-over.
+# doubled tick is harmless. These scheduled jobs run through Celery beat, separate from the web process.
 app.conf.beat_schedule = {
     "purge-accounts-every-6-hours": {
         "task": "apps.accounts.tasks.purge_accounts",

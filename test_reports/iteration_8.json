@@ -1,5 +1,0 @@
-{"passed":2,"failed":0,"bugs":[],"action_items":[],"retest_needed":false,
-"notes":"Used a throwaway tscheck dog (member2) instead of Barnaby, so Barnaby's progress was never touched and needs no restore; dogs deleted afterwards. Approved-Mastery undo 409 verified by code review only (not exercised via API). Clerk/storage/stripe/email integrations not relevant to this change.",
-"checks":[
-{"criterion":"Undo latest level only, points removed/no double points, mastery withdraw","name":"test_tscheck_undo_stage.py","lane":"backend","status":"passed","evidence":"2 passed: undo L1 with L2 done ->409 'Undo the later level first'; undo L2 then L1 ->200, points 0; recomplete restores same points; pending L4 withdraw ->200 in_progress"},
-{"criterion":"Undo button UI + locked levels hide content","name":"skill-undo-complete-and-locked-content","lane":"browser","status":"passed","evidence":"Mobile 390px: L2 locked shows only hidden message, no Objectives/Instructions/Exercises; after L1 complete Undo shown and L2 content visible; undo (confirm) returns L1 in progress, points 0, L2 hidden again; recomplete gives same points"}]}

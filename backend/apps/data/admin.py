@@ -1,4 +1,4 @@
-"""Django Admin for Wild Hound Club staff (sign-in: apps/core/admin_auth.py, the normal Clerk admin login).
+"""Django Admin for Wild Hound Club staff (sign-in: apps/core/admin_auth.py, using the local session).
 
 Safe by default: nothing can be hard-deleted here, money records are read-only, and anything with side effects in the
 app (refunds, approvals, notifications, Stripe) either runs through the app's own rules (the actions below call the
@@ -17,7 +17,7 @@ from apps.data.models import (Achievement, Adventure, AdventureReview, Dog, Even
                               PaymentTransaction, Pod, PodMember, ShopOrder, ShopProduct, ShopProductSize, Skill, User,
                               WaitlistEntry)
 
-# Staff accounts come from the Clerk admin login (apps/core/admin_auth.py), never from Django users/passwords/groups
+# Staff access is granted by apps/core/admin_auth.py from the member role.
 from django.contrib.auth.models import Group, User as DjangoUser  # noqa: E402
 
 for _m in (Group, DjangoUser):

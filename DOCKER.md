@@ -29,9 +29,8 @@ In development the published ports listen on `127.0.0.1` only, so other machines
    git clone <your repository URL> wild-hound-club && cd wild-hound-club
    cp .env.example .env
    ```
-3. To sign in locally, open `.env` and add the keys of a Clerk **development** instance (`CLERK_PUBLISHABLE_KEY=pk_test_...`,
-   `CLERK_SECRET_KEY=sk_test_...`) and your email as `ADMIN_EMAIL`. Nothing else is needed: storage is a local
-   volume and emails go to Mailpit. **Never put production keys in this file.**
+3. Open `.env` and set `ADMIN_EMAIL` to your email. Local accounts use Django authentication; no sign-in provider keys
+   are needed. Storage is a local volume and verification/reset emails go to Mailpit.
 4. Start everything (the first build takes a few minutes):
    ```bash
    docker compose up --build
@@ -72,9 +71,8 @@ docker compose down -v      # RESET: deletes the database, uploaded files and Re
 1. On the server: `cp .env.example .env` and fill in production values. `DJANGO_SECRET_KEY` (64 random
    characters), `DJANGO_ALLOWED_HOSTS` and a strong `POSTGRES_PASSWORD` are required, and the stack refuses to start
    without them. Also set:
-   - the `pk_live_` / `sk_live_` Clerk keys
-   - `STORAGE_BACKEND=s3` with your R2 bucket
-   - `EMAIL_BACKEND=resend` with a sending address on your verified domain
+   - `STORAGE_BACKEND=local` for the app's persistent Docker volume, or `s3` with a MinIO bucket you operate
+   - `EMAIL_BACKEND=smtp` with your SMTP host, port, credentials and TLS settings
    - `APP_URL` and `CORS_ORIGINS` set to your domain
 2. Start:
    ```bash
@@ -82,10 +80,12 @@ docker compose down -v      # RESET: deletes the database, uploaded files and Re
    ```
    This runs Django with production settings (HTTPS-only cookies, HSTS, strict hosts), and nginx serves the built React
    app and forwards `/api` to Django. Only nginx is published (port 80, or `WEB_PORT`). No source code is mounted.
-3. Put HTTPS in front of nginx: Caddy, a host nginx with Let's Encrypt, or your cloud's load balancer. Forward
-   `X-Forwarded-Proto` and keep `RATE_LIMIT_PROXY_HOPS=2`. Keep `RATE_LIMIT_TRUST_CLOUDFLARE=false` unless Cloudflare
-   is in front of the server: otherwise visitors could send a fake `CF-Connecting-IP` and dodge the rate limits.
-4. The production `.env` stays on the server only. It is git-ignored, as are all `.env*` files except `.env.example`.
+3. Existing members create a new password account with their existing email; email verification links it to their
+   current member data. Existing stored files need copying into the persistent app volume before switching storage.
+4. Put HTTPS in front of nginx: Caddy, a host nginx with Let's Encrypt, or your load balancer. Forward
+   `X-Forwarded-Proto` and set `RATE_LIMIT_PROXY_HOPS` to the number of trusted proxies that append to
+   `X-Forwarded-For`.
+5. The production `.env` stays on the server only. It is git-ignored, as are all `.env*` files except `.env.example`.
 
 ## Checked here (the workspace can't run Docker)
 - **Compose files:** the official Docker Compose v2.39 checker passes the development and production configurations.
@@ -106,8 +106,8 @@ docker compose down -v      # RESET: deletes the database, uploaded files and Re
 
 ## Still to test on your Mac
 1. `docker compose up --build` completes, and `docker compose ps` shows every service healthy.
-2. http://localhost:3000 loads. Signing in works with your Clerk development keys, and the first sign-in with
-   `ADMIN_EMAIL` makes you admin.
+2. http://localhost:3000 loads. New accounts verify through Mailpit, and the first verified sign-up with
+   `ADMIN_EMAIL` becomes admin.
 3. Live reload works: edit a React file and the page updates; edit a Django file and the API restarts. Docker Desktop
    file sharing can be slower for this on some Macs.
 4. Upload a dog photo, then confirm it survives `docker compose down` and `docker compose up` (the `appdata` volume).

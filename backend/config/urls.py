@@ -6,7 +6,8 @@ from django.http import JsonResponse
 from django.contrib.staticfiles.urls import staticfiles_urlpatterns
 from django.urls import path, re_path
 
-from apps.core.admin_auth import clerk_admin_login
+from apps.core.admin_auth import local_admin_login
+from apps.core import local_auth
 from apps.core.cron import urlpatterns as cron_urls
 
 from apps.accounts.views import urlpatterns as accounts_urls
@@ -68,7 +69,15 @@ urlpatterns = [
     *shop_urls,
     *payment_urls,
     *booking_urls,
-    path(ADMIN.lstrip("/") + "login/", clerk_admin_login, name="django-admin-login"),  # Clerk admin login, no passwords
+    path("api/auth/csrf", local_auth.csrf),
+    path("api/auth/session", local_auth.session),
+    path("api/auth/register", local_auth.register),
+    path("api/auth/verify-email", local_auth.verify_email),
+    path("api/auth/login", local_auth.sign_in),
+    path("api/auth/password/change", local_auth.change_password),
+    path("api/auth/password/reset", local_auth.reset_request),
+    path("api/auth/password/reset/confirm", local_auth.reset_confirm),
+    path(ADMIN.lstrip("/") + "login/", local_admin_login, name="django-admin-login"),
     path(ADMIN.lstrip("/"), admin.site.urls),
     *staticfiles_urlpatterns(),  # dev only (DEBUG); Docker's nginx serves /django-static/ from collectstatic
     *([re_path(r"^api/django-static/(?P<path>.*)$", static_serve, {"insecure": True})] if settings.STATIC_URL.startswith("/api/") else []),

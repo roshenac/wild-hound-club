@@ -1,42 +1,40 @@
-"""Stage 7: Django Admin. Clerk admin login only (no passwords), role re-checked on every request, safe actions."""
+"""Stage 7: Django Admin uses the local account session; role is rechecked on every request."""
 import pytest
 
 from apps.accounts.tests.test_stage2 import new_dog, signin
-from apps.core.tests.test_stage1 import H, fakes, token  # noqa: F401
+from apps.core.tests.test_stage1 import H, fakes  # noqa: F401
 from apps.data.models import Adventure, AdventureReview, Notification, ShopOrder, User, WaitlistEntry
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fakes")]
 
 
 def admin_session(client, who="user_admin"):
-    client.cookies["__session"] = token(who)
+    from django.contrib.auth import get_user_model
+    client.force_login(get_user_model().objects.get(username=who))
     return client.get("/django-admin/login/?next=/django-admin/data/user/")
 
 
-def test_sign_in_needs_a_clerk_admin_session(client):
+def test_sign_in_needs_a_local_admin_session(client):
     signin(client, "user_admin"), signin(client, "user_member")
     r = client.get("/django-admin/")
     assert r.status_code == 302 and r["Location"].startswith("/django-admin/login/")
     r = client.get("/django-admin/login/")
     assert r.status_code == 200 and b"Sign in first" in r.content and b"/sign-in?redirect_url=" in r.content
-    client.cookies["__session"] = "not-a-token"
     assert b"Sign in first" in client.get("/django-admin/login/").content
-    client.cookies["__session"] = token("user_member")
-    assert client.get("/django-admin/login/").status_code == 403
+    assert client.get("/django-admin/login/", **H("user_member")).status_code == 403
     assert client.get("/django-admin/data/user/").status_code == 302  # still not in
     r = admin_session(client)
     assert (r.status_code, r["Location"]) == (302, "/django-admin/data/user/")
     assert client.get("/django-admin/data/user/").status_code == 200
     from django.contrib.auth import get_user_model
     u = get_user_model().objects.get(username="user_admin")
-    assert u.is_staff and not u.has_usable_password()  # no Django password exists for anyone
+    assert u.is_staff and u.has_usable_password()
 
 
 def test_open_redirects_are_refused(client):
     signin(client, "user_admin")
-    client.cookies["__session"] = token("user_admin")
     for bad in ("https://evil.example/", "//evil.example/x", "/api/me"):
-        assert client.get(f"/django-admin/login/?next={bad}")["Location"] == "/django-admin/"
+        assert client.get(f"/django-admin/login/?next={bad}", **H("user_admin"))["Location"] == "/django-admin/"
 
 
 def test_demotion_or_pending_deletion_ends_access_on_the_next_request(client):

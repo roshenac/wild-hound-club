@@ -27,7 +27,7 @@ def is_uuid(v: Any) -> bool:
 
 
 def in_env() -> Q:
-    """Members of this Clerk instance (live or preview); rows from before the split have no env."""
+    """Members from this installation; rows from before environment tagging have no env."""
     return Q(env=env_name()) | Q(env__isnull=True)
 
 

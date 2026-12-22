@@ -64,7 +64,6 @@ def test_purge_removes_waitlist_and_contact_entries_by_email(client, monkeypatch
     ContactMessage.objects.create(name="Molly", email="old@example.com", account_email=email, message="other address")
     ContactMessage.objects.create(user_id="user_member", name="Molly", email=email, message="signed in")
     ContactMessage.objects.create(name="Else", email="else@example.com", message="keep")
-    monkeypatch.setattr(purge, "delete_clerk_user", lambda uid: None)
     client.post("/api/me/delete-request", {"confirm": True}, content_type=J, **H("user_member"))
     with caplog.at_level(logging.INFO, logger="apps.accounts.purge"):
         assert purge.purge_due(timezone.now() + dt.timedelta(days=31))["removed"] == 1

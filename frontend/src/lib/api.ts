@@ -1,4 +1,4 @@
-// Typed fetch layer over the FastAPI backend. Base is the relative "/api" prefix so the
+// Typed fetch layer over the Django backend. Base is the relative "/api" prefix so the
 // same code works in dev (Vite proxies /api → :8001) and behind a single origin in prod.
 const BASE = "/api";
 
@@ -18,24 +18,21 @@ export class ApiError extends Error {
 
 type JsonBody = unknown;
 
-// Cookie-session auth needs nothing here: the cookie rides same-origin fetches. Token sign-in
-// (Clerk) registers getToken via configureAuthSession (lib/session) or setAuthTokenGetter.
-export type TokenGetter = () => Promise<string | null | undefined>;
-let getAuthToken: TokenGetter | null = null;
-export function setAuthTokenGetter(getter: TokenGetter | null): void {
-  getAuthToken = getter;
+async function csrfToken(): Promise<string> {
+  const res = await fetch(`${BASE}/auth/csrf`, { credentials: "same-origin" });
+  if (!res.ok) throw new Error("Could not start a secure session");
+  return ((await res.json()) as { csrfToken: string }).csrfToken;
 }
 
 async function request<T>(method: string, path: string, body?: JsonBody): Promise<T> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  // Offline: skip the token refresh (it needs the network) — the service worker answers from cache.
-  const token = navigator.onLine ? await getAuthToken?.() : null;
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (method !== "GET" && method !== "HEAD") headers["X-CSRFToken"] = await csrfToken();
   const res = await fetch(`${BASE}${path}`, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
+    credentials: "same-origin",
   });
 
   // FastAPI reports request-validation failures as 422 with a {detail: [...]} body.
@@ -59,20 +56,19 @@ export const apiPatch = <T>(path: string, body?: JsonBody) =>
 export const apiDelete = <T>(path: string) => request<T>("DELETE", path);
 
 async function authHeaders(): Promise<Record<string, string>> {
-  const token = await getAuthToken?.();
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  return { "X-CSRFToken": await csrfToken() };
 }
 
 // multipart upload (no Content-Type: the browser adds the boundary)
 export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, { method: "POST", headers: await authHeaders(), body: form });
+  const res = await fetch(`${BASE}${path}`, { method: "POST", headers: await authHeaders(), body: form, credentials: "same-origin" });
   if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null));
   return (await res.json()) as T;
 }
 
 // binary download through the backend (e.g. private dog photos)
 export async function apiBlob(path: string): Promise<Blob> {
-  const res = await fetch(`${BASE}${path}`, { headers: await authHeaders() });
+  const res = await fetch(`${BASE}${path}`, { credentials: "same-origin" });
   if (!res.ok) throw new ApiError(res.status, null);
   return res.blob();
 }

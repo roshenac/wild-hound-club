@@ -1,5 +1,4 @@
-"""Accounts tables: generated from the SQLAlchemy schema (backend/orm) so the tables, columns, keys, defaults,
-checks and indexes stay exactly as they are in PostgreSQL. Edit here from now on; `makemigrations` tracks changes."""
+"""Account models. Django migrations track database schema changes."""
 from django.contrib.postgres.fields import ArrayField  # noqa: F401
 from django.db import models
 from django.utils import timezone  # noqa: F401

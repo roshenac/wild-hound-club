@@ -107,7 +107,7 @@
   ],
   "first_run": [
     "Demo data: 3 registered dogs ('Barnaby' Golden Retriever, 'Luna' Border Collie, 'Buster' Springer Spaniel), 14 standard club skills with 3 unlocked for Barnaby (Loose Lead Walking, Trail Recall, Focus on Handler), 45 reward points earned towards 'Trail Dog Starter' (75 pts target), and 1 admin user with 4 club members; UK format (£ and DD/MM/YYYY).",
-    "The sign-in page shows the Wild Hound Club badge, dark forest green branding, and themed Clerk authentication form."
+    "The sign-in page shows the Wild Hound Club badge, dark forest green branding, and themed first-party authentication form."
   ],
   "customer_pages": [
     "Public booking and about page for prospective members exploring Wild Hound Club trail workshops.",

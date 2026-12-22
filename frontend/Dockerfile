@@ -9,15 +9,11 @@ RUN yarn install --frozen-lockfile --network-timeout 600000 && yarn cache clean
 
 FROM deps AS dev
 COPY . .
-ENV DISABLE_VISUAL_EDITS=true \
-    DISABLE_EMERGENT_OVERLAY=true
 EXPOSE 3000
 CMD ["yarn", "dev", "--host", "0.0.0.0", "--port", "3000"]
 
 FROM deps AS build
 COPY . .
-ENV DISABLE_VISUAL_EDITS=true \
-    DISABLE_EMERGENT_OVERLAY=true
 RUN yarn build
 
 FROM nginx:1.27-alpine AS prod

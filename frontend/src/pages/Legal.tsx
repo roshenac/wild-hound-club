@@ -33,7 +33,7 @@ const DOCS: Record<string, Doc> = {
       </ul>],
       ["Who we share it with", <ul>
         <li>Your pack or pod sees your first name, area, dogs and anything you choose to share (behaviour details only if you opt in).</li>
-        <li>Service providers who run the app for us: hosting and database, sign-in (Clerk), payments (Stripe), email delivery and file storage, and a weather service (which receives walk locations, not your identity).</li>
+        <li>Service providers used by the club: hosting and database, payments (Stripe), and a weather service (which receives walk locations, not your identity). Sign-in, email and file storage are operated with the club's own software and infrastructure.</li>
         <li>We never sell your data or use it for third-party advertising.</li>
       </ul>],
       ["How long we keep it", <>We keep your data while your account is open. If you delete your account, it is scheduled for removal after a 30-day grace period (so you can change your mind) and then permanently deleted, except records we must keep by law, such as payment records (6 years).</>],
@@ -69,7 +69,7 @@ const DOCS: Record<string, Doc> = {
     intro: "Wild Hound Club only uses cookies and on-device storage that are strictly necessary for the app to work, so we don't ask for cookie consent.",
     sections: [
       ["What we use", <ul>
-        <li><b>Sign-in cookies</b> (from Clerk, our sign-in provider) keep you securely signed in.</li>
+        <li><b>Sign-in cookies</b> keep your first-party session secure.</li>
         <li><b>Payment cookies</b> set by Stripe on its checkout page, to process payments and prevent fraud.</li>
         <li><b>On-device storage</b> remembers your shop basket, your chosen dog, and keeps a copy of your progress, packing list and emergency plan so the app works offline.</li>
       </ul>],

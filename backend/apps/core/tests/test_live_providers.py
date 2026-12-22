@@ -10,7 +10,7 @@ import uuid
 
 import pytest
 
-from apps.core.tests.test_stage1 import H, fakes  # noqa: F401  (offline Clerk sign-in fakes, applied below)
+from apps.core.tests.test_stage1 import H, fakes  # noqa: F401
 
 pytestmark = pytest.mark.skipif(os.environ.get("LIVE_PROVIDER_CHECKS") != "1", reason="set LIVE_PROVIDER_CHECKS=1")
 
@@ -58,7 +58,6 @@ def test_dog_and_profile_photos_on_s3(client, monkeypatch, fakes):
     from apps.core import storage
     from apps.data.models import Dog, User
     monkeypatch.setenv("STORAGE_BACKEND", "s3")
-    monkeypatch.setattr(purge, "delete_clerk_user", lambda uid: None)
 
     def exists(path):
         try:

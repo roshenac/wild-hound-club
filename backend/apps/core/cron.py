@@ -1,4 +1,4 @@
-"""Platform cron webhooks for the hosted app (Emergent: `.emergent/crons.yml`), which has no Celery worker.
+"""Optional HTTP cron entry point for deployments that do not run a Celery worker.
 
 POST /api/cron/<job> with `Authorization: Bearer $WEBHOOK_CRON_SECRET`. The request is acknowledged at once (202) and
 the job runs in the background: the same Celery task as Docker's beat timetable, run in-process here (or queued to

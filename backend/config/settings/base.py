@@ -23,7 +23,7 @@ def env_list(name: str, default: str = "") -> list[str]:
 
 
 def database_from_url(url: str) -> dict:
-    """postgres://, postgresql:// and postgresql+asyncpg:// URLs (the old FastAPI format) are all accepted."""
+    """Accept standard PostgreSQL URLs, including the asyncpg scheme used in older deployment settings."""
     u = urlparse(url)
     if not u.scheme.startswith("postgres"):
         raise ValueError("DATABASE_URL must be a PostgreSQL URL")
@@ -94,6 +94,12 @@ TEMPLATES = [{
 
 DATABASES = {"default": database_from_url(env("DATABASE_URL", "postgresql://wildhound:wildhound@127.0.0.1:5432/wildhound"))}
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 10}},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
 
 # Index names in the existing schema are longer than Django's portable 30-character limit (PostgreSQL allows 63).
 SILENCED_SYSTEM_CHECKS = ["models.E034"]

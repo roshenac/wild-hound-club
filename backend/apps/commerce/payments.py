@@ -1,4 +1,4 @@
-"""Stage 5: Stripe Checkout on the Emergent-managed sandbox (membership subscription, single skill unlocks, merch
+"""Stage 5: Stripe Checkout (membership subscription, single skill unlocks, merch
 orders), payment status, stuck-payment retries, billing portal and the Stripe webhook. Same rules and answers as
 routers/payments.py. Amounts always come from the server, and every payment is handed over exactly once: the
 `payment_transactions` claim (fulfil_claimed_until) is shared with FastAPI, so the two apps can never fulfil twice."""
@@ -31,12 +31,11 @@ CURRENCY = "gbp"
 DEFAULT_DELIVERY_PENCE = 395
 TAX_DIGITAL, TAX_PHYSICAL = "full", "calc_only"
 CATALOG = [
-    {"emergent_product_id": "whc_membership", "name": "Wild Hound Club Membership", "tax_code": "txcd_10103001",
+    {"catalog_id": "whc_membership", "name": "Wild Hound Club Membership", "tax_code": "txcd_10103001",
      "prices": [{"lookup_key": "whc_membership_monthly", "amount": 3500, "currency": CURRENCY, "interval": "month"}]},
-    {"emergent_product_id": "whc_skill_unlock", "name": "Wild Hound Skill Unlock", "tax_code": "txcd_10302000",
+    {"catalog_id": "whc_skill_unlock", "name": "Wild Hound Skill Unlock", "tax_code": "txcd_10302000",
      "prices": [{"lookup_key": "whc_skill_unlock", "amount": 499, "currency": CURRENCY}]},
 ]
-CATALOG_IDS = {e["emergent_product_id"] for e in CATALOG}
 LOOKUP = {"membership": "whc_membership_monthly", "skill_unlock": "whc_skill_unlock"}
 PRICE_PENCE = {"membership": 3500, "skill_unlock": 499}
 MEMBERSHIP_STATUS = {"active": "active", "trialing": "active", "past_due": "past_due", "unpaid": "past_due",
@@ -52,12 +51,13 @@ def now() -> datetime:
 
 def sync_catalog() -> None:
     """Make sure the membership and skill-unlock products and prices exist in Stripe (test mode at start-up, as FastAPI)."""
-    products = {p.to_dict().get("metadata", {}).get("emergent_product_id"): p
-                for p in stripe.Product.list(active=True).auto_paging_iter()}
+    all_products = list(stripe.Product.list(active=True).auto_paging_iter())
+    products = {p.to_dict().get("metadata", {}).get("wildhound_catalog_id"): p for p in all_products}
+    by_name = {p.name: p for p in all_products}
     for entry in CATALOG:
-        product = products.get(entry["emergent_product_id"]) or stripe.Product.create(
+        product = products.get(entry["catalog_id"]) or by_name.get(entry["name"]) or stripe.Product.create(
             name=entry["name"], tax_code=entry["tax_code"],
-            metadata={"managed_by": "emergent", "emergent_product_id": entry["emergent_product_id"]})
+            metadata={"wildhound_catalog_id": entry["catalog_id"]})
         for p in entry["prices"]:
             found = stripe.Price.list(lookup_keys=[p["lookup_key"]], active=True, limit=1).data
             if found and found[0].product != product.id:
@@ -359,7 +359,9 @@ def checkout(request):
         amount = 0
         if not free:
             prices = stripe.Price.list(lookup_keys=[LOOKUP[body.kind]], active=True, limit=1, expand=["data.product"]).data
-            if not prices or prices[0].product.metadata.get("emergent_product_id") not in CATALOG_IDS:
+            expected_name = next(entry["name"] for entry in CATALOG
+                                 if any(p["lookup_key"] == LOOKUP[body.kind] for p in entry["prices"]))
+            if not prices or prices[0].product.name != expected_name:
                 raise ApiError(503, "This product isn't available right now")
             kwargs["line_items"] = [{"price": prices[0].id, "quantity": 1}]
             amount = prices[0].unit_amount or 0

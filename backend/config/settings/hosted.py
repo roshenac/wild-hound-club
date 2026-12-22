@@ -1,10 +1,8 @@
-"""Emergent hosting (preview and deployed app): `uvicorn server:app` behind the platform's HTTPS ingress, which sends
-only /api/* to the backend. So Django Admin lives at /api/django-admin/ here, files and email use the Emergent-managed
-services the app already uses, and the five jobs come from platform crons (.emergent/crons.yml -> /api/cron/<job>)."""
+"""Hosted deployment behind an HTTPS ingress. Set storage and SMTP through the environment."""
 import os
 
-os.environ.setdefault("STORAGE_BACKEND", "emergent")
-os.environ.setdefault("EMAIL_BACKEND", "emergent")
+os.environ.setdefault("STORAGE_BACKEND", "local")
+os.environ.setdefault("EMAIL_BACKEND", "smtp")
 
 from .base import *  # noqa: E402,F401,F403
 from .base import SECRET_KEY  # noqa: E402

@@ -1,51 +1,38 @@
-uvicorn==0.52.1
-boto3>=1.34.129
-requests-oauthlib>=2.0.0
-cryptography>=42.0.8
-python-dotenv>=1.0.1
-pydantic>=2.6.4
-email-validator>=2.2.0
-pyjwt>=2.10.1
-passlib>=1.7.4
-# passlib 1.7.4 needs bcrypt<4.1
-bcrypt==4.0.1
-tzdata>=2024.2
-# PostgreSQL
-pytest>=8.0.0
-pytest-xdist>=3.6.0
-pytest-asyncio>=0.24.0
-httpx>=0.27.0
-black>=24.1.1
-isort>=5.13.2
-flake8>=7.0.0
-mypy>=1.8.0
-requests>=2.31.0
-pandas>=2.2.0
-openpyxl>=3.1.5
-reportlab>=4.2.0
-pypdf>=5.0.0
-numpy>=1.26.0
-python-multipart>=0.0.9
-jq>=1.6.0
-typer>=0.9.0
-stripe==14.4.2
+# Wild Hound Club — Django backend dependencies (Python 3.11+; Docker uses 3.13).
+# Install: python3.13 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
-# --- Django backend (Stage 8 cut-over): see requirements-django.txt ---
-django>=5.2.8,<5.3
+# Web framework + API
+django>=5.2.8,<5.3  # 5.2 LTS (to April 2028): runs on the hosting Python 3.11 and on 3.13 (Docker)
 djangorestframework==3.18.3
 gunicorn>=23.0,<24
+
+# Database (PostgreSQL only)
 psycopg[binary]>=3.3,<4
+
+# Request/response schemas (the existing API contract models, reused inside DRF views)
 pydantic>=2.14,<3
 email-validator>=2.4,<3
-pyjwt[crypto]>=2.15,<3
-cryptography>=51,<52
+
+# Payments
 stripe==14.4.2
+
+# Background jobs + shared rate limit
 celery[redis]>=5.7,<6
 redis>=6.4,<7
+
+# Outbound HTTP (weather and postcode lookups), file storage (S3-compatible MinIO when configured)
 httpx>=0.29,<1
-requests>=2.34,<3
 boto3>=1.45,<2
+
+# PDFs (certificates, guide)
 reportlab>=4.5,<5
 pypdf>=6.21,<7
+
+# Configuration
 python-dotenv>=1.2,<2
 tzdata>=2026.6
+
+# Tests
+pytest>=8.4,<9
+pytest-django>=4.14,<5
+pytest-xdist>=3.9,<4

@@ -1,20 +1,12 @@
-"""API root, Clerk config/proxy and brand logos."""
+"""API root and brand logos."""
 from django.http import HttpResponse
-from django.urls import re_path
-
 from apps.core.api import ApiError, api_path, api_re_path, endpoint
 from apps.core.brand import logo_bytes
-from apps.core.clerk import clerk_config_payload, clerk_proxy
 
 
 @endpoint("GET")
 def root(request):
     return {"message": "Wild Hound Club API"}
-
-
-@endpoint("GET")
-def clerk_config(request):
-    return clerk_config_payload()
 
 
 @endpoint("GET")
@@ -31,7 +23,5 @@ def logo(request, size: str):
 
 urlpatterns = [
     api_path("", root),
-    api_path("clerk/config", clerk_config),
-    re_path(r"^api/__clerk/(?P<path>.*)$", clerk_proxy),
     api_re_path(r"brand/logo-(?P<size>[^/]+)\.png", logo),
 ]

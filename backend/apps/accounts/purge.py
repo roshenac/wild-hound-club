@@ -4,7 +4,7 @@ scoped to the one member who asked). Run by `python manage.py purge_accounts` (s
 What happens to each kind of data is written down in memory/django_migration/RETENTION.md. In short:
 - every stored file of the member is erased from storage first (profile photo, dog photos, practice-log and pod
   media, pack chat photos); if any erase fails nothing is deleted and the member is retried on the next run;
-- the sign-in account at Clerk is deleted;
+- the local Django sign-in account is deleted;
 - the member row is deleted and the database removes everything that hangs off it (dogs, logs, pods, packs, reviews,
   favourites, notifications, guide tools, contact messages) through ON DELETE CASCADE;
 - payments and shop orders are kept as financial records with no member attached (ON DELETE SET NULL);
@@ -15,9 +15,6 @@ What happens to each kind of data is written down in memory/django_migration/RET
 Each run also anonymises payments and orders past the six-year review point (apps/commerce/retention.py).
 """
 import logging
-import os
-
-import httpx
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -31,16 +28,6 @@ BATCH = 500
 
 class Deferred(Exception):
     """Storage could not be erased; the member is left untouched and retried next run."""
-
-
-def delete_clerk_user(user_id: str) -> None:
-    key = os.environ.get("CLERK_SECRET_KEY")
-    if not key:
-        return
-    r = httpx.delete(f"https://api.clerk.com/v1/users/{user_id}", timeout=15,
-                     headers={"Authorization": f"Bearer {key}", "User-Agent": "wild-hound-club"})
-    if r.status_code not in (200, 404):
-        r.raise_for_status()
 
 
 def _stored_paths(uid: str, dog_paths: list) -> set:
@@ -61,10 +48,9 @@ def purge_member(uid: str, now=None) -> bool:
             failed = remove_objects(_stored_paths(uid, [p for _, p in dogs]))
             if failed:
                 raise Deferred(f"{len(failed)} stored file(s) could not be erased")
-            try:
-                delete_clerk_user(uid)
-            except Exception as exc:  # keep going; log so the sign-in account can be removed by hand
-                logger.error("purge: Clerk delete failed for %s: %s", uid, exc.__class__.__name__)
+            # Authentication uses Django's own user table, so remove the local credentials with the member.
+            from django.contrib.auth import get_user_model
+            get_user_model().objects.filter(username=uid).delete()
             email = (user.email or "").strip()
             audit = {"dogs": len(dogs), "files_erased": len(_stored_paths(uid, [p for _, p in dogs]))}
             if email:  # entries made with the same email but not linked to the account

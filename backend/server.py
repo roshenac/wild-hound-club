@@ -1,12 +1,4 @@
-"""Hosted entry point. The Emergent platform starts `uvicorn server:app` on :8001; this serves the Django backend.
-
-On start (as the FastAPI app did): apply database migrations (an existing database built by the old Alembic schema is
-recorded with --fake-initial; the schema is proven identical) and the insert-only seed, then sync the Stripe test
-catalogue in the background. Never blocks boot on these.
-
-Rollback to the FastAPI backend: `cp server_fastapi.py server.py`, rename .emergent/crons.yml to crons.yml.pending
-(the FastAPI app runs its own job loops), restart the backend. Both backends work on the same database.
-"""
+"""Hosted ASGI entry point for Django, with startup migrations and catalogue seeding."""
 import logging
 import os
 import threading

@@ -20,6 +20,10 @@ from apps.data.models import AuthentikIdentity, RegistrationRequest, User
 logger = logging.getLogger(__name__)
 
 
+class _OIDCFailure(ValueError):
+    """Only fixed diagnostic labels, never provider data or credentials."""
+
+
 def _config():
     values = {
         "discovery_url": os.environ.get("AUTHENTIK_DISCOVERY_URL", "").strip(),
@@ -28,7 +32,7 @@ def _config():
         "redirect_uri": os.environ.get("AUTHENTIK_REDIRECT_URI", "").strip(),
     }
     if not all(values.values()):
-        raise ValueError("Authentik OIDC is not configured")
+        raise _OIDCFailure("configuration_missing")
     return values
 
 
@@ -39,7 +43,7 @@ def _discovery():
     metadata = response.json()
     for key in ("issuer", "authorization_endpoint", "token_endpoint", "jwks_uri"):
         if not metadata.get(key):
-            raise ValueError("Authentik discovery response is missing required endpoints")
+            raise _OIDCFailure("discovery_incomplete")
     return config, metadata
 
 
@@ -116,18 +120,22 @@ def _verified_claims(code, pending):
     response.raise_for_status()
     token = response.json().get("id_token")
     if not token:
-        raise ValueError("Authentik did not return an ID token")
+        raise _OIDCFailure("id_token_missing")
     key = jwt.PyJWKClient(metadata["jwks_uri"], cache_jwk_set=True).get_signing_key_from_jwt(token).key
     claims = jwt.decode(token, key, algorithms=["RS256"], audience=config["client_id"], issuer=metadata["issuer"],
                         options={"require": ["exp", "iat", "sub", "iss", "aud", "nonce"]})
     if not secrets.compare_digest(str(claims.get("nonce", "")), str(pending["nonce"])):
-        raise ValueError("Authentik nonce did not match")
-    if claims.get("email_verified") is not True:
-        raise ValueError("Authentik email is not verified")
+        raise _OIDCFailure("nonce_mismatch")
+    if "email_verified" not in claims:
+        raise _OIDCFailure("email_verified_missing")
+    if claims["email_verified"] is False:
+        raise _OIDCFailure("email_verified_false")
+    if claims["email_verified"] is not True:
+        raise _OIDCFailure("email_verified_invalid_type")
     email = str(claims.get("email", "")).strip().lower()
     subject = f"{claims.get('iss', '')}|{claims.get('sub', '')}"
     if not email or len(email) > 254 or not claims.get("sub"):
-        raise ValueError("Authentik did not return a verified email and subject")
+        raise _OIDCFailure("email_or_subject_invalid")
     return claims, token
 
 
@@ -206,12 +214,16 @@ def callback(request):
     error = request.GET.get("error")
     if error or not pending or not secrets.compare_digest(request.GET.get("state", ""), pending.get("state", "")):
         return HttpResponseRedirect(_frontend_url("/sign-in", auth_error="cancelled" if error == "access_denied" else "failed"))
+    stage = "verify_identity"
     try:
         claims, id_token = _verified_claims(request.GET.get("code", ""), pending)
+        stage = "link_member"
         auth_user, uid, created = _member_session(claims)
+        stage = "create_session"
         login(request, auth_user, backend="django.contrib.auth.backends.ModelBackend")
         request.session["authentik_id_token"] = id_token
         if created:
+            stage = "welcome"
             from apps.accounts.welcome import queue_welcome
             queue_welcome(uid)
         return HttpResponseRedirect(_frontend_url(pending.get("redirect", "/")))
@@ -219,7 +231,8 @@ def callback(request):
         code = str(exc) if str(exc) in {"registration_not_approved", "account_needs_admin_help", "account_disabled"} else "failed"
         return HttpResponseRedirect(_frontend_url("/sign-in", auth_error=code))
     except Exception as exc:
-        logger.warning("Authentik OIDC callback failed (%s)", exc.__class__.__name__)
+        reason = str(exc) if isinstance(exc, _OIDCFailure) else type(exc).__name__
+        logger.warning("Authentik OIDC callback failed (stage=%s, reason=%s)", stage, reason)
         return HttpResponseRedirect(_frontend_url("/sign-in", auth_error="failed"))
 
 

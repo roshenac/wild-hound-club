@@ -1,4 +1,3 @@
-import { useEffect, useRef } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import AppShell from "@/components/AppShell";
@@ -18,8 +17,7 @@ import Admin from "@/pages/Admin";
 import { ForgotPasswordPage, ResetPasswordPage, SignInPage, SignUpPage, SignupsClosedScreen } from "@/pages/AuthPages";
 import { ApiError } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
-import { apiGet } from "@/lib/api";
-import { endSession } from "@/lib/session";
+import { endSession, loadSession, sessionKey } from "@/lib/session";
 import Connect from "@/pages/Connect";
 import { Explore, FindYourPack } from "@/pages/Community";
 import PodDetail from "@/pages/PodDetail";
@@ -31,26 +29,21 @@ import Legal from "@/pages/Legal";
 import Notifications from "@/pages/Notifications";
 import Welcome from "@/pages/Welcome";
 import { TermsDialogHost } from "@/components/TermsDialog";
-import { beginSession } from "@/lib/session";
 
 function Protected({ children }: { children: React.ReactNode }) {
-  const sessionMarked = useRef(false);
-  const { data, isLoading } = useQuery({ queryKey: ["local-session"], queryFn: () => apiGet<{authenticated:boolean}>("/auth/session"), staleTime: 30_000, enabled: !OFFLINE_BOOT });
-  useEffect(() => {
-    if (!OFFLINE_BOOT && data?.authenticated && !sessionMarked.current) {
-      sessionMarked.current = true;
-      beginSession();
-    }
-  }, [data?.authenticated]);
+  const { data, isLoading } = useQuery({
+    queryKey: sessionKey, queryFn: loadSession, staleTime: 30_000, enabled: !OFFLINE_BOOT,
+  });
   if (OFFLINE_BOOT) return <ActiveDogProvider>{children}</ActiveDogProvider>;
   if (isLoading) return null;
   if (!data?.authenticated) return <Navigate to="/sign-in" replace />;
-  return <SignupGate><ActiveDogProvider>{children}</ActiveDogProvider></SignupGate>;
+  return <SignupGate key={data.user_id}><ActiveDogProvider>{children}</ActiveDogProvider></SignupGate>;
 }
 
 /** If sign-ups are closed and this login has no member account yet, show the waiting list instead of the app. */
 function SignupGate({ children }: { children: React.ReactNode }) {
-  const { error } = useMe();
+  const { error, isLoading } = useMe();
+  if (isLoading) return null;
   if (error instanceof ApiError && error.status === 403 && (error.body as { detail?: string } | null)?.detail === "signups_closed")
     return <SignupsClosedScreen onSignOut={() => void endSession("/sign-in")} />;
   return <>{children}</>;

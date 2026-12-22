@@ -55,8 +55,8 @@ jobs:
         run: docker compose exec -T django python -c "import django; django.setup(); from apps.accounts.tasks import purge_accounts; r = purge_accounts.delay(); print('queued', r.id)"
       - name: PostgreSQL and Redis are not published
         run: |
-          ! docker compose port postgres 5432
-          ! docker compose port redis 6379
+          test -z "$(docker compose port postgres 5432 2>/dev/null || true)"
+          test -z "$(docker compose port redis 6379 2>/dev/null || true)"
       - name: Django tests inside the stack
         run: docker compose exec -T -e DJANGO_SETTINGS_MODULE=config.settings.test django pytest -c pytest-django.ini -q -p no:cacheprovider
       - name: Logs on failure

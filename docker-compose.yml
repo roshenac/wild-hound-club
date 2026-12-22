@@ -1,13 +1,11 @@
 # Wild Hound Club: base services, safe defaults. See DOCKER.md.
 #   Development (your Mac):  docker compose up --build      (this file + docker-compose.override.yml, automatic)
-#   Production (Linux):      docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#   Production (Linux):      docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 # PostgreSQL and Redis publish no ports in any configuration: only the other containers can reach them.
 name: wildhound
 
 x-backend: &backend
-  build:
-    context: ./backend
-  image: wildhound-backend:latest
+  image: ${DOCKERHUB_USERNAME:-local}/wild-hound-club:${IMAGE_TAG:-dev}
   env_file:
     - path: .env
       required: false

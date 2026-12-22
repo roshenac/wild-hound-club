@@ -1,7 +1,14 @@
 # Development additions, loaded automatically by `docker compose up` (not by the production command).
 # Everything listens on 127.0.0.1 only, so other machines on your network can't reach it.
 services:
+  migrate:
+    build:
+      context: .
+
   django:
+    build:
+      context: .
+    command: ["api"]
     environment:
       GUNICORN_RELOAD: "1"
       GUNICORN_WORKERS: "2"
@@ -12,11 +19,15 @@ services:
       - "127.0.0.1:8000:8000"
 
   worker:
+    build:
+      context: .
     volumes:
       - ./backend:/app
       - appdata:/data
 
   beat:
+    build:
+      context: .
     volumes:
       - ./backend:/app
       - appdata:/data
@@ -25,7 +36,7 @@ services:
     build:
       context: ./frontend
       target: dev
-    image: wildhound-frontend:dev
+    image: wild-hound-club-frontend:dev
     environment:
       API_PROXY_TARGET: http://django:8000
       DJANGO_ADMIN_TARGET: http://django:8000

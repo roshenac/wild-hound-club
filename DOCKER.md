@@ -78,10 +78,12 @@ docker compose down -v      # RESET: deletes the database, uploaded files and Re
    - `APP_URL` and `CORS_ORIGINS` set to your domain
 2. Start:
    ```bash
-   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+   docker compose -f docker-compose.yml -f docker-compose.prod.yml pull
+   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
    ```
-   This runs Django with production settings (HTTPS-only cookies, HSTS, strict hosts), and nginx serves the built React
-   app and forwards `/api` to Django. Only nginx is published (port 80, or `WEB_PORT`). No source code is mounted.
+   Compose pulls one prebuilt image from Docker Hub. The image serves Django and the React app together, and runs the
+   worker, scheduler and migrations in separate containers from that same image. The web container is the only app
+   service published to the host. The server needs no source code or Dockerfiles.
 3. In Authentik, create an OAuth2/OpenID Connect provider using the authorization-code grant, RS256 ID tokens, and
    `openid profile email` scopes. Use the provider-specific discovery URL (`https://auth.example.com/application/o/<slug>/.well-known/openid-configuration`), add
    `AUTHENTIK_REDIRECT_URI` as a strict redirect URI, and add `AUTHENTIK_LOGOUT_REDIRECT_URI` as an allowed post-logout URI.
@@ -96,22 +98,33 @@ docker compose down -v      # RESET: deletes the database, uploaded files and Re
    `X-Forwarded-For`.
 5. The production `.env` stays on the server only. It is git-ignored, as are all `.env*` files except `.env.example`.
 
-## Checked here (the workspace can't run Docker)
-- **Compose files:** the official Docker Compose v2.39 checker passes the development and production configurations.
+### Publish and update Docker Hub images
+
+Create one Docker Hub repository named `wild-hound-club`. Add GitHub Actions
+repository secrets named `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (a Docker Hub access token). On each push to the
+repository's default branch, GitHub Actions publishes a multi-architecture image for linux/amd64 and linux/arm64, with
+`latest` and commit-SHA tags.
+On the server, set `DOCKERHUB_USERNAME` in `.env`. For private repositories, run `docker login` on the server first.
+To deploy a published update, run the `pull` and `up -d` commands above. Set `IMAGE_TAG=sha-<short-commit>` in `.env`
+to deploy a specific build.
+
+## Configuration checks
+- **Compose files:** Docker Compose v5.8.1 validates the development and production configurations.
   - Production refuses to start without its secrets.
-  - Only nginx is published in production; PostgreSQL and Redis are never published.
+  - Only the web app is published in production; PostgreSQL and Redis are never published.
   - Development ports listen on `127.0.0.1` only.
-- **Dockerfiles and the entrypoint:** hadolint (Dockerfiles) and shellcheck (the start-up script) report no problems.
 - **Settings:** every variable the Compose files read is documented in `.env.example`, and no key or secret there has a
   value.
 - **Celery:** a real worker and beat started against Redis. The worker answered a ping with the purge job registered.
   The job's tests pass, including the "never two runs at once" lock.
 - **Automatic GitHub check:** `.github/workflows/docker.yml` runs on every push and pull request. It:
-  - builds both images for Apple Silicon (arm64) and Intel (amd64)
+  - builds the combined production image and the local Vite development image for Apple Silicon (arm64) and Intel (amd64)
   - starts the full stack and waits for every service to be healthy
   - checks each service answers and that PostgreSQL and Redis aren't published
   - queues a job through the worker
   - runs the Django tests inside the stack
+
+The Docker daemon is unavailable in this workspace, so I couldn't build or start the combined image here.
 
 ## Still to test on your Mac
 1. `docker compose up --build` completes, and `docker compose ps` shows every service healthy.

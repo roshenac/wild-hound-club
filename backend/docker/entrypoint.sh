@@ -4,7 +4,11 @@ set -eu
 
 case "${1:-web}" in
   web)
-    # GUNICORN_RELOAD=1 (development) restarts on code changes.
+    # One production container serves both Django and the built React app.
+    exec supervisord -n -c /app/docker/supervisord-web.conf
+    ;;
+  api)
+    # Development keeps Vite separate for fast frontend hot reload.
     set -- gunicorn config.wsgi --bind 0.0.0.0:8000 \
       --workers "${GUNICORN_WORKERS:-3}" --timeout 120 \
       --access-logfile - --error-logfile -

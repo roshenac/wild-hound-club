@@ -1,0 +1,113 @@
+"""Test registration approval without contacting Authentik or sending mail."""
+import uuid
+from datetime import datetime, timedelta, timezone
+from unittest.mock import Mock
+
+import httpx
+
+import pytest
+
+from apps.core import authentik
+from apps.core.tests.test_stage1 import H
+from apps.data.management.commands.seed import seed_all
+from apps.data.models import RegistrationRequest, User
+
+pytestmark = pytest.mark.django_db
+INVITE = str(uuid.uuid4())
+EMAIL = "trail@example.org"
+BASE = "https://identity.example.org/api/v3/stages/invitation/invitations/"
+
+
+@pytest.fixture
+def signup(client, monkeypatch):
+    seed_all()
+    monkeypatch.delenv("REDIS_URL", raising=False)
+    monkeypatch.setenv("AUTHENTIK_API_URL", "https://identity.example.org/")
+    monkeypatch.setenv("AUTHENTIK_API_TOKEN", "test-only")
+    flow = str(uuid.uuid4())
+    monkeypatch.setenv("AUTHENTIK_ENROLLMENT_FLOW", flow)
+    api = Mock()
+    monkeypatch.setattr(authentik, "httpx", api)
+    api.HTTPStatusError = httpx.HTTPStatusError
+    api.post.return_value.json.return_value = {"pk": INVITE}
+    response = client.post("/api/auth/register", {"email": EMAIL, "first_name": "Trail", "last_name": "Dog"},
+                           content_type="application/json")
+    assert response.status_code == 202
+    record = RegistrationRequest.objects.get(email=EMAIL)
+    assert record.status == "pending" and not api.mock_calls
+    return api, flow, f"/api/admin/registration-requests/{record.id}/"
+
+
+def test_approval(client, signup):
+    api, flow, url = signup
+    assert client.post(url+"approve", **H("user_member")).status_code == 403
+    assert not api.mock_calls
+    assert client.post(url+"approve", **H("user_admin")).status_code == 200
+    api.get.assert_not_called()
+    api.delete.assert_not_called()
+    assert INVITE not in client.get("/api/admin/signups", **H("user_admin")).content.decode()
+    create, send = api.post.call_args_list
+    data = create.kwargs["json"]
+    assert create.args == (BASE,) and data["name"].startswith("whc-")
+    assert data["flow"] == flow and data["single_use"] is True
+    assert data["fixed_data"] == {"username": EMAIL, "email": EMAIL, "name": "Trail Dog"}
+    assert timedelta(hours=23) < datetime.fromisoformat(data["expires"]) - datetime.now(timezone.utc) <= timedelta(days=1)
+    assert send.args == (BASE+INVITE+"/send_email/",)
+    assert send.kwargs["json"] == {"email_addresses": [EMAIL]}
+    assert not User.objects.filter(email=EMAIL).exists()
+    authentik._member_session({"email": EMAIL, "sub": "test-subject"})
+    assert client.post(url+"approve", **H("user_admin")).status_code == 409
+    assert api.post.call_count == 2
+
+
+def test_denial(client, signup):
+    api, _, url = signup
+    assert client.post(url+"deny", **H("user_admin")).status_code == 200
+    assert client.post(url+"approve", **H("user_admin")).status_code == 409
+    assert not api.mock_calls
+
+
+def test_resend(client, signup):
+    api, _, url = signup
+    api.post.side_effect = [api.post.return_value, RuntimeError("mail unavailable")]
+    assert client.post(url+"approve", **H("user_admin")).status_code == 502
+    record = RegistrationRequest.objects.get(email=EMAIL)
+    assert record.status == "approved"
+    api.post.side_effect = None
+    assert str(record.authentik_invitation_id) == INVITE
+    replacement = str(uuid.uuid4())
+    api.post.return_value.json.return_value = {"pk": replacement}
+    response = client.post(url+"approve", **H("user_admin"))
+    assert response.status_code == 200 and replacement not in response.content.decode()
+    api.get.assert_not_called()
+    assert api.delete.call_args.args == (BASE+INVITE+"/",)
+    assert api.post.call_args.args == (BASE+replacement+"/send_email/",)
+    record.refresh_from_db()
+    assert str(record.authentik_invitation_id) == replacement
+
+
+@pytest.mark.parametrize("status", [404, 403])
+def test_resend_revocation(client, signup, status):
+    api, _, url = signup
+    RegistrationRequest.objects.filter(email=EMAIL).update(status="approved", authentik_invitation_id=INVITE)
+    api.delete.return_value = httpx.Response(status, request=httpx.Request("DELETE", BASE+INVITE+"/"))
+    response = client.post(url+"approve", **H("user_admin"))
+    assert response.status_code == (200 if status == 404 else 502)
+    assert api.post.call_count == (2 if status == 404 else 0)
+    api.get.assert_not_called()
+
+
+def test_legacy_approval_without_id(client, signup):
+    api, _, url = signup
+    RegistrationRequest.objects.filter(email=EMAIL).update(status="approved")
+    assert client.post(url+"approve", **H("user_admin")).status_code == 200
+    api.get.assert_not_called()
+    api.delete.assert_not_called()
+    assert api.post.call_count == 2
+
+
+def test_slug_rejected_before_resend(client, signup, monkeypatch):
+    api, _, url = signup
+    monkeypatch.setenv("AUTHENTIK_ENROLLMENT_FLOW", "wildhound-member-enrollment")
+    assert client.post(url+"approve", **H("user_admin")).status_code == 502
+    assert not api.mock_calls

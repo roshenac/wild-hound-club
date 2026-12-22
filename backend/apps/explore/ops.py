@@ -128,6 +128,8 @@ def _review_registration_request(request, request_id: str, status: str):
         record = RegistrationRequestRow.objects.select_for_update().filter(id=request_id).first()
         if not record:
             raise ApiError(404, "Registration request not found")
+        if status == "approved" and User.objects.filter(email__iexact=record.email).exists():
+            raise ApiError(409, "This person already has a Wild Hound account. Use password recovery instead.")
         if record.status == "approved" and status == "approved":
             pass  # Repeating approval resends the Authentik invitation.
         elif record.status != "pending":
@@ -138,7 +140,7 @@ def _review_registration_request(request, request_id: str, status: str):
         record = RegistrationRequestRow.objects.get(id=request_id)
     if status == "approved":
         try:
-            authentik.send_registration_invitation(str(record.id), record.email)
+            authentik.send_registration_invitation(record)
         except Exception as exc:
             logger.error("Authentik invitation failed for registration %s: %s", record.id, exc.__class__.__name__)
             raise ApiError(502, "Request approved, but the Authentik invitation could not be sent. Use Resend invitation to retry.")

@@ -52,6 +52,8 @@ class ContactMessage(models.Model):
 
 
 class RegistrationRequest(models.Model):
+    # Also a one-time enrollment credential. Never expose through registration responses.
+    authentik_invitation_id = models.UUIDField(null=True, editable=False)
     id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
     first_name = models.TextField()
     last_name = models.TextField(default='', db_default=DbSQL("''"), blank=True)

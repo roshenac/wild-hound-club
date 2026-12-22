@@ -5,6 +5,7 @@ import logging
 import os
 import secrets
 import uuid
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode, urlsplit
 
 import httpx
@@ -47,39 +48,67 @@ def _discovery():
     return config, metadata
 
 
-def send_registration_invitation(request_id: str, email: str) -> None:
-    """Create (or reuse) a single-use Authentik enrollment invitation and email it."""
+def send_registration_invitation(registration: RegistrationRequest) -> None:
+    """Have Authentik email a single-use invitation for the approved identity."""
+    if registration.status != "approved":
+        raise ValueError("Registration must be approved before sending an invitation")
+    request_id = str(registration.id)
+    email = registration.email
     api_url = os.environ.get("AUTHENTIK_API_URL", "").strip().rstrip("/")
     api_token = os.environ.get("AUTHENTIK_API_TOKEN", "").strip()
     flow = os.environ.get("AUTHENTIK_ENROLLMENT_FLOW", "").strip()
     if not all((api_url, api_token, flow)):
         raise ValueError("Authentik invitation API is not configured")
-    if not api_url.startswith("https://"):
-        raise ValueError("Authentik API URL must use HTTPS")
+    origin = urlsplit(api_url)
+    if origin.scheme != "https" or not origin.hostname or origin.username is not None or origin.path or origin.query or origin.fragment:
+        raise ValueError("Authentik API URL must be the public HTTPS origin")
+    flow = str(uuid.UUID(flow))
 
     headers = {"Authorization": f"Bearer {api_token}"}
     base = f"{api_url}/api/v3/stages/invitation/invitations/"
     name = f"whc-{request_id.replace('-', '')}"
-    response = httpx.get(base, params={"name": name}, headers=headers, timeout=15)
-    response.raise_for_status()
-    results = response.json().get("results", [])
-    invitation = next((item for item in results if item.get("name") == name), None)
-    if invitation is not None:
-        old_id = invitation.get("pk") or invitation.get("id")
-        if old_id:
-            response = httpx.delete(f"{base}{old_id}/", headers=headers, timeout=15)
+    # The club flow prompts only for the password. Bind identity to the reviewed request.
+    payload = {
+        "name": name,
+        "single_use": True,
+        "flow": flow,
+        "expires": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),
+        "fixed_data": {
+            "email": email,
+            "username": email if len(email) <= 150 else name,
+            "name": f"{registration.first_name} {registration.last_name}".strip(),
+        },
+    }
+    # Serialize replacements, including retries from a stale admin tab. Commit
+    # the ID before requesting mail so a failed delivery can still be revoked.
+    operation = "create"
+    try:
+        with transaction.atomic():
+            current = RegistrationRequest.objects.select_for_update().get(
+                pk=registration.pk, status="approved", email=email,
+            )
+            if current.authentik_invitation_id:
+                operation = "revoke"
+                response = httpx.delete(f"{base}{current.authentik_invitation_id}/",
+                                        headers=headers, timeout=15)
+                if response.status_code != 404:  # Already consumed or expired.
+                    response.raise_for_status()
+            operation = "create"
+            response = httpx.post(base, json=payload, headers=headers, timeout=15)
             response.raise_for_status()
-    response = httpx.post(base, json={"name": name, "single_use": True, "flow": flow},
-                          headers=headers, timeout=15)
-    response.raise_for_status()
-    invitation = response.json()
-    invitation_id = invitation.get("pk") or invitation.get("id")
-    if not invitation_id:
-        raise ValueError("Authentik did not return an invitation ID")
-    response = httpx.post(f"{base}{invitation_id}/send_email/",
-                          json={"email_addresses": [email], "template": "invitation"},
-                          headers=headers, timeout=15)
-    response.raise_for_status()
+            invitation = response.json()
+            invitation_id = uuid.UUID(str(invitation.get("pk") or invitation.get("id")))
+            current.authentik_invitation_id = invitation_id
+            current.save(update_fields=["authentik_invitation_id"])
+
+        operation = "send_email"
+        response = httpx.post(f"{base}{invitation_id}/send_email/",
+                              json={"email_addresses": [email]}, headers=headers, timeout=15)
+        response.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        logger.warning("Authentik invitation %s failed for registration %s (HTTP %s)",
+                       operation, request_id, exc.response.status_code)
+        raise
 
 
 def _frontend_url(path="/sign-in", **params):

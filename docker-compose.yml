@@ -13,7 +13,7 @@ x-backend: &backend
     DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-config.settings.dev}
     # Always the database and Redis of this stack, whatever .env says: a local stack can never reach production data.
     DATABASE_URL: postgresql://${POSTGRES_USER:-wildhound}:${POSTGRES_PASSWORD:-wildhound}@postgres:5432/${POSTGRES_DB:-wildhound}
-    REDIS_URL: redis://redis:6379/0
+    REDIS_URL: redis://redis:6379/${REDIS_ID:-0}
     RATE_LIMIT_PROXY_HOPS: ${RATE_LIMIT_PROXY_HOPS:-0}
     STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
     STORAGE_LOCAL_DIR: /data/storage

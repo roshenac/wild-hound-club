@@ -44,6 +44,8 @@ def session(request):
 @csrf_protect
 @require_http_methods(["POST"])
 def register(request):
+    if not signups_open():
+        return _error("signups_closed", 403)
     data = _body(request)
     email = str(data.get("email", "")).strip().lower()
     first = str(data.get("first_name", "")).strip()[:150]
@@ -56,8 +58,6 @@ def register(request):
         return _error("Enter a valid email address.")
     if not first:
         return _error("Enter your first name.")
-    if not signups_open():
-        return _error("signups_closed", 403)
     if get_user_model().objects.filter(email__iexact=email, is_active=True).exists():
         return JsonResponse({"request_pending": True, "already_pending": True}, status=202)
     existing = RegistrationRequestRow.objects.filter(email=email, status="pending").first()

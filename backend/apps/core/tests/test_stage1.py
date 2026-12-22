@@ -35,6 +35,7 @@ def fakes(monkeypatch, tmp_path):
     monkeypatch.setenv("ADMIN_EMAIL", ADMIN)
     monkeypatch.setenv("STORAGE_BACKEND", "local")
     monkeypatch.setenv("STORAGE_LOCAL_DIR", str(tmp_path / "storage"))
+    monkeypatch.setenv("RATE_LIMIT_PROXY_HOPS", "0")
     monkeypatch.delenv("REDIS_URL", raising=False)
 
     class SyncThread:

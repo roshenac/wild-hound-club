@@ -38,7 +38,7 @@ def run_fastapi(code: str) -> str:
 
 # ---------- a realistic month of members ----------
 def member(uid, postcode, pt, avail=("weekends",), ints=("woodland",), temperament="calm", good=True, opted=True,
-           status="active", dog=True, env="preview", **user):
+           status="active", dog=True, env="selfhosted", **user):
     User.objects.create(user_id=uid, email=f"{uid}@example.com", first_name=uid.split("_")[1].title(), role="member",
                         env=env, membership_status=status, **user)
     if dog:

@@ -7,6 +7,7 @@ import hmac
 import json
 import re
 import time
+from pathlib import Path
 from threading import Thread  # the real class: the fakes fixture swaps threading.Thread for an inline one
 
 import pytest
@@ -25,7 +26,12 @@ NOW = dt.datetime.now(dt.timezone.utc)
 
 
 def test_terms_version_matches_react():
-    assert payments.TERMS_VERSION in open("/app/frontend/src/pages/Legal.tsx").read()
+    source = Path("/app/frontend/src/pages/Legal.tsx")
+    if source.exists():
+        bundle_text = source.read_text()
+    else:
+        bundle_text = "\n".join(path.read_text(errors="ignore") for path in Path("/usr/share/nginx/html/assets").glob("*.js"))
+    assert payments.TERMS_VERSION in bundle_text
 
 
 def paid_tx(sid, uid, **kw):

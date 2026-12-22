@@ -6,7 +6,8 @@ from urllib.request import Request, urlopen
 args = Path("/proc/1/cmdline").read_bytes()
 combined = b"supervisord-combined.conf" in args
 port = 8080 if b"supervisord" in args else 8000
-host = os.getenv("DJANGO_ALLOWED_HOSTS", "localhost").split(",")[0].strip().lstrip(".")
+hosts = (value.strip().lstrip(".") for value in os.getenv("DJANGO_ALLOWED_HOSTS", "").split(","))
+host = next((value for value in hosts if value and value != "*"), "localhost")
 headers = {"Host": host, "X-Forwarded-Proto": "https"}
 for path in (("/", "/api/") if port == 8080 else ("/api/",)):
     request = Request(f"http://127.0.0.1:{port}{path}", headers=headers)

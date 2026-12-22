@@ -51,6 +51,28 @@ class ContactMessage(models.Model):
         ]
 
 
+class RegistrationRequest(models.Model):
+    id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
+    first_name = models.TextField()
+    last_name = models.TextField(default='', db_default=DbSQL("''"), blank=True)
+    email = models.TextField()
+    status = models.TextField(default='pending', db_default=DbSQL("'pending'"), blank=True)
+    created_at = models.DateTimeField(default=timezone.now, db_default=DbSQL('now()'), blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.TextField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'registration_requests'
+        constraints = [
+            RawCheck(sql="status IN ('pending','approved','denied')", name='ck_registration_requests_status'),
+            models.UniqueConstraint(fields=['email'], condition=models.Q(status='pending'),
+                                    name='uq_registration_requests_pending_email'),
+        ]
+        indexes = [
+            models.Index(fields=['status', '-created_at'], name='ix_registration_req_status'),
+        ]
+
+
 class WaitlistEntry(models.Model):
     id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
     name = models.TextField()

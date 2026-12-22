@@ -1,5 +1,5 @@
 """Sign-up switch + interest waiting list (used while new sign-ups are closed)."""
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
@@ -56,7 +56,30 @@ class WaitlistMap(BaseModel):
     min_pack: int
 
 
+class RegistrationRequestIn(BaseModel):
+    first_name: str = Field(min_length=1, max_length=80)
+    last_name: str = Field("", max_length=80)
+    email: EmailStr
+
+    @field_validator("first_name", "last_name")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        return v.strip()
+
+
+class RegistrationRequest(BaseModel):
+    id: str
+    first_name: str
+    last_name: str = ""
+    email: str
+    status: Literal["pending", "approved", "denied"]
+    created_at: UTCDateTime
+    reviewed_at: Optional[UTCDateTime] = None
+    reviewed_by: Optional[str] = None
+
+
 class SignupAdmin(BaseModel):
     open: bool
     waitlist: list[WaitlistEntry]
+    registration_requests: list[RegistrationRequest] = Field(default_factory=list)
     closed_since: Optional[UTCDateTime] = None

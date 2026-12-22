@@ -1,4 +1,4 @@
-"""Django Admin for Wild Hound Club staff (sign-in: apps/core/admin_auth.py, using the local session).
+"""Django Admin for Wild Hound Club staff (sign-in uses the Authentik-backed app session).
 
 Safe by default: nothing can be hard-deleted here, money records are read-only, and anything with side effects in the
 app (refunds, approvals, notifications, Stripe) either runs through the app's own rules (the actions below call the

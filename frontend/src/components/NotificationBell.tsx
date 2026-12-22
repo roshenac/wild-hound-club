@@ -5,6 +5,7 @@ import { Bell } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { apiGet, apiPost } from "@/lib/api";
 import type { AppNotification } from "@/lib/types";
+import { isWelcomeNotification } from "@/lib/notificationDestination";
 import { cn } from "@/lib/utils";
 
 export function NotificationBell() {
@@ -41,8 +42,9 @@ export function NotificationBell() {
           {data?.map((n) => (
             <li key={n.id}>
               <button
+                type="button"
                 className={cn("w-full px-4 py-3 text-left text-sm transition-colors hover:bg-canvas", !n.read && "bg-cream/40")}
-                onClick={() => n.link && navigate(n.link)}
+                onClick={() => navigate(isWelcomeNotification(n) ? "/welcome" : "/notifications")}
                 data-testid={`notification-${n.id}`}
               >
                 <div className="text-forest">{n.text}</div>
@@ -51,6 +53,16 @@ export function NotificationBell() {
             </li>
           ))}
         </ul>
+        <div className="border-t border-tan p-2">
+          <button
+            type="button"
+            className="w-full rounded-md px-3 py-2 text-center text-sm font-semibold text-forest transition-colors hover:bg-canvas"
+            onClick={() => navigate("/notifications")}
+            data-testid="notifications-view-all"
+          >
+            View all
+          </button>
+        </div>
       </PopoverContent>
     </Popover>
   );

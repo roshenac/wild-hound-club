@@ -13,14 +13,14 @@ RETRY = dict(bind=True, autoretry_for=(OperationalError, ConnectionError), retry
 
 @shared_task(**RETRY)
 def send_reminders(self):
-    """Booking reminders for walks/assessments starting in 20–30 hours. Each booking is claimed before sending."""
+    """In-app booking reminders for walks/assessments starting in 20–30 hours."""
     from apps.commerce.reminders import send_due_reminders
     with single_run("send_reminders") as mine:
         if not mine:
             return {"skipped": True}
         n = send_due_reminders()
         if n:
-            logger.info("reminders: sent %d", n)
+            logger.info("reminders: created %d notifications", n)
         return {"sent": n}
 
 

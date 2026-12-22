@@ -5,9 +5,6 @@ services:
     environment:
       GUNICORN_RELOAD: "1"
       GUNICORN_WORKERS: "2"
-      EMAIL_BACKEND: ${EMAIL_BACKEND:-smtp}
-      EMAIL_SMTP_HOST: mailpit
-      EMAIL_SMTP_PORT: "1025"
     volumes:
       - ./backend:/app        # live code: saving a file restarts the API
       - appdata:/data
@@ -15,10 +12,6 @@ services:
       - "127.0.0.1:8000:8000"
 
   worker:
-    environment:
-      EMAIL_BACKEND: ${EMAIL_BACKEND:-smtp}
-      EMAIL_SMTP_HOST: mailpit
-      EMAIL_SMTP_PORT: "1025"
     volumes:
       - ./backend:/app
       - appdata:/data
@@ -27,18 +20,6 @@ services:
     volumes:
       - ./backend:/app
       - appdata:/data
-
-  # Catches every email the app sends; read them at http://localhost:8025 (nothing leaves your Mac).
-  mailpit:
-    image: axllent/mailpit:v1.27
-    ports:
-      - "127.0.0.1:8025:8025"
-    healthcheck:
-      test: ["CMD", "/mailpit", "readyz"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-    restart: unless-stopped
 
   frontend:
     build:

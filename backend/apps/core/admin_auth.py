@@ -1,4 +1,4 @@
-"""Use the app's Django session for the staff admin; admin role is rechecked on every request."""
+"""Use the Authentik-backed Django session for staff admin; admin role is rechecked on every request."""
 from urllib.parse import quote
 
 from django.conf import settings

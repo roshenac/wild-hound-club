@@ -7,7 +7,7 @@ from django.contrib.staticfiles.urls import staticfiles_urlpatterns
 from django.urls import path, re_path
 
 from apps.core.admin_auth import local_admin_login
-from apps.core import local_auth
+from apps.core import local_auth, authentik
 from apps.core.cron import urlpatterns as cron_urls
 
 from apps.accounts.views import urlpatterns as accounts_urls
@@ -72,11 +72,12 @@ urlpatterns = [
     path("api/auth/csrf", local_auth.csrf),
     path("api/auth/session", local_auth.session),
     path("api/auth/register", local_auth.register),
-    path("api/auth/verify-email", local_auth.verify_email),
-    path("api/auth/login", local_auth.sign_in),
-    path("api/auth/password/change", local_auth.change_password),
-    path("api/auth/password/reset", local_auth.reset_request),
-    path("api/auth/password/reset/confirm", local_auth.reset_confirm),
+    path("api/auth/login", authentik.login_start),
+    path("api/auth/mock/login", authentik.mock_login),
+    path("api/auth/callback", authentik.callback),
+    path("api/auth/logout", authentik.logout_start),
+    path("api/auth/user-settings", authentik.user_settings),
+    path("api/auth/recovery", authentik.password_recovery),
     path(ADMIN.lstrip("/") + "login/", local_admin_login, name="django-admin-login"),
     path(ADMIN.lstrip("/"), admin.site.urls),
     *staticfiles_urlpatterns(),  # dev only (DEBUG); Docker's nginx serves /django-static/ from collectstatic

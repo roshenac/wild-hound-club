@@ -1,10 +1,10 @@
-"""Stage 1: local account sessions, access levels, API errors, rate limits, storage and SMTP email."""
+"""Stage 1: local account sessions, access levels, API errors, rate limits and storage."""
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.sessions.backends.db import SessionStore
 from django.utils.crypto import get_random_string
 
-from apps.core import mailer, middleware
+from apps.core import middleware
 from apps.data.management.commands.seed import seed_all
 from apps.data.models import AppConfig, User
 
@@ -33,7 +33,6 @@ def H(sub: str) -> dict:
 @pytest.fixture(autouse=True)
 def fakes(monkeypatch, tmp_path):
     monkeypatch.setenv("ADMIN_EMAIL", ADMIN)
-    monkeypatch.setenv("EMAIL_BACKEND", "memory")
     monkeypatch.setenv("STORAGE_BACKEND", "local")
     monkeypatch.setenv("STORAGE_LOCAL_DIR", str(tmp_path / "storage"))
     monkeypatch.delenv("REDIS_URL", raising=False)
@@ -45,8 +44,6 @@ def fakes(monkeypatch, tmp_path):
             self.target(*self.args)
     monkeypatch.setattr("apps.accounts.welcome.threading.Thread", SyncThread)
     monkeypatch.setattr(middleware, "_mem", {})
-    mailer.outbox.clear()
-    mailer._sent_keys.clear()
 
 
 @pytest.mark.django_db
@@ -116,23 +113,6 @@ def test_admin_file_upload_download_delete_local_storage(client):
     assert got.status_code == 200 and got.content == png
     assert client.get("/api/admin/files", **H("user_admin")).json()[0]["id"] == f["id"]
     assert client.delete(f"/api/admin/files/{f['id']}", **H("user_admin")).status_code == 204
-
-
-def test_email_guard_and_smtp(monkeypatch):
-    with pytest.raises(ValueError):
-        mailer.send_email(to=["a@example.com"], subject="Hi", html='<a href="http://insecure.example">x</a>')
-    sent = {}
-    class FakeSMTP:
-        def __init__(self, host, port, timeout): sent.update(host=host, port=port, timeout=timeout)
-        def __enter__(self): return self
-        def __exit__(self, *args): pass
-        def send_message(self, message): sent["subject"] = message["Subject"]
-    monkeypatch.setenv("EMAIL_BACKEND", "smtp")
-    monkeypatch.setenv("EMAIL_SMTP_HOST", "mail.example.com")
-    monkeypatch.setenv("EMAIL_SMTP_PORT", "587")
-    monkeypatch.setattr(mailer.smtplib, "SMTP", FakeSMTP)
-    mailer.send_email(to=["a@example.com"], subject="Hi", html="<p>Hi</p>")
-    assert sent == {"host": "mail.example.com", "port": 587, "timeout": 15, "subject": "Hi"}
 
 
 @pytest.mark.django_db

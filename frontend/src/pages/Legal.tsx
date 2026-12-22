@@ -4,7 +4,7 @@ import { BrandMark } from "@/components/BrandMark";
 // DRAFT legal wording — the club owner must review it (ideally with a solicitor) and fill in the [placeholders].
 export const TERMS_VERSION = "2026-12-21";
 const BIZ = "[Business legal name]";
-const EMAIL = "[contact email]";
+const EMAIL = "wildhoundclub@hotmail.com";
 const ADDRESS = "[registered postal address]";
 const UPDATED = "21 December 2026";
 

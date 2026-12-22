@@ -1,59 +1,31 @@
-"""Contact form and sign-ups/waiting list. Same contract as FastAPI's routers/contact.py and routers/waitlist.py:
+"""Sign-ups and waiting list. Same contract as FastAPI's routers/waitlist.py:
 admins can close new sign-ups; while closed, people join an interest waiting list instead (public, no account)."""
-import os
-import threading
-import uuid
+import logging
 from datetime import datetime, timedelta, timezone
-from html import escape
 
-from django.db import IntegrityError, connection, transaction
+from django.db import IntegrityError, transaction
 
-from apps.commerce.mailers import send_waitlist_welcome
 from apps.community.packs import km, postcode_point
 from apps.content.views import _is_uuid
 from apps.core.access import signups_open
 from apps.core.api import ApiError, api_path, endpoint, row
-from apps.core.mailer import send_email
 from apps.core.middleware import client_ip
-from apps.data.models import ContactMessage, User, WaitlistAttempt, WaitlistEntry as EntryRow
+from apps.core import authentik
+from apps.data.models import (RegistrationRequest as RegistrationRequestRow, User, WaitlistAttempt,
+                              WaitlistEntry as EntryRow)
 from apps.training.catalogue import get_config, set_config
-from models.contact import ContactIn, ContactOut
-from models.waitlist import SignupAdmin, SignupStatus, WaitlistArea, WaitlistEntry, WaitlistIn, WaitlistMap, WaitlistOut
+from models.waitlist import (RegistrationRequest as RegistrationRequestDoc, SignupAdmin, SignupStatus, WaitlistArea,
+                             WaitlistEntry, WaitlistIn, WaitlistMap, WaitlistOut)
 
-LIMIT_PER_HOUR = 5
+logger = logging.getLogger(__name__)
+
 PER_IP_PER_HOUR = 10
 PACK_RADIUS_KM = 15
 MIN_PACK = 2  # same as Find Your Pack
-TOPIC = {"general": "General question", "membership": "Membership", "booking": "Walks & bookings", "shop": "Shop order",
-         "training": "Training & skills", "other": "Other"}
 
 
 def now() -> datetime:
     return datetime.now(timezone.utc)
-
-
-# ---------- contact ----------
-@endpoint("POST", access="member", body=ContactIn, response=ContactOut)
-def contact(request):
-    me, body = request.member, request.payload
-    if ContactMessage.objects.filter(user_id=me["user_id"], created_at__gte=now() - timedelta(hours=1)).count() >= LIMIT_PER_HOUR:
-        raise ApiError(429, "You've sent a few messages already — please wait a little before sending another")
-    to = os.environ.get("CONTACT_EMAIL", "").strip()
-    if not to:
-        raise ApiError(503, "The contact form isn't set up yet")
-    mid = str(uuid.uuid4())
-    ContactMessage.objects.create(id=mid, user_id=me["user_id"], account_email=me.get("email", ""), **body.model_dump(),
-                                  created_at=now(), sent=False)
-    topic = TOPIC[body.topic]
-    html = (f'<div style="font-family:Arial,sans-serif;color:#1D3525;max-width:560px">'
-            f'<h2 style="margin:0 0 8px">New message from the Wild Hound Club app</h2>'
-            f'<p><b>From:</b> {escape(body.name)} &lt;<a href="mailto:{escape(body.email)}">{escape(body.email)}</a>&gt;<br>'
-            f'<b>Topic:</b> {escape(topic)}<br><b>Account email:</b> {escape(me.get("email", ""))}</p>'
-            f'<div style="white-space:pre-wrap;border-left:3px solid #C8962E;padding:8px 12px;background:#F7F3EA">{escape(body.message)}</div>'
-            f'<p style="font-size:12px;color:#5C6B5E">Reply to this person at {escape(body.email)}.</p></div>')
-    send_email(to=[to], subject=f"[Wild Hound contact] {topic} — {body.name}", html=html, idempotency_key=f"whc-contact-{mid}")
-    ContactMessage.objects.filter(id=mid).update(sent=True)
-    return ContactOut(id=mid, sent=True)
 
 
 # ---------- sign-ups and waiting list ----------
@@ -95,17 +67,7 @@ def join_waitlist(request):
     # X-Forwarded-For entry, which let anyone dodge the hourly limit)
     if not record_attempt(client_ip(request), PER_IP_PER_HOUR):
         raise ApiError(429, "Too many requests — please try again later")
-    entry, created = join(body.email.lower(), body.model_dump(exclude={"email"}))
-    if created:  # brand-new entry: friendly "you're on the list" email, in the background
-        caller = threading.get_ident()
-
-        def _send():
-            try:
-                send_waitlist_welcome(entry)
-            finally:
-                if threading.get_ident() != caller:  # the thread's own database connection
-                    connection.close()
-        threading.Thread(target=_send, daemon=True).start()
+    _, created = join(body.email.lower(), body.model_dump(exclude={"email"}))
     return WaitlistOut(ok=True, already=not created)
 
 
@@ -149,9 +111,48 @@ def admin_signups(request):
     docs = waitlist()
     emails = {e.lower() for e in User.objects.filter(email__in={d["email"] for d in docs if d["email"]})
               .values_list("email", flat=True) if e}
+    pending = list(RegistrationRequestRow.objects.filter(status="pending").order_by("created_at")[:200])
+    reviewed = list(RegistrationRequestRow.objects.exclude(status="pending").order_by("-reviewed_at")[:50])
     return SignupAdmin(open=signups_open(), closed_since=get_config().get("signups_closed_at"),
                        waitlist=[WaitlistEntry(**{k: v for k, v in d.items() if k in WaitlistEntry.model_fields},
-                                               has_account=d["email"] in emails) for d in docs])
+                                               has_account=d["email"] in emails) for d in docs],
+                       registration_requests=[RegistrationRequestDoc(**row(r)) for r in pending + reviewed])
+
+
+def _review_registration_request(request, request_id: str, status: str):
+    if not _is_uuid(request_id):
+        raise ApiError(404, "Registration request not found")
+    now_at = now()
+    reviewed_by = request.member.get("email") or request.member["user_id"]
+    with transaction.atomic():
+        record = RegistrationRequestRow.objects.select_for_update().filter(id=request_id).first()
+        if not record:
+            raise ApiError(404, "Registration request not found")
+        if record.status == "approved" and status == "approved":
+            pass  # Repeating approval resends the Authentik invitation.
+        elif record.status != "pending":
+            raise ApiError(409, "This registration request has already been reviewed")
+        else:
+            RegistrationRequestRow.objects.filter(id=request_id, status="pending").update(
+                status=status, reviewed_at=now_at, reviewed_by=reviewed_by)
+        record = RegistrationRequestRow.objects.get(id=request_id)
+    if status == "approved" and not authentik.mock_enabled():
+        try:
+            authentik.send_registration_invitation(str(record.id), record.email)
+        except Exception as exc:
+            logger.error("Authentik invitation failed for registration %s: %s", record.id, exc.__class__.__name__)
+            raise ApiError(502, "Request approved, but the Authentik invitation could not be sent. Use Resend invitation to retry.")
+    return RegistrationRequestDoc(**row(record))
+
+
+@endpoint("POST", access="admin", response=RegistrationRequestDoc)
+def approve_registration_request(request, request_id: str):
+    return _review_registration_request(request, request_id, "approved")
+
+
+@endpoint("POST", access="admin", response=RegistrationRequestDoc)
+def deny_registration_request(request, request_id: str):
+    return _review_registration_request(request, request_id, "denied")
 
 
 @endpoint("PUT", access="admin", body=SignupStatus, response=SignupStatus)
@@ -168,10 +169,11 @@ def remove_entry(request, entry_id: str):
 
 
 urlpatterns = [
-    api_path("contact", contact),
     api_path("signup-status", signup_status),
     api_path("waitlist", join_waitlist),
     api_path("admin/waitlist/map", waitlist_map),
     api_path("admin/signups", admin_signups, set_signups),
+    api_path("admin/registration-requests/<str:request_id>/approve", approve_registration_request),
+    api_path("admin/registration-requests/<str:request_id>/deny", deny_registration_request),
     api_path("admin/waitlist/<str:entry_id>", remove_entry),
 ]

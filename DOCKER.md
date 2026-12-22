@@ -10,7 +10,6 @@ One command starts the whole app on your Mac (Apple Silicon or Intel), and the s
 | `beat` | Celery beat: starts scheduled jobs (account purge every 6 hours) | internal |
 | `postgres` | PostgreSQL 17, data in the `pgdata` volume | internal only |
 | `redis` | Redis 7 (job queue, shared rate limits) | internal only |
-| `mailpit` | Catches every email the app sends | http://localhost:8025 |
 | `migrate` | One-off on every start: migrations, catalogue seed, static files | exits when done |
 
 PostgreSQL and Redis never publish a port, in development or production. Only the other containers can reach them.
@@ -29,8 +28,10 @@ In development the published ports listen on `127.0.0.1` only, so other machines
    git clone <your repository URL> wild-hound-club && cd wild-hound-club
    cp .env.example .env
    ```
-3. Open `.env` and set `ADMIN_EMAIL` to your email. Local accounts use Django authentication; no sign-in provider keys
-   are needed. Storage is a local volume and verification/reset emails go to Mailpit.
+3. Open `.env` and set `ADMIN_EMAIL`. Local development defaults to a mock Authentik sign-in so you can continue
+   testing without connecting to the server; it uses the admin email by default and still enforces registration
+   approval for other addresses. Set `AUTHENTIK_MOCK=false` and fill the OIDC values to use the real Authentik server.
+   The mock does not test password changes or recovery. Storage is a local volume. Authentik sends enrollment and recovery emails.
 4. Start everything (the first build takes a few minutes):
    ```bash
    docker compose up --build
@@ -72,7 +73,8 @@ docker compose down -v      # RESET: deletes the database, uploaded files and Re
    characters), `DJANGO_ALLOWED_HOSTS` and a strong `POSTGRES_PASSWORD` are required, and the stack refuses to start
    without them. Also set:
    - `STORAGE_BACKEND=local` for the app's persistent Docker volume, or `s3` with a MinIO bucket you operate
-   - `EMAIL_BACKEND=smtp` with your SMTP host, port, credentials and TLS settings
+   - Authentik discovery URL, client ID and secret, exact callback/logout URLs, and User settings/recovery URLs
+   - Authentik API URL, API token, and enrollment flow UUID. The flow must include the invitation stage and collect the account details/password.
    - `APP_URL` and `CORS_ORIGINS` set to your domain
 2. Start:
    ```bash
@@ -80,9 +82,16 @@ docker compose down -v      # RESET: deletes the database, uploaded files and Re
    ```
    This runs Django with production settings (HTTPS-only cookies, HSTS, strict hosts), and nginx serves the built React
    app and forwards `/api` to Django. Only nginx is published (port 80, or `WEB_PORT`). No source code is mounted.
-3. Existing members create a new password account with their existing email; email verification links it to their
-   current member data. Existing stored files need copying into the persistent app volume before switching storage.
-4. Put HTTPS in front of nginx: Caddy, a host nginx with Let's Encrypt, or your load balancer. Forward
+3. In Authentik, create an OAuth2/OpenID Connect provider using the authorization-code grant, RS256 ID tokens, and
+   `openid profile email` scopes. Use the provider-specific discovery URL (`https://auth.example.com/application/o/<slug>/.well-known/openid-configuration`), add
+   `AUTHENTIK_REDIRECT_URI` as a strict redirect URI, and add `AUTHENTIK_LOGOUT_REDIRECT_URI` as an allowed post-logout URI.
+   Ensure the ID token exposes `email_verified=true`; Authentik's default email mapping may return false until an
+   email-verification flow/property mapping is configured. Set the Authentik brand's recovery flow and email delivery,
+   and allow users to manage their password in the Authentik user settings interface.
+4. Approve new registrations in the app. It creates a single-use Authentik invitation and asks Authentik to email it.
+   The app blocks first sign-in until the request is approved. Existing member accounts link by verified email on first
+   Authentik sign-in. Existing stored files need copying into the persistent app volume before switching storage.
+5. Put HTTPS in front of nginx: Caddy, a host nginx with Let's Encrypt, or your load balancer. Forward
    `X-Forwarded-Proto` and set `RATE_LIMIT_PROXY_HOPS` to the number of trusted proxies that append to
    `X-Forwarded-For`.
 5. The production `.env` stays on the server only. It is git-ignored, as are all `.env*` files except `.env.example`.
@@ -106,12 +115,12 @@ docker compose down -v      # RESET: deletes the database, uploaded files and Re
 
 ## Still to test on your Mac
 1. `docker compose up --build` completes, and `docker compose ps` shows every service healthy.
-2. http://localhost:3000 loads. New accounts verify through Mailpit, and the first verified sign-up with
-   `ADMIN_EMAIL` becomes admin.
+2. http://localhost:3000 loads. With the local Authentik mock, approve a registration request in the admin page before
+   signing in with that email. The mock does not send enrollment invitations.
 3. Live reload works: edit a React file and the page updates; edit a Django file and the API restarts. Docker Desktop
    file sharing can be slower for this on some Macs.
 4. Upload a dog photo, then confirm it survives `docker compose down` and `docker compose up` (the `appdata` volume).
-5. Request account deletion and check the email arrives in Mailpit (http://localhost:8025).
+5. Request account deletion and confirm the in-app status is updated.
 6. `docker compose exec worker celery -A config inspect ping` answers `pong`.
 7. Back up and restore with the commands above.
 8. The first build on Apple Silicon downloads arm64 images; check none falls back to slow emulation (`docker compose

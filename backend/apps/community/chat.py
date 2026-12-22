@@ -101,7 +101,7 @@ def report_message(request, pod_id: str, message_id: str):
 @endpoint("GET", access="member", response=list[Notification])
 def list_notifications(request):
     return [Notification(**row(n)) for n in NotificationRow.objects.filter(user_id=request.member["user_id"])
-            .order_by("-created_at")[:30]]
+            .order_by("-created_at")]
 
 
 @endpoint("POST", access="member", status=204, bare_204=True)

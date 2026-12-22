@@ -12,19 +12,18 @@ nginx serves the site and forwards `/api` to the backend. MongoDB is no longer u
 
 ## Before you go live: services that need your own accounts
 
-The database and sign-in accounts are local to your server. Stripe remains the external payment provider; storage and
-email can also run on infrastructure you control:
+The database and app data are local to your server. Authentik handles sign-in and enrollment email; Stripe remains the
+external payment provider. Storage runs on your server or on S3-compatible infrastructure you control:
 
 | Service | What it does | What you need |
 |---|---|---|
 | **Stripe** | Membership, skill unlocks, bookings, shop | Your own Stripe account → `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET` |
 | **File storage** | Dog photos, profile photos, training and chat media, admin files | Local persistent storage is built in; optional S3-compatible storage can use a MinIO server you operate |
-| **Email** | Booking and order confirmations, waiting-list welcome, contact form | SMTP to a mail server you operate |
-
-**Note:** keep local files on persistent storage and configure SMTP before inviting members.
+Keep local files on persistent storage. Configure Authentik email and its enrollment invitation flow before approving members.
 
 **Start fresh:** the database begins empty. Skills, levels, rewards, shop products, starter UK walks and settings
-are created automatically on first start. Members register through the app's own email/password flow.
+are created automatically on first start. Applicants request an account in the app; admins approve them and the app
+automatically asks Authentik to send an enrollment invitation.
 
 ---
 
@@ -114,11 +113,12 @@ catalogue rows and preserves admin edits.
 If the webhook is missed, payments still complete. The success page checks with Stripe, and a background job
 retries any paid order that hasn't been handed over yet. Admins can also retry from Admin → Payments.
 
-## 7. First-party sign-in
+## 7. Authentik sign-in and invitations
 
-No auth provider setup or provider keys are needed. Set `APP_URL` to the HTTPS site and configure SMTP so account
-verification and password reset messages can be delivered. A verified account with an email in `ADMIN_EMAIL` becomes
-an admin.
+Configure the OIDC provider and enrollment invitation flow in Authentik. Set the `AUTHENTIK_*` values in `.env`,
+including an API token and the enrollment flow UUID. The enrollment flow must require an invitation and collect a
+password. Set `APP_URL` to the HTTPS site. When an admin approves an applicant, the app creates a single-use invitation
+and asks Authentik to email it. Authentik also handles password recovery.
 
 ## 8. Run the backend as a service
 

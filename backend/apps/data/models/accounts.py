@@ -1,5 +1,6 @@
 """Account models. Django migrations track database schema changes."""
 from django.contrib.postgres.fields import ArrayField  # noqa: F401
+from django.conf import settings
 from django.db import models
 from django.utils import timezone  # noqa: F401
 
@@ -42,6 +43,16 @@ class User(models.Model):
             models.Index(fields=['env', '-created_at'], name='ix_users_env_created'),
             models.Index(fields=['stripe_subscription_id'], name='ix_users_stripe_subscription_id'),
         ]
+
+
+class AuthentikIdentity(models.Model):
+    """Stable Authentik subject to local Django account mapping."""
+    subject = models.TextField(primary_key=True)
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="authentik_identity")
+    created_at = models.DateTimeField(default=timezone.now, db_default=DbSQL('now()'), blank=True)
+
+    class Meta:
+        db_table = 'authentik_identities'
 
 
 class Dog(models.Model):

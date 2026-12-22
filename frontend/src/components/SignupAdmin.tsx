@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Copy, Download, Trash2 } from "lucide-react";
+import { Check, Copy, Download, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { EmptyState, Panel } from "@/components/ui-kit";
 import { WaitlistMap } from "@/components/WaitlistMap";
-import { apiDelete, apiGet, apiPut, errorMessage } from "@/lib/api";
-import type { SignupAdmin as SignupAdminData, SignupStatus } from "@/lib/types";
+import { apiDelete, apiGet, apiPost, apiPut, errorMessage } from "@/lib/api";
+import type { RegistrationRequest, SignupAdmin as SignupAdminData, SignupStatus } from "@/lib/types";
 
 /** Admin: open/close new sign-ups and view the interest waiting list. */
 export function SignupAdmin() {
@@ -23,7 +23,18 @@ export function SignupAdmin() {
     onSuccess: async () => { await refresh(); await qc.invalidateQueries({ queryKey: ["admin-waitlist-map"] }); },
     onError: (e) => toast.error(errorMessage(e)),
   });
+  const decide = useMutation({
+    mutationFn: ({ id, decision }: { id: string; decision: "approve" | "deny" }) =>
+      apiPost<RegistrationRequest>(`/admin/registration-requests/${id}/${decision}`),
+    onSuccess: async (request) => {
+      await refresh();
+      toast.success(request.status === "approved" ? "Request approved" : "Request denied");
+    },
+    onError: async (e) => { await refresh(); toast.error(errorMessage(e)); },
+  });
   const list = data?.waitlist ?? [];
+  const requests = data?.registration_requests ?? [];
+  const pendingRequests = requests.filter((r) => r.status === "pending");
   const csv = () => {
     const q = (v: string) => `"${v.replace(/"/g, '""')}"`;
     const rows = [["Name", "Email", "Postcode", "Dogs", "Interests", "Joined", "Has account"],
@@ -37,7 +48,7 @@ export function SignupAdmin() {
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-semibold text-forest">New sign-ups</h2>
           <p className="text-sm text-sage" data-testid="admin-signups-state">
-            {data ? (data.open ? "Open — anyone can create an account." : `Closed${data.closed_since ? ` since ${format(new Date(data.closed_since), "d MMM yyyy")}` : ""} — new visitors see the waiting list. Existing members and admins can still sign in.`) : "Loading…"}
+            {data ? (data.open ? "Open — registration requests go to admins for review." : `Closed${data.closed_since ? ` since ${format(new Date(data.closed_since), "d MMM yyyy")}` : ""} — new visitors see the waiting list. Existing members and admins can still sign in.`) : "Loading…"}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -50,6 +61,40 @@ export function SignupAdmin() {
             {toggle.isPending ? "Saving…" : data?.open ? "Close sign-ups" : "Open sign-ups"}
           </Button>
         </div>
+      </div>
+      <div className="mt-5">
+        <h3 className="font-semibold text-forest" data-testid="admin-registration-request-count">
+          Registration requests ({pendingRequests.length} pending)
+        </h3>
+        <p className="mt-1 text-xs text-sage">Approval sends an Authentik enrollment invitation so the applicant can create their account and password. Local mock mode records approval without sending an email. Denied requests are simply recorded.</p>
+        {data && requests.length === 0 && <EmptyState testId="admin-registration-requests-empty">No registration requests yet.</EmptyState>}
+        <ul className="mt-2 grid gap-2">
+          {requests.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-tan p-3 text-sm" data-testid={`admin-registration-request-${r.id}`}>
+              <div className="min-w-0 flex-1">
+                <b className="text-forest">{[r.first_name, r.last_name].filter(Boolean).join(" ")}</b>
+                <span className="text-sage"> · {r.email}</span>
+                <p className="text-[11px] text-sage">Requested {format(new Date(r.created_at), "d MMM yyyy")}</p>
+              </div>
+              {r.status === "pending" ? <div className="flex gap-2">
+                <Button size="sm" disabled={decide.isPending} onClick={() => decide.mutate({ id: r.id, decision: "approve" })} data-testid={`admin-registration-approve-${r.id}`}>
+                  <Check className="size-3.5" /> Approve
+                </Button>
+                <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ id: r.id, decision: "deny" })} data-testid={`admin-registration-deny-${r.id}`}>
+                  <X className="size-3.5" /> Deny
+                </Button>
+              </div> : <div className="flex items-center gap-2">
+                <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${r.status === "approved" ? "bg-moss-soft text-forest" : "bg-cream text-sage"}`}>
+                  {r.status === "approved" ? "Approved" : "Denied"}
+                </span>
+                {r.status === "approved" && <Button size="sm" variant="outline" disabled={decide.isPending}
+                  onClick={() => decide.mutate({ id: r.id, decision: "approve" })} data-testid={`admin-registration-resend-${r.id}`}>
+                  Resend invitation
+                </Button>}
+              </div>}
+            </li>
+          ))}
+        </ul>
       </div>
       <div className="mt-5 flex flex-wrap items-center gap-2">
         <h3 className="font-semibold text-forest" data-testid="admin-waitlist-count">Waiting list ({list.length})</h3>

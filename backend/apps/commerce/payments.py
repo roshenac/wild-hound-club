@@ -237,7 +237,6 @@ def fulfil(tx: dict, s: dict) -> None:
             "status": "paid", "note": tx.get("order_note", ""), "stock_issue": stock_issue, "updated_at": now()}, tx["lines"])
         if not order_id:
             return  # a concurrent attempt created it
-        notify(uid, "Thanks for your order! We'll let you know when it's on its way.", "/shop/orders")
         order = shop.get_order(order_id)
         if order:
             send_order_confirmation(order)

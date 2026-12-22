@@ -7,10 +7,9 @@ import pytest
 from apps.accounts.tests.test_stage2 import new_dog, signin
 from apps.commerce import payments, tasks as commerce_tasks
 from apps.community import tasks as community_tasks
-from apps.core import mailer
 from apps.core.tests.test_stage1 import H, fakes  # noqa: F401
 from apps.data.management.commands.seed import seed_all
-from apps.data.models import Event, EventBooking, Pod, PodMember, Skill
+from apps.data.models import Event, EventBooking, Notification, Pod, PodMember, Skill
 from config.celery import app
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fakes")]
@@ -31,7 +30,6 @@ def test_jobs_registered_and_scheduled_like_fastapi_loops():
 
 
 def test_reminders_once_per_booking_only_in_the_window(client, monkeypatch):
-    monkeypatch.setattr("apps.commerce.reminders.PAUSE_S", 0)
     signin(client, "user_member")
     dog = new_dog(client, "user_member")
     soon = Event.objects.create(kind="walk", title="Pendle", start_at=NOW + dt.timedelta(hours=25), duration_min=90, capacity=4)
@@ -39,23 +37,22 @@ def test_reminders_once_per_booking_only_in_the_window(client, monkeypatch):
     off = Event.objects.create(kind="walk", title="Off", start_at=NOW + dt.timedelta(hours=24), duration_min=90, capacity=4, cancelled=True)
     for ev, status in ((soon, "confirmed"), (far, "confirmed"), (off, "confirmed"), (soon, "cancelled")):
         EventBooking.objects.create(kind="walk", event=ev, dog_id=dog["id"], owner_id="user_member", status=status)
-    mailer.outbox.clear()
     assert commerce_tasks.send_reminders.apply().get() == {"sent": 1}
     assert commerce_tasks.send_reminders.apply().get() == {"sent": 0}  # the next hourly tick sends nothing again
-    assert [m["subject"] for m in mailer.outbox] == ["Reminder: Pendle tomorrow"]
+    reminder = Notification.objects.get(user_id="user_member")
+    assert reminder.text == "Reminder: Bramble is booked on Pendle tomorrow." and reminder.link == "/booking"
     assert EventBooking.objects.filter(event=soon, status="confirmed", reminder_sent=True).count() == 1
 
 
 def test_failed_reminder_is_released_for_the_next_tick(client, monkeypatch):
-    monkeypatch.setattr("apps.commerce.reminders.PAUSE_S", 0)
     signin(client, "user_member")
     dog = new_dog(client, "user_member")
     ev = Event.objects.create(kind="assessment", title="Day", start_at=NOW + dt.timedelta(hours=22), duration_min=60, capacity=1)
     EventBooking.objects.create(kind="assessment", event=ev, dog_id=dog["id"], owner_id="user_member", status="confirmed")
 
-    def boom(**kw):
+    def boom(*args, **kwargs):
         raise RuntimeError("provider down")
-    monkeypatch.setattr("apps.commerce.reminders.send_email", boom)
+    monkeypatch.setattr("apps.commerce.reminders.notify", boom)
     assert commerce_tasks.send_reminders.apply().get() == {"sent": 0}
     assert EventBooking.objects.get(event=ev).reminder_sent is False
 

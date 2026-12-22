@@ -1,8 +1,7 @@
-"""Hosted deployment behind an HTTPS ingress. Set storage and SMTP through the environment."""
+"""Hosted deployment behind an HTTPS ingress. Set storage through the environment."""
 import os
 
 os.environ.setdefault("STORAGE_BACKEND", "local")
-os.environ.setdefault("EMAIL_BACKEND", "smtp")
 
 from .base import *  # noqa: E402,F401,F403
 from .base import SECRET_KEY  # noqa: E402

@@ -249,17 +249,6 @@ function DeleteAccount() {
 }
 
 export function AccountSecurity() {
-  const [current, setCurrent] = useState("");
-  const [next, setNext] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-  const change = async (e: React.FormEvent) => {
-    e.preventDefault(); setBusy(true); setMessage(""); setError("");
-    try { await apiPost("/auth/password/change", { current_password: current, new_password: next }); setCurrent(""); setNext(""); setMessage("Password updated."); }
-    catch (e) { setError(errorMessage(e)); }
-    finally { setBusy(false); }
-  };
   if (OFFLINE_BOOT) return <p className="p-6 text-sage" data-testid="security-offline">Connect to the internet to manage your password and sessions.</p>;
   return (
     <div>
@@ -267,13 +256,11 @@ export function AccountSecurity() {
         <ArrowLeft className="size-4" /> My account
       </Link>
       <div className="mx-auto w-full max-w-lg rounded-2xl border border-sand bg-white p-6" data-testid="security-user-profile">
-        <h1 className="font-heading text-xl text-forest">Change password</h1>
-        <form className="mt-4 grid gap-4" onSubmit={change}>
-          <div className="grid gap-1.5"><Label htmlFor="current-password">Current password</Label><Input id="current-password" type="password" autoComplete="current-password" value={current} onChange={e => setCurrent(e.target.value)} required /></div>
-          <div className="grid gap-1.5"><Label htmlFor="next-password">New password</Label><Input id="next-password" type="password" autoComplete="new-password" minLength={10} value={next} onChange={e => setNext(e.target.value)} required /></div>
-          {error && <p className="text-sm text-destructive" role="alert">{error}</p>}{message && <p className="text-sm text-forest">{message}</p>}
-          <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Update password"}</Button>
-        </form>
+        <h1 className="font-heading text-xl text-forest">Password and sessions</h1>
+        <p className="mt-2 text-sm text-sage">Authentik manages your password, recovery options, and active sign-in sessions.</p>
+        <a className={buttonVariants({ variant: "outline", className: "mt-4" })} href="/api/auth/user-settings" data-testid="authentik-user-settings-link">
+          Open Authentik account settings
+        </a>
       </div>
     </div>
   );

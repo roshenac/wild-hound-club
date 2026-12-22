@@ -22,6 +22,7 @@ redis>=6.4,<7
 
 # Outbound HTTP (weather and postcode lookups), file storage (S3-compatible MinIO when configured)
 httpx>=0.29,<1
+PyJWT[crypto]>=2.10,<3
 boto3>=1.45,<2
 
 # PDFs (certificates, guide)

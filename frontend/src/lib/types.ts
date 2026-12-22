@@ -492,22 +492,19 @@ export interface WaitlistMap {
 export interface SignupAdmin {
   open: boolean;
   waitlist: WaitlistEntry[];
+  registration_requests: RegistrationRequest[];
   closed_since: string | null;
 }
 
-// ---- contact form (backend/models/contact.py) ----
-export type ContactTopic = "general" | "membership" | "booking" | "shop" | "training" | "other";
-
-export interface ContactIn {
-  name: string;
-  email: string;
-  topic: ContactTopic;
-  message: string;
-}
-
-export interface ContactOut {
+export interface RegistrationRequest {
   id: string;
-  sent: boolean;
+  first_name: string;
+  last_name: string;
+  email: string;
+  status: "pending" | "approved" | "denied";
+  created_at: string;
+  reviewed_at: string | null;
+  reviewed_by: string | null;
 }
 
 export interface StuckPayment {

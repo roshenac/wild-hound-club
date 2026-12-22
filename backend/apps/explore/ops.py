@@ -136,7 +136,7 @@ def _review_registration_request(request, request_id: str, status: str):
             RegistrationRequestRow.objects.filter(id=request_id, status="pending").update(
                 status=status, reviewed_at=now_at, reviewed_by=reviewed_by)
         record = RegistrationRequestRow.objects.get(id=request_id)
-    if status == "approved" and not authentik.mock_enabled():
+    if status == "approved":
         try:
             authentik.send_registration_invitation(str(record.id), record.email)
         except Exception as exc:

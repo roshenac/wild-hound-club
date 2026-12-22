@@ -73,7 +73,6 @@ urlpatterns = [
     path("api/auth/session", local_auth.session),
     path("api/auth/register", local_auth.register),
     path("api/auth/login", authentik.login_start),
-    path("api/auth/mock/login", authentik.mock_login),
     path("api/auth/callback", authentik.callback),
     path("api/auth/logout", authentik.logout_start),
     path("api/auth/user-settings", authentik.user_settings),

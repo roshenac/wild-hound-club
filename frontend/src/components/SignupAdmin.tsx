@@ -66,7 +66,7 @@ export function SignupAdmin() {
         <h3 className="font-semibold text-forest" data-testid="admin-registration-request-count">
           Registration requests ({pendingRequests.length} pending)
         </h3>
-        <p className="mt-1 text-xs text-sage">Approval sends an Authentik enrollment invitation so the applicant can create their account and password. Local mock mode records approval without sending an email. Denied requests are simply recorded.</p>
+        <p className="mt-1 text-xs text-sage">Approval sends an Authentik enrollment invitation so the applicant can create their account and password. Denied requests are simply recorded.</p>
         {data && requests.length === 0 && <EmptyState testId="admin-registration-requests-empty">No registration requests yet.</EmptyState>}
         <ul className="mt-2 grid gap-2">
           {requests.map((r) => (

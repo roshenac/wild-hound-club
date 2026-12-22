@@ -1,5 +1,5 @@
 """Settings shared by every environment. Everything secret or host-specific comes from environment variables
-(backend/.env locally, real environment variables in Docker / on a server)."""
+(environment variables supplied by Docker or the server)."""
 import os
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -92,7 +92,7 @@ TEMPLATES = [{
     ]},
 }]
 
-DATABASES = {"default": database_from_url(env("DATABASE_URL", "postgresql://wildhound:wildhound@127.0.0.1:5432/wildhound"))}
+DATABASES = {"default": database_from_url(env("DATABASE_URL"))}
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},

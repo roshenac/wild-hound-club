@@ -9,16 +9,10 @@ from urllib.parse import urlencode, urlsplit
 
 import httpx
 import jwt
-from django.conf import settings
 from django.contrib.auth import get_user_model, login, logout
-from django.core.exceptions import ValidationError
-from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
-from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
-from django.middleware.csrf import get_token
-from django.utils.html import escape
-from django.views.decorators.csrf import csrf_protect
-from django.views.decorators.http import require_GET, require_http_methods
+from django.http import HttpResponseRedirect, JsonResponse
+from django.views.decorators.http import require_GET
 
 from apps.core.access import provision_user
 from apps.data.models import AuthentikIdentity, RegistrationRequest, User
@@ -86,39 +80,13 @@ def send_registration_invitation(request_id: str, email: str) -> None:
 
 def _frontend_url(path="/sign-in", **params):
     base = (os.environ.get("APP_URL") or "").rstrip("/")
-    if not base:
-        base = "http://localhost:3000"
     parts = urlsplit(path)
     safe_path = path if parts.scheme == "" and path.startswith("/") and not path.startswith("//") else "/sign-in"
     return f"{base}{safe_path}?{urlencode(params)}" if params else f"{base}{safe_path}"
 
 
-def mock_enabled():
-    return settings.DEBUG and os.environ.get("AUTHENTIK_MOCK", "false").strip().lower() in {"1", "true", "yes"}
-
-
-def _mock_default_email():
-    configured = os.environ.get("AUTHENTIK_MOCK_EMAIL", "").strip()
-    admin = next((item.strip() for item in os.environ.get("ADMIN_EMAIL", "").split(",") if item.strip()), "")
-    return configured or admin or "tester@example.test"
-
-
-def _mock_settings_page(title):
-    return HttpResponse(
-        '<!doctype html><html><head><meta charset="utf-8"></head>'
-        '<body style="font:16px system-ui;max-width:440px;margin:12vh auto;padding:24px;color:#1D3525;background:#FBF8EE">'
-        f'<h1>{escape(title)}</h1><p>This local Authentik mock does not store or change passwords. '
-        'Use a real Authentik instance to test password management and recovery.</p>'
-        '<p><a href="/">Back to Wild Hound Club</a></p></body></html>'
-    )
-
-
 @require_GET
 def login_start(request):
-    if mock_enabled():
-        redirect = request.GET.get("redirect_url", "/")
-        request.session["authentik_mock_redirect"] = redirect if redirect.startswith("/") and not redirect.startswith("//") else "/"
-        return HttpResponseRedirect("/api/auth/mock/login")
     try:
         config, metadata = _discovery()
     except Exception as exc:
@@ -232,48 +200,6 @@ def _member_session(claims, store_identity=True):
         return auth_user, uid, not existed
 
 
-@csrf_protect
-@require_http_methods(["GET", "POST"])
-def mock_login(request):
-    if not mock_enabled():
-        return JsonResponse({"detail": "Not found"}, status=404)
-    if request.method == "GET":
-        csrf_token = escape(get_token(request))
-        default_email = escape(_mock_default_email())
-        return HttpResponse(
-            '<!doctype html><html><head><meta charset="utf-8"><title>Local Authentik mock</title></head>'
-            '<body style="font:16px system-ui;max-width:440px;margin:12vh auto;padding:24px;color:#1D3525;background:#FBF8EE">'
-            '<h1>Local Authentik mock</h1><p>Development only. No password is checked or sent anywhere.</p>'
-            '<form method="post" action="/api/auth/mock/login">'
-            f'<input type="hidden" name="csrfmiddlewaretoken" value="{csrf_token}">'
-            f'<p><label>Email<br><input name="email" type="email" required value="{default_email}" style="width:100%;padding:10px"></label></p>'
-            '<p><label>First name<br><input name="first_name" value="Test" style="width:100%;padding:10px"></label></p>'
-            '<p><label>Last name<br><input name="last_name" value="Member" style="width:100%;padding:10px"></label></p>'
-            '<button style="padding:10px 18px">Continue to Wild Hound Club</button></form></body></html>'
-        )
-    email = request.POST.get("email", "").strip().lower()
-    try:
-        validate_email(email)
-    except ValidationError:
-        return JsonResponse({"detail": "Enter a valid email address."}, status=400)
-    redirect = request.session.pop("authentik_mock_redirect", "/")
-    claims = {
-        "iss": "mock-authentik-local", "sub": email, "email": email, "email_verified": True,
-        "given_name": request.POST.get("first_name", "Test")[:150],
-        "family_name": request.POST.get("last_name", "Member")[:150],
-    }
-    try:
-        auth_user, uid, created = _member_session(claims, store_identity=False)
-        login(request, auth_user, backend="django.contrib.auth.backends.ModelBackend")
-        if created:
-            from apps.accounts.welcome import queue_welcome
-            queue_welcome(uid)
-        return HttpResponseRedirect(_frontend_url(redirect))
-    except PermissionError as exc:
-        code = str(exc) if str(exc) in {"registration_not_approved", "account_needs_admin_help", "account_disabled"} else "failed"
-        return HttpResponseRedirect(_frontend_url("/sign-in", auth_error=code))
-
-
 @require_GET
 def callback(request):
     pending = request.session.pop("authentik_oidc", None)
@@ -301,8 +227,6 @@ def callback(request):
 def logout_start(request):
     token = request.session.get("authentik_id_token", "")
     logout(request)
-    if mock_enabled():
-        return HttpResponseRedirect(_frontend_url("/sign-in"))
     try:
         _, metadata = _discovery()
         endpoint = metadata.get("end_session_endpoint")
@@ -321,8 +245,6 @@ def logout_start(request):
 def user_settings(request):
     if not request.user.is_authenticated:
         return HttpResponseRedirect("/sign-in")
-    if mock_enabled():
-        return _mock_settings_page("Local Authentik mock")
     target = os.environ.get("AUTHENTIK_USER_SETTINGS_URL", "").strip()
     if not target.startswith("https://"):
         return JsonResponse({"detail": "Authentik user settings are not configured."}, status=503)
@@ -331,8 +253,6 @@ def user_settings(request):
 
 @require_GET
 def password_recovery(request):
-    if mock_enabled():
-        return _mock_settings_page("Local password recovery")
     target = os.environ.get("AUTHENTIK_RECOVERY_URL", "").strip()
     if not target.startswith("https://"):
         return JsonResponse({"detail": "Authentik password recovery is not configured."}, status=503)

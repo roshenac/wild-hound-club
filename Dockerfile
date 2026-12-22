@@ -1,4 +1,5 @@
-FROM node:22-alpine AS frontend-build
+# Only static dist files cross stages. Run Node natively even for cross-platform builds.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS frontend-build
 WORKDIR /frontend
 COPY frontend/package.json frontend/yarn.lock ./
 RUN yarn install --frozen-lockfile --network-timeout 600000 && yarn cache clean
@@ -11,7 +12,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    DJANGO_SETTINGS_MODULE=config.settings.dev \
+    DJANGO_SETTINGS_MODULE=config.settings.combined \
     STORAGE_LOCAL_DIR=/data/storage
 
 WORKDIR /app

@@ -71,13 +71,53 @@ docker compose down -v      # RESET: deletes the database, uploaded files and Re
 ## Single-server deployment
 
 Copy `deploy/compose.yml` and `deploy/.env.example` into a separate directory on the server.
-Configure the domain, credentials and HTTPS proxy as described below. Use a published tag with
-the combined command. Run `docker compose pull` and `docker compose up -d --wait` there.
-Wild Hound waits for PostgreSQL and Redis, migrates, seeds and collects static assets, then
-runs nginx, Gunicorn, Celery worker and Beat under Supervisor. Run one replica to keep a
-single scheduler. For an existing installation, stop the old stack with `docker compose down`
-before switching files. Keep the same project name, credentials and volumes. Never use `-v` during upgrades.
-Use `docker compose logs -f wildhound` to follow startup.
+Copy the template to `.env`, restrict it with `chmod 600 .env`, and set a random
+`POSTGRES_PASSWORD` (use `openssl rand -hex 32`), `APP_URL`, admin email and Authentik
+credentials. Use a published image with `config.settings.combined`.
+The image derives the allowed host, CORS and CSRF origins, and Authentik callback
+and logout URLs from the public HTTPS origin. Register `/api/auth/callback` and
+`/sign-in` on that origin with Authentik. Only loopback URLs can use HTTP.
+Configure the reverse proxy as described below.
+
+The image connects to the Compose services postgres and redis. Set `REDIS_ID`
+in .env to select database 0–15 (default 0). Switching databases leaves existing
+queues and locks in the old database. Use one app replica for a single scheduler.
+
+For an upgrade, back up PostgreSQL, .env and the appdata volume. Retain the same
+project name, database credentials and **existing DJANGO_SECRET_KEY** in .env
+on the first start. Stop any previous separate scheduler and worker before starting.
+Use the new compose.yml. Run `docker compose pull` then `docker compose up -d --wait`.
+The image imports the supplied key or generates one on a new installation.
+It stores the key in `/data/.django-secret` inside appdata, outside the upload
+directory. A mismatch stops startup. After verifying a healthy start, remove
+DJANGO_SECRET_KEY from .env and rerun `docker compose up -d --wait`.
+Keep a protected backup of appdata including the hidden file. Never use
+`docker compose down -v` during upgrades. Check `docker compose logs -f wildhound`
+for startup issues.
+
+### Stripe in the combined image
+
+Payments are disabled until configured. Set up the webhook endpoint at
+`https://YOUR-DOMAIN/api/stripe/webhook`. From the deployment folder, run
+
+```sh
+docker compose run --rm --no-deps wildhound stripe configure
+docker compose restart wildhound
+docker compose exec wildhound python stripe_config.py status
+```
+
+The prompts hide the Stripe secret key and the matching webhook signing secret.
+Use the same command to rotate them. The image derives test or live mode from
+the API key. Status reports presence only. It does not contact Stripe.
+The plaintext file `/data/.stripe.json` is owner-only in appdata. Protect volume
+access and backups. Never commit keys or include them in a published image.
+
+To migrate an existing pair from .env, run
+`docker compose run --rm --no-deps wildhound stripe import-env` before removing
+the Stripe entries. Then run `docker compose up -d --wait`. Saved keys take
+precedence. To disable payments, remove any legacy keys from .env, run
+`docker compose run --rm --no-deps wildhound stripe clear` and then
+`docker compose up -d --force-recreate --no-deps --wait wildhound`.
 
 ## Separate production services on a Linux server
 1. On the server: `cp .env.example .env` and fill in production values. `DJANGO_SECRET_KEY` (64 random

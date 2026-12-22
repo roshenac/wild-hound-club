@@ -3,6 +3,10 @@
 set -eu
 
 case "${1:-combined}" in
+  stripe)
+    shift
+    exec python /app/stripe_config.py "$@"
+    ;;
   combined)
     python docker/wait_services.py
     "$0" migrate

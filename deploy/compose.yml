@@ -4,17 +4,8 @@ services:
   wildhound:
     image: ${DOCKERHUB_USERNAME:?Set DOCKERHUB_USERNAME}/wild-hound-club:${IMAGE_TAG:-latest}
     env_file: .env
-    environment:
-      DJANGO_SETTINGS_MODULE: config.settings.prod
-      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY}
-      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:?Set DJANGO_ALLOWED_HOSTS}
-      DATABASE_URL: postgresql://${POSTGRES_USER:-wildhound}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-wildhound}
-      REDIS_URL: redis://redis:6379/${REDIS_ID:-0}
-      STORAGE_BACKEND: local
-      STORAGE_LOCAL_DIR: /data/storage
     volumes:
       - appdata:/data
-    command: ["combined"]
     ports:
       - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:8080"
     depends_on: [postgres, redis]

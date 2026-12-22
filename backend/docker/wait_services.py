@@ -1,11 +1,15 @@
 """Wait for dependencies even when Docker restarts the container without Compose."""
 import os
 import time
+import sys
 
 import psycopg
 import redis
 
-cache = redis.Redis.from_url(os.environ["REDIS_URL"], socket_connect_timeout=3, socket_timeout=3)
+from django.conf import settings
+
+sys.path.insert(0, "/app")
+cache = redis.Redis.from_url(settings.REDIS_URL, socket_connect_timeout=3, socket_timeout=3)
 for attempt in range(30):
     try:
         with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=3) as db:

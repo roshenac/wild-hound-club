@@ -22,16 +22,18 @@ jobs:
           ! env -u DJANGO_SECRET_KEY docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet 2>/dev/null
 
   multi-arch-build:
-    runs-on: ubuntu-latest
+    # The Vite dev image ships native Node dependencies. Test each on its own CPU.
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v5
-      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
-      - name: Combined app image (arm64 + amd64)
-        run: docker buildx build --platform linux/amd64,linux/arm64 .
-      - name: Frontend development image (arm64 + amd64)
-        run: |
-          docker buildx build --platform linux/amd64,linux/arm64 --target dev frontend
+      - name: Combined app image
+        run: docker buildx build .
+      - name: Frontend development image
+        run: docker buildx build --target dev frontend
 
   stack:
     runs-on: ubuntu-latest
@@ -77,14 +79,29 @@ jobs:
           DOCKERHUB_USERNAME=ci-user
           IMAGE_TAG=combined-test
           POSTGRES_PASSWORD=$(openssl rand -hex 32)
-          DJANGO_SECRET_KEY=$(openssl rand -hex 64)
+          REDIS_ID=7
           EOF
           docker build -t ci-user/wild-hound-club:combined-test ..
           docker compose up -d --wait --wait-timeout 240
           curl -fsS http://127.0.0.1:8080/ | grep -qi '<html'
           curl -fsS -H 'Host: club.example.com' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8080/api/config > /dev/null
-          docker compose restart wildhound
-          docker compose up -d --wait --wait-timeout 180
+          docker compose exec -T wildhound python - <<'PY'
+          import os
+          from pathlib import Path
+          from django.conf import settings
+          key = Path("/data/.django-secret")
+          assert not Path("/app/.env").exists()
+          assert "DJANGO_SECRET_KEY" not in os.environ
+          assert not settings.DEBUG and settings.SECRET_KEY == key.read_text()
+          assert key.stat().st_mode & 0o777 == 0o600
+          assert settings.ALLOWED_HOSTS == ["club.example.com"]
+          assert settings.CSRF_TRUSTED_ORIGINS == ["https://club.example.com"]
+          assert os.environ["AUTHENTIK_REDIRECT_URI"] == "https://club.example.com/api/auth/callback"
+          assert settings.CELERY_BROKER_URL == "redis://redis:6379/7"
+          PY
+          before=$(docker compose exec -T wildhound sha256sum /data/.django-secret)
+          docker compose up -d --force-recreate --no-deps --wait --wait-timeout 180 wildhound
+          test "$before" = "$(docker compose exec -T wildhound sha256sum /data/.django-secret)"
           docker compose exec -T wildhound python docker/health.py
       - if: failure()
         working-directory: deploy

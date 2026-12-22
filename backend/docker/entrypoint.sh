@@ -1,8 +1,13 @@
 #!/bin/sh
-# One image, four roles. Usage: entrypoint.sh web | worker | beat | migrate | <any command>
+# Default deployment runs all processes. Separate roles remain available for development.
 set -eu
 
-case "${1:-web}" in
+case "${1:-combined}" in
+  combined)
+    python docker/wait_services.py
+    "$0" migrate
+    exec supervisord -n -c /app/docker/supervisord-combined.conf
+    ;;
   web)
     # One production container serves both Django and the built React app.
     exec supervisord -n -c /app/docker/supervisord-web.conf

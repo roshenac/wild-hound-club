@@ -68,7 +68,18 @@ docker compose exec -T postgres pg_restore -U wildhound -d wildhound --clean < b
 docker compose down -v      # RESET: deletes the database, uploaded files and Redis data
 ```
 
-## Production on a Linux server
+## Single-server deployment
+
+Copy `deploy/compose.yml` and `deploy/.env.example` into a separate directory on the server.
+Configure the domain, credentials and HTTPS proxy as described below. Use a published tag with
+the combined command. Run `docker compose pull` and `docker compose up -d --wait` there.
+Wild Hound waits for PostgreSQL and Redis, migrates, seeds and collects static assets, then
+runs nginx, Gunicorn, Celery worker and Beat under Supervisor. Run one replica to keep a
+single scheduler. For an existing installation, stop the old stack with `docker compose down`
+before switching files. Keep the same project name, credentials and volumes. Never use `-v` during upgrades.
+Use `docker compose logs -f wildhound` to follow startup.
+
+## Separate production services on a Linux server
 1. On the server: `cp .env.example .env` and fill in production values. `DJANGO_SECRET_KEY` (64 random
    characters), `DJANGO_ALLOWED_HOSTS` and a strong `POSTGRES_PASSWORD` are required, and the stack refuses to start
    without them. Also set:

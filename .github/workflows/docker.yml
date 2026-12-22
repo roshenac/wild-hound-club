@@ -65,9 +65,34 @@ jobs:
         if: always()
         run: docker compose down -v
 
+  combined:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and test the three-container deployment
+        working-directory: deploy
+        run: |
+          cp .env.example .env
+          cat >> .env <<EOF
+          DOCKERHUB_USERNAME=ci-user
+          IMAGE_TAG=combined-test
+          POSTGRES_PASSWORD=$(openssl rand -hex 32)
+          DJANGO_SECRET_KEY=$(openssl rand -hex 64)
+          EOF
+          docker build -t ci-user/wild-hound-club:combined-test ..
+          docker compose up -d --wait --wait-timeout 240
+          curl -fsS http://127.0.0.1:8080/ | grep -qi '<html'
+          curl -fsS -H 'Host: club.example.com' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8080/api/config > /dev/null
+          docker compose restart wildhound
+          docker compose up -d --wait --wait-timeout 180
+          docker compose exec -T wildhound python docker/health.py
+      - if: failure()
+        working-directory: deploy
+        run: docker compose logs --tail 100
+
   publish-images:
     if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
-    needs: [compose-config, multi-arch-build, stack]
+    needs: [compose-config, multi-arch-build, stack, combined]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

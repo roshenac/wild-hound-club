@@ -44,7 +44,8 @@ class AdminAccessMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        if request.path.startswith(ADMIN_PREFIX) and request.user.is_authenticated and not still_admin(request.user.username):
+        if (request.path.startswith(ADMIN_PREFIX) and request.path != ADMIN_PREFIX + "login/"
+                and request.user.is_authenticated and not still_admin(request.user.username)):
             get_user_model().objects.filter(pk=request.user.pk).update(is_staff=False, is_superuser=False)
             logout(request)
         return self.get_response(request)

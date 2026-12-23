@@ -7,6 +7,7 @@ import httpx
 
 from django.core import signing
 from django.db import IntegrityError, transaction
+from django.db.models import Exists, OuterRef
 
 from apps.community.packs import km, postcode_point
 from apps.content.views import _is_uuid
@@ -114,8 +115,12 @@ def admin_signups(request):
     docs = waitlist()
     emails = {e.lower() for e in User.objects.filter(email__in={d["email"] for d in docs if d["email"]})
               .values_list("email", flat=True) if e}
-    pending = list(RegistrationRequestRow.objects.filter(status="pending").order_by("created_at")[:200])
-    reviewed = list(RegistrationRequestRow.objects.exclude(status="pending").order_by("-reviewed_at")[:50])
+    # First sign-in creates the member. Keep approval history, but exclude
+    # completed registrations before limiting the two dashboard lists.
+    members = User.objects.filter(email__iexact=OuterRef("email"))
+    outstanding = RegistrationRequestRow.objects.filter(~Exists(members))
+    pending = list(outstanding.filter(status="pending").order_by("created_at")[:200])
+    reviewed = list(outstanding.exclude(status="pending").order_by("-reviewed_at")[:50])
     return SignupAdmin(open=signups_open(), closed_since=get_config().get("signups_closed_at"),
                        waitlist=[WaitlistEntry(**{k: v for k, v in d.items() if k in WaitlistEntry.model_fields},
                                                has_account=d["email"] in emails) for d in docs],

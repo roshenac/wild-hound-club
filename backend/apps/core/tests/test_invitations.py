@@ -241,3 +241,25 @@ def test_admin_without_registration_uses_provider_names(monkeypatch):
     assert created
     member = User.objects.get(user_id=uid)
     assert (member.first_name, member.last_name, member.role) == ("Sam", "Green", "admin")
+
+
+def test_registration_leaves_admin_queue_on_first_login(client, signup):
+    _, _, url = signup
+
+    def visible():
+        response = client.get("/api/admin/signups", **H("user_admin"))
+        assert response.status_code == 200
+        return {r["email"]: r["status"] for r in response.json()["registration_requests"]}
+
+    assert visible()[EMAIL] == "pending"
+    assert client.post(url+"approve", **H("user_admin")).status_code == 200
+    assert visible()[EMAIL] == "approved"
+    other = "another@example.org"
+    RegistrationRequest.objects.create(email=other, first_name="Sam", status="pending")
+    _, uid, created = authentik._member_session({"email": EMAIL, "sub": "new-member"})
+    assert created and EMAIL not in visible()
+    assert RegistrationRequest.objects.filter(email=EMAIL, status="approved").exists()
+    assert User.objects.filter(user_id=uid).exists()
+    User.objects.filter(user_id=uid).update(email=EMAIL.upper())
+    remaining = visible()
+    assert EMAIL not in remaining and remaining[other] == "pending"

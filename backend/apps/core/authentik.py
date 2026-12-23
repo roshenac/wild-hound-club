@@ -200,27 +200,32 @@ def _verified_claims(code, pending):
     return claims, token
 
 
-def _approved(claims):
-    email = claims["email"].lower()
-    allowed_admins = {value.strip().lower() for value in os.environ.get("ADMIN_EMAIL", "").split(",") if value.strip()}
-    return (email in allowed_admins or User.objects.filter(email__iexact=email).exists()
-            or RegistrationRequest.objects.filter(email__iexact=email, status="approved").exists())
+def _registration_names(email):
+    # Authentik may return the entire display name as given_name. Use the
+    # original fields as a pair, including an intentionally empty surname.
+    return (RegistrationRequest.objects.filter(email__iexact=email, status="approved")
+            .order_by("-reviewed_at", "-created_at", "-pk")
+            .values_list("first_name", "last_name").first())
 
 
 def _member_session(claims, store_identity=True):
     subject, email = str(claims["sub"]), str(claims["email"]).lower()
     AuthUser = get_user_model()
+    allowed_admins = {value.strip().lower() for value in os.environ.get("ADMIN_EMAIL", "").split(",") if value.strip()}
+    names = None
     with transaction.atomic():
         identity = AuthentikIdentity.objects.select_related("user").filter(subject=subject).first() if store_identity else None
         if identity:
             auth_user = identity.user
         else:
-            if not _approved(claims):
+            member = User.objects.filter(email__iexact=email).first()
+            if member is None:
+                names = _registration_names(email)
+            if member is None and names is None and email not in allowed_admins:
                 raise PermissionError("registration_not_approved")
             existing = list(AuthUser.objects.filter(email__iexact=email, is_active=True)[:2])
             if len(existing) > 1:
                 raise PermissionError("account_needs_admin_help")
-            member = User.objects.filter(email__iexact=email).first()
             auth_user = existing[0] if existing else None
             created_auth_user = False
             if auth_user and member and auth_user.username != member.user_id:
@@ -235,9 +240,9 @@ def _member_session(claims, store_identity=True):
                 auth_user.save()
                 created_auth_user = True
             if auth_user is None:
+                first, last = names or (claims.get("given_name") or "", claims.get("family_name") or "")
                 auth_user = AuthUser(username=str(uuid.uuid4()), email=email,
-                                     first_name=str(claims.get("given_name", ""))[:150],
-                                     last_name=str(claims.get("family_name", ""))[:150], is_active=True)
+                                     first_name=str(first)[:150], last_name=str(last)[:150], is_active=True)
                 auth_user.set_unusable_password()
                 auth_user.save()
                 created_auth_user = True
@@ -262,10 +267,13 @@ def _member_session(claims, store_identity=True):
         if existed:
             User.objects.filter(user_id=uid).update(email=email)
         else:
-            allowed_admins = {value.strip().lower() for value in os.environ.get("ADMIN_EMAIL", "").split(",") if value.strip()}
             role = "admin" if email in allowed_admins else "member"
-            provision_user(uid, {"email": email, "first_name": auth_user.first_name or str(claims.get("given_name", ""))[:150],
-                                 "last_name": auth_user.last_name or str(claims.get("family_name", ""))[:150], "role": role})
+            if identity:
+                names = _registration_names(email)
+            first, last = names or (auth_user.first_name or claims.get("given_name") or "",
+                                    auth_user.last_name or claims.get("family_name") or "")
+            provision_user(uid, {"email": email, "first_name": str(first)[:150],
+                                 "last_name": str(last)[:150], "role": role})
         return auth_user, uid, not existed
 
 

@@ -213,3 +213,31 @@ def test_expired_confirmation_preserves_link(client, forbidden_invitation, monke
     response = client.post(url+"confirm-missing", body, content_type="application/json", **H("user_admin"))
     assert response.status_code == 409
     assert RegistrationRequest.objects.filter(authentik_invitation_id=INVITE).exists()
+
+
+@pytest.mark.parametrize("first,last", [("Mary Jane", "de la Cruz"), ("Jo", "")])
+def test_first_login_preserves_registration_names(signup, first, last):
+    RegistrationRequest.objects.filter(email=EMAIL).update(status="approved", first_name=first, last_name=last)
+    claims = {"email": EMAIL.upper(), "sub": "new-subject",
+              "given_name": f"{first} {last}".strip(), "family_name": "provider fallback"}
+    auth, uid, created = authentik._member_session(claims)
+    assert created
+    auth.refresh_from_db()
+    member = User.objects.get(user_id=uid)
+    assert (auth.first_name, auth.last_name) == (first, last)
+    assert (member.first_name, member.last_name) == (first, last)
+
+    User.objects.filter(user_id=uid).update(first_name="Edited", last_name="Profile")
+    assert not authentik._member_session(claims)[2]
+    member.refresh_from_db()
+    assert (member.first_name, member.last_name) == ("Edited", "Profile")
+
+
+def test_admin_without_registration_uses_provider_names(monkeypatch):
+    monkeypatch.setenv("ADMIN_EMAIL", EMAIL)
+    _, uid, created = authentik._member_session({
+        "email": EMAIL, "sub": "admin-subject", "given_name": "Sam", "family_name": "Green",
+    })
+    assert created
+    member = User.objects.get(user_id=uid)
+    assert (member.first_name, member.last_name, member.role) == ("Sam", "Green", "admin")

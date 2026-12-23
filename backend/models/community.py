@@ -38,6 +38,7 @@ class AdventureIn(BaseModel):
 
 
 class Adventure(AdventureIn):
+    seed_key: Optional[str] = None
     id: str
     created_at: UTCDateTime
     is_favourite: bool = False

@@ -1,3 +1,4 @@
+import { WalkPhotoCredits } from "@/components/AdventurePhoto";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import AppShell from "@/components/AppShell";
@@ -65,6 +66,7 @@ export default function App() {
         <Route path="/sign-up/*" element={OFFLINE_BOOT ? <OfflineNotice /> : <SignUpPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/walk-photos" element={<WalkPhotoCredits />} />
         <Route path="/legal/:doc" element={<Legal />} />
         <Route path="/payment/success" element={<PaymentSuccess />} />
         <Route path="/payment/cancel" element={<PaymentCancel />} />

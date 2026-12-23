@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
 import { apiBlob, apiDelete, apiGet, apiPost, apiPut, apiUpload, errorMessage } from "@/lib/api";
-import { ProductImage } from "@/pages/Shop";
+import { AdventurePhoto } from "@/components/AdventurePhoto";
 import type { Adventure, Availability, Difficulty, Interest, Pack, PackMessage, PackProfile, PackWalk, PackWalkIn, Temperament, WalkResponse } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { WeatherChip } from "@/components/WeatherChip";
@@ -123,7 +123,7 @@ export function Explore() {
             className={cn("relative flex animate-rise cursor-pointer flex-col overflow-hidden rounded-[14px] border bg-white transition-[box-shadow,border-color] duration-200",
               selected === a.id ? "border-forest shadow-[0_0_0_3px_rgba(29,53,37,0.18)]" : "border-tan hover:border-forest/40")}
             data-testid={`adventure-${a.id}`}>
-            <ProductImage fileId={a.image_file_id} alt={a.title} kind="adventure" hint={`${a.terrain} ${a.area} ${a.description}`} className="aspect-[16/9] w-full" />
+            <AdventurePhoto walk={a} />
             <FavouriteButton a={a} />
             <div className="flex flex-1 flex-col p-4">
               <div className="flex items-start justify-between gap-2">

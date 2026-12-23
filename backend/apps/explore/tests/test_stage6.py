@@ -61,3 +61,16 @@ def test_waitlist_one_live_entry_per_email_and_ten_tries_an_hour(client):
     # a spoofed X-Forwarded-For does not reset the limit
     r = client.post("/api/waitlist", {"name": "Ann", "email": "ann@example.org"}, content_type=J, HTTP_X_FORWARDED_FOR="1.2.3.4", **ip)
     assert r.status_code == 429
+
+
+def test_catalogue_photo_key_is_read_only_and_survives_renaming(client):
+    from apps.data.models import Adventure
+
+    key = "walk:mam-tor-great-ridge"
+    walk = Adventure.objects.create(title="Mam Tor", seed_key=key)
+    response = client.put(f"/api/admin/adventures/{walk.pk}", {"title": "Great Ridge", "seed_key": "walk:other"},
+                          content_type=J, **H("user_admin"))
+    assert response.status_code == 200
+    for url, user in [("/api/adventures", "user_member"), ("/api/admin/adventures", "user_admin")]:
+        rows = client.get(url, **H(user)).json()
+        assert next(a for a in rows if a["title"] == "Great Ridge")["seed_key"] == key

@@ -1,3 +1,4 @@
+import { AdventurePhoto, cataloguePhoto } from "@/components/AdventurePhoto";
 import { useState } from "react";
 import { parseGpx, routeLength } from "@/lib/geo";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,7 +14,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { EmptyState, Panel } from "@/components/ui-kit";
 import { apiDelete, apiGet, apiPost, apiPut, apiUpload, errorMessage } from "@/lib/api";
 import { compress } from "@/lib/image";
-import { ProductImage } from "@/pages/Shop";
 import { Stars } from "@/components/WalkReviews";
 import { DIFF, PackMembers } from "@/pages/Community";
 import type { AdminReview, Adventure, AdventureIn, AdminFile, Difficulty, Pack, PackMember, Place, ReviewDecision, RunOut } from "@/lib/types";
@@ -41,6 +41,8 @@ const EMPTY: AdventureIn = { title: "", area: "", terrain: "", difficulty: "mode
 function AdventureDialog({ adv, onClose }: { adv: Adventure | "new"; onClose: () => void }) {
   const qc = useQueryClient();
   const editing = adv !== "new" ? adv : null;
+  const defaultPhoto = cataloguePhoto(editing?.seed_key);
+  const defaultLabel = defaultPhoto ? "Use catalogue photo" : "No photo";
   const [f, setF] = useState<AdventureIn>(editing ? { ...editing } : EMPTY);
   const { data: files } = useQuery({ queryKey: ["admin-files"], queryFn: () => apiGet<AdminFile[]>("/admin/files") });
   const images = (files ?? []).filter((x) => x.content_type.startsWith("image/"));
@@ -127,10 +129,10 @@ function AdventureDialog({ adv, onClose }: { adv: Adventure | "new"; onClose: ()
               <Label>Photo</Label>
               <PhotoUploadLabel busy={upload.isPending} onFile={(file) => upload.mutate(file)} label="Upload new photo" testId="admin-adventure-photo-input" className="ml-auto" />
             </div>
-            {f.image_file_id && <ProductImage fileId={f.image_file_id} alt={f.title} kind="adventure" className="aspect-[16/9] w-full rounded-lg" />}
+            {(f.image_file_id || defaultPhoto) && <AdventurePhoto walk={{ ...f, seed_key: editing?.seed_key }} />}
             <Select value={f.image_file_id ?? NONE} onValueChange={(v: string) => setF({ ...f, image_file_id: v === NONE ? null : v })}>
-              <SelectTrigger className="w-full" data-testid="admin-adventure-image-select"><SelectValue>{(v) => (v === NONE ? "No photo" : names[v as string] ?? "Photo")}</SelectValue></SelectTrigger>
-              <SelectContent><SelectItem value={NONE}>No photo</SelectItem>{images.map((x) => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}</SelectContent>
+              <SelectTrigger className="w-full" data-testid="admin-adventure-image-select"><SelectValue>{(v) => (v === NONE ? defaultLabel : names[v as string] ?? "Photo")}</SelectValue></SelectTrigger>
+              <SelectContent><SelectItem value={NONE}>{defaultLabel}</SelectItem>{images.map((x) => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           <div className="grid gap-1.5"><Label htmlFor="adv-desc">Description</Label><Textarea id="adv-desc" maxLength={3000} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} data-testid="admin-adventure-description-input" /></div>
@@ -266,14 +268,14 @@ function AdventureRow({ a, onEdit, onDelete }: { a: Adventure; onEdit: () => voi
   });
   return (
     <li className="flex items-center gap-3 rounded-xl border border-tan p-2.5" data-testid={`admin-adventure-${a.id}`}>
-      {a.image_file_id
-        ? <ProductImage fileId={a.image_file_id} alt={a.title} kind="adventure" compact className="size-12 shrink-0 rounded-lg" />
+      {a.image_file_id || cataloguePhoto(a.seed_key)
+        ? <AdventurePhoto walk={a} compact />
         : <div className="grid size-12 shrink-0 place-items-center rounded-lg border border-dashed border-tan text-sage" data-testid={`admin-adventure-nophoto-${a.id}`}><Camera className="size-4" /></div>}
       <button className="min-w-0 flex-1 text-left" onClick={onEdit} data-testid={`admin-adventure-edit-${a.id}`}>
         <div className="truncate font-medium text-forest">{a.title}{!a.active && <span className="ml-2 text-xs text-sage">(hidden)</span>}</div>
         <div className="text-xs text-sage">{a.area} · {DIFF[a.difficulty]}</div>
       </button>
-      <PhotoUploadLabel busy={upload.isPending} onFile={(f) => upload.mutate(f)} label={a.image_file_id ? "Change" : "Add photo"} testId={`admin-adventure-photo-upload-${a.id}`} className="shrink-0" />
+      <PhotoUploadLabel busy={upload.isPending} onFile={(f) => upload.mutate(f)} label={a.image_file_id || cataloguePhoto(a.seed_key) ? "Change" : "Add photo"} testId={`admin-adventure-photo-upload-${a.id}`} className="shrink-0" />
       <Button size="icon-sm" variant="ghost" aria-label={`Remove ${a.title}`} onClick={onDelete} data-testid={`admin-adventure-delete-${a.id}`}><Trash2 className="size-4" /></Button>
     </li>
   );
@@ -365,7 +367,7 @@ export function AdminCommunity() {
         {advs?.length === 0 && <EmptyState>No adventures yet.</EmptyState>}
         {!!advs?.length && (
           <p className="mb-3 text-xs text-sage" data-testid="admin-adventures-photo-count">
-            {advs.filter((a) => a.image_file_id).length} of {advs.length} walks have a photo. Tap “Add photo” on any walk to upload one from your phone or computer.
+            {advs.filter((a) => a.image_file_id || cataloguePhoto(a.seed_key)).length} of {advs.length} walks have a photo. Upload your own photo or edit a walk to restore its catalogue photo.
           </p>
         )}
         <ul className="grid gap-2">

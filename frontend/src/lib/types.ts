@@ -688,6 +688,7 @@ export interface AdventureIn {
 }
 
 export interface Adventure extends AdventureIn {
+  seed_key?: string | null;
   id: string;
   created_at: string;
   is_favourite: boolean;

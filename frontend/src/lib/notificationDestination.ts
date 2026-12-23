@@ -1,10 +1,9 @@
 import type { AppNotification } from "@/lib/types";
 
-export function isWelcomeNotification(notification: AppNotification) {
-  return notification.text.startsWith("Welcome to Wild Hound Club!") ||
-    notification.text.startsWith("Welcome to Wild Hound Club membership —");
-}
-
-export function notificationDestination(notification: AppNotification) {
-  return isWelcomeNotification(notification) ? "/welcome" : notification.link || "/notifications";
+export function notificationDestination(notification: AppNotification, source: "bell" | "list" = "list") {
+  if (notification.text.startsWith("Welcome to Wild Hound Club membership")) {
+    return notification.link || "/skills";
+  }
+  if (notification.text.startsWith("Welcome to Wild Hound Club!")) return "/welcome";
+  return source === "bell" ? "/notifications" : notification.link || "/notifications";
 }

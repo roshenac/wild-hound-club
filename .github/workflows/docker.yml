@@ -12,7 +12,7 @@ jobs:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v3
       - name: Build combined app image
         run: docker buildx build .
@@ -20,7 +20,7 @@ jobs:
   combined:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Start and check server deployment
         run: |
           export POSTGRES_PASSWORD=$(openssl rand -hex 32)
@@ -76,7 +76,7 @@ jobs:
     needs: [multi-arch-build, combined]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - name: Log in to Docker Hub

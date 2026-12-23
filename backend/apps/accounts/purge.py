@@ -1,9 +1,9 @@
-"""Member-requested account deletion: removed for good 30 days after the request (the only hard delete in the app,
-scoped to the one member who asked). Run by `python manage.py purge_accounts` (scheduled every 6 hours).
+"""Purge scheduled self-service deletions after 30 days, or complete a confirmed admin deletion
+after the linked club identity has been removed. Admin cleanup failures are retried from Members.
 
 What happens to each kind of data is written down in memory/django_migration/RETENTION.md. In short:
 - every stored file of the member is erased from storage first (profile photo, dog photos, practice-log and pod
-  media, pack chat photos); if any erase fails nothing is deleted and the member is retried on the next run;
+  media, pack chat photos); if any erase fails nothing is deleted and cleanup can be retried;
 - the local Django sign-in account is deleted;
 - the member row is deleted and the database removes everything that hangs off it (dogs, logs, pods, packs, reviews,
   favourites, notifications, guide tools, contact messages) through ON DELETE CASCADE;
@@ -20,7 +20,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounts.members import erase_files, remove_objects
-from apps.data.models import ContactMessage, DeletionLog, Dog, File, PackMessagePhoto, User, WaitlistEntry
+from apps.data.models import RegistrationRequest, ContactMessage, DeletionLog, Dog, File, PackMessagePhoto, User, WaitlistEntry
 
 logger = logging.getLogger(__name__)
 BATCH = 500
@@ -36,12 +36,16 @@ def _stored_paths(uid: str, dog_paths: list) -> set:
     return {*dog_paths, *files, *pack_photos} | set(User.objects.filter(user_id=uid).values_list("photo_path", flat=True))
 
 
-def purge_member(uid: str, now=None) -> bool:
+def purge_member(uid: str, now=None, *, admin_cleanup=False) -> bool:
     """True when the member was removed. The member row stays locked throughout, so a restore can't slip in between."""
     now = now or timezone.now()
     try:
         with transaction.atomic():
-            user = User.objects.select_for_update().filter(user_id=uid, deletion_scheduled_for__lte=now).first()
+            candidates = User.objects.select_for_update().filter(user_id=uid)
+            if admin_cleanup:
+                user = candidates.filter(access_state="cleanup", role="member").first()
+            else:
+                user = candidates.filter(deletion_scheduled_for__lte=now, access_state="active").first()
             if user is None:
                 return False  # restored in the meantime, or already gone
             dogs = list(Dog.objects.filter(owner_id=uid).values_list("id", "photo_path"))
@@ -54,6 +58,9 @@ def purge_member(uid: str, now=None) -> bool:
             email = (user.email or "").strip()
             audit = {"dogs": len(dogs), "files_erased": len(_stored_paths(uid, [p for _, p in dogs]))}
             if email:  # entries made with the same email but not linked to the account
+                # A retained approved request would allow sign-in to recreate the member.
+                if admin_cleanup:
+                    RegistrationRequest.objects.filter(email__iexact=email).delete()
                 audit["waitlist_entries"] = WaitlistEntry.objects.filter(email__iexact=email).delete()[0]
                 audit["contact_messages_unlinked"] = ContactMessage.objects.filter(
                     Q(email__iexact=email) | Q(account_email__iexact=email), user__isnull=True).delete()[0]

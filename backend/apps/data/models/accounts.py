@@ -9,6 +9,7 @@ from apps.core.db.fields import BigSerialField, CascadeUpdateForeignKey, DB_CASC
 
 
 class User(models.Model):
+    access_state = models.CharField(max_length=24, default="active", db_default="active")
     user_id = models.TextField(primary_key=True)
     email = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     first_name = models.TextField(default='', db_default=DbSQL("''"), blank=True)

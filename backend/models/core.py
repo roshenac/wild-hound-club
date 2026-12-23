@@ -177,6 +177,7 @@ class Overview(BaseModel):
 
 # ---------- Admin ----------
 class MemberRow(BaseModel):
+    access_state: str = "active"
     user_id: str
     email: str = ""
     first_name: str = ""

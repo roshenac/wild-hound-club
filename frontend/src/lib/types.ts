@@ -120,6 +120,7 @@ export interface Overview {
 }
 
 export interface MemberRow {
+  access_state: "active" | "suspend_pending" | "suspended" | "cleanup";
   user_id: string;
   email: string;
   first_name: string;

@@ -48,9 +48,9 @@ def _discovery():
     return config, metadata
 
 
-def _invitation_api():
+def authentik_api(token=""):
     api_url = os.environ.get("AUTHENTIK_API_URL", "").strip().rstrip("/")
-    api_token = os.environ.get("AUTHENTIK_API_TOKEN", "").strip()
+    api_token = token or os.environ.get("AUTHENTIK_API_TOKEN", "").strip()
     if not all((api_url, api_token)):
         raise ValueError("Authentik invitation API is not configured")
     origin = urlsplit(api_url)
@@ -58,8 +58,12 @@ def _invitation_api():
         raise ValueError("Authentik API URL must be the public HTTPS origin")
 
     headers = {"Authorization": f"Bearer {api_token}"}
-    base = f"{api_url}/api/v3/stages/invitation/invitations/"
-    return base, headers
+    return f"{api_url}/api/v3/", headers
+
+
+def _invitation_api():
+    base, headers = authentik_api()
+    return base + "stages/invitation/invitations/", headers
 
 
 class InvitationAccessDenied(Exception):
@@ -219,6 +223,8 @@ def _member_session(claims, store_identity=True):
             auth_user = identity.user
         else:
             member = User.objects.filter(email__iexact=email).first()
+            if member and member.access_state != "active":
+                raise PermissionError("account_disabled")
             if member is None:
                 names = _registration_names(email)
             if member is None and names is None and email not in allowed_admins:
@@ -265,7 +271,8 @@ def _member_session(claims, store_identity=True):
         uid = str(auth_user.username)
         existed = User.objects.filter(user_id=uid).exists()
         if existed:
-            User.objects.filter(user_id=uid).update(email=email)
+            if not User.objects.filter(user_id=uid, access_state="active").update(email=email):
+                raise PermissionError("account_disabled")
         else:
             role = "admin" if email in allowed_admins else "member"
             if identity:

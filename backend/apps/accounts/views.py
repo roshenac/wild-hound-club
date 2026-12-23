@@ -11,6 +11,7 @@ from django.utils import timezone
 from pydantic import BaseModel
 
 from apps.accounts import members as m
+from apps.accounts.member_admin import manage_member
 from apps.accounts.archive import archive_response
 from apps.accounts.export import build_export
 from apps.core.access import ROLES, effective_role
@@ -223,7 +224,8 @@ def set_role(request, user_id: str):
     if (effective_role(target.role) == "admin" and role != "admin"
             and User.objects.filter(m.in_env(), role="admin").count() <= 1):
         raise ApiError(409, "Keep at least one admin")
-    User.objects.filter(user_id=user_id).update(role=role)
+    if not User.objects.filter(user_id=user_id, access_state="active").update(role=role):
+        raise ApiError(409, "Restore account access before changing roles.")
     return {"user_id": user_id, "role": role}
 
 
@@ -238,6 +240,7 @@ urlpatterns = [
     api_path("dogs/<str:dog_id>", update_dog, delete_dog),
     api_path("dogs/<str:dog_id>/photo", upload_dog_photo, get_dog_photo),
     api_path("admin/members", list_members),
+    api_path("admin/members/<str:user_id>/manage", manage_member),
     api_path("admin/members/<str:user_id>/dogs", member_dogs),
     api_path("admin/members/<str:user_id>/role", set_role),
 ]

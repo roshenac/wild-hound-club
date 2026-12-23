@@ -61,6 +61,8 @@ def current_member(request) -> dict:
     member = member_dict(uid)
     if member is None or not member.get("role"):
         raise ApiError(403, "Account setup is incomplete")
+    if member.get("access_state") != "active":
+        raise ApiError(403, "Account access is suspended")
     if member.get("deletion_scheduled_for") and (request.method, request.path.rstrip("/")) not in PENDING_DELETION_ALLOWED:
         raise ApiError(403, "This account is scheduled for deletion. Restore it from My Account to continue.")
     env = env_name()

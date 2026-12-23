@@ -1,3 +1,5 @@
+import { MemberControls, accessLabel } from "@/components/MemberControls";
+import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { SignupAdmin } from "@/components/SignupAdmin";
 import { StuckPayments } from "@/components/StuckPayments";
@@ -34,11 +36,12 @@ function MemberDogs({ member, onClose }: { member: MemberRow | null; onClose: ()
   });
   return (
     <Sheet open={!!member} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent data-testid="admin-member-sheet">
+      <SheetContent className="overflow-y-auto" data-testid="admin-member-sheet">
         <SheetHeader>
           <SheetTitle className="font-heading text-forest">{member ? [member.first_name, member.last_name].filter(Boolean).join(" ") || member.email : ""}</SheetTitle>
           <SheetDescription>{member?.email}</SheetDescription>
         </SheetHeader>
+        {member && <MemberControls key={member.user_id} member={member} onDeleted={onClose} />}
         <div className="grid gap-3 px-4">
           {dogs?.length === 0 && <EmptyState>No dogs registered.</EmptyState>}
           {dogs?.map((d) => (
@@ -206,6 +209,7 @@ export default function Admin() {
                 <TableHead>Membership</TableHead>
                 <TableHead>Dogs</TableHead>
                 <TableHead>Role</TableHead>
+                <TableHead>Access</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -228,7 +232,7 @@ export default function Admin() {
                   </TableCell>
                   <TableCell>{m.dog_count}</TableCell>
                   <TableCell>
-                    <Select value={m.role} onValueChange={(v: string) => setRole.mutate({ id: m.user_id, role: v })}>
+                    <Select disabled={m.access_state !== "active"} value={m.role} onValueChange={(v: string) => setRole.mutate({ id: m.user_id, role: v })}>
                       <SelectTrigger size="sm" className="w-28" data-testid={`admin-member-role-${m.user_id}`}>
                         <SelectValue>{(v) => (v === "admin" ? "Admin" : "Member")}</SelectValue>
                       </SelectTrigger>
@@ -241,6 +245,12 @@ export default function Admin() {
                       </SelectContent>
                     </Select>
                   </TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-2">
+                      <span className={m.access_state === "active" ? "text-sage" : "font-semibold text-brick"}>{accessLabel[m.access_state]}</span>
+                      <Button size="sm" variant="outline" onClick={() => setViewing(m)} aria-label={`Manage ${m.email}`}>Manage</Button>
+                    </div>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -250,7 +260,7 @@ export default function Admin() {
         </Tabs>
         <p className="text-xs text-sage italic">Refunds and subscription changes are made in your Stripe Dashboard.</p>
       </main>
-      <MemberDogs member={viewing} onClose={() => setViewing(null)} />
+      <MemberDogs member={data?.members.find((m) => m.user_id === viewing?.user_id) ?? null} onClose={() => setViewing(null)} />
     </div>
   );
 }

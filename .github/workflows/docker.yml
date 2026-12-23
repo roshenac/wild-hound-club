@@ -31,7 +31,9 @@ jobs:
               image: wildhound:ci
               environment:
                 APP_URL: https://club.example.com
-                DATABASE_URL: postgresql://wildhound:${POSTGRES_PASSWORD}@postgres:5432/wildhound
+                POSTGRES_USER: wildhound
+                POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+                POSTGRES_DB: wildhound
                 REDIS_ID: 7
               volumes:
                 - appdata:/data

@@ -3,7 +3,7 @@ import os
 import secrets
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -53,7 +53,12 @@ def _configure():
     env.setdefault("STORAGE_LOCAL_DIR", "/data/storage")
 
     if not env.get("DATABASE_URL"):
-        raise ImproperlyConfigured("Set DATABASE_URL")
+        if not env.get("POSTGRES_PASSWORD"):
+            raise ImproperlyConfigured("Set POSTGRES_PASSWORD or DATABASE_URL")
+        user = quote(env.get("POSTGRES_USER") or "wildhound", safe="")
+        password = quote(env["POSTGRES_PASSWORD"], safe="")
+        database = quote(env.get("POSTGRES_DB") or "wildhound", safe="")
+        env["DATABASE_URL"] = f"postgresql://{user}:{password}@postgres:5432/{database}"
     redis_id = env.get("REDIS_ID") or "0"
     if redis_id not in {str(i) for i in range(16)}:
         raise ImproperlyConfigured("REDIS_ID must be 0 through 15")

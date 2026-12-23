@@ -18,7 +18,7 @@ stripe==14.4.2
 
 # Background jobs + shared rate limit
 celery[redis]>=5.7,<6
-redis>=6.4,<7
+redis>=8.2.1,<9
 
 # Outbound HTTP (weather and postcode lookups), file storage (S3-compatible MinIO when configured)
 httpx>=0.29,<1

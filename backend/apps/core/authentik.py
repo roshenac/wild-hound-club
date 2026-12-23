@@ -62,9 +62,24 @@ def _invitation_api():
     return base, headers
 
 
-def revoke_registration_invitation(invitation_id: uuid.UUID) -> None:
+class InvitationAccessDenied(Exception):
+    """A forbidden DELETE cannot distinguish a consumed invitation from a live one."""
+
+    def __init__(self, invitation_id):
+        super().__init__("Invitation revocation denied")
+        self.invitation_id = invitation_id
+
+
+def revoke_registration_invitation(record: RegistrationRequest) -> None:
+    invitation_id = record.authentik_invitation_id
+    if not invitation_id:
+        return
     base, headers = _invitation_api()
     response = httpx.delete(f"{base}{invitation_id}/", headers=headers, timeout=15)
+    if response.status_code == 403:
+        if record.invitation_expires_at and record.invitation_expires_at <= datetime.now(timezone.utc):
+            return
+        raise InvitationAccessDenied(invitation_id)
     if response.status_code != 404:  # Already consumed or expired.
         response.raise_for_status()
 
@@ -79,11 +94,12 @@ def send_registration_invitation(registration: RegistrationRequest) -> None:
     base, headers = _invitation_api()
     name = f"whc-{request_id.replace('-', '')}"
     # The club flow prompts only for the password. Bind identity to the reviewed request.
+    expires = datetime.now(timezone.utc) + timedelta(days=1)
     payload = {
         "name": name,
         "single_use": True,
         "flow": flow,
-        "expires": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),
+        "expires": expires.isoformat(),
         "fixed_data": {
             "email": email,
             "username": email if len(email) <= 150 else name,
@@ -100,19 +116,27 @@ def send_registration_invitation(registration: RegistrationRequest) -> None:
             )
             if current.authentik_invitation_id:
                 operation = "revoke"
-                revoke_registration_invitation(current.authentik_invitation_id)
+                revoke_registration_invitation(current)
             operation = "create"
             response = httpx.post(base, json=payload, headers=headers, timeout=15)
             response.raise_for_status()
             invitation = response.json()
             invitation_id = uuid.UUID(str(invitation.get("pk") or invitation.get("id")))
             current.authentik_invitation_id = invitation_id
-            current.save(update_fields=["authentik_invitation_id"])
+            # Older rows have no reliable expiry. Never infer it from approval time.
+            returned_expiry = invitation.get("expires", expires.isoformat())
+            current.invitation_expires_at = (
+                datetime.fromisoformat(returned_expiry) if returned_expiry else None
+            )
+            current.save(update_fields=["authentik_invitation_id", "invitation_expires_at"])
 
         operation = "send_email"
         response = httpx.post(f"{base}{invitation_id}/send_email/",
                               json={"email_addresses": [email]}, headers=headers, timeout=15)
         response.raise_for_status()
+    except InvitationAccessDenied:
+        logger.warning("Authentik invitation revoke denied for registration %s (HTTP 403)", request_id)
+        raise
     except httpx.HTTPStatusError as exc:
         logger.warning("Authentik invitation %s failed for registration %s (HTTP %s)",
                        operation, request_id, exc.response.status_code)

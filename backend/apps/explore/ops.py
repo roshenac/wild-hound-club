@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 
+from django.core import signing
 from django.db import IntegrityError, transaction
 
 from apps.community.packs import km, postcode_point
@@ -16,7 +17,7 @@ from apps.core import authentik
 from apps.data.models import (RegistrationRequest as RegistrationRequestRow, User, WaitlistAttempt,
                               WaitlistEntry as EntryRow)
 from apps.training.catalogue import get_config, set_config
-from models.waitlist import (RegistrationRequest as RegistrationRequestDoc, SignupAdmin, SignupStatus, WaitlistArea,
+from models.waitlist import (ConfirmMissingInvitation, RegistrationRequest as RegistrationRequestDoc, SignupAdmin, SignupStatus, WaitlistArea,
                              WaitlistEntry, WaitlistIn, WaitlistMap, WaitlistOut)
 
 logger = logging.getLogger(__name__)
@@ -121,6 +122,42 @@ def admin_signups(request):
                        registration_requests=[RegistrationRequestDoc(**row(r)) for r in pending + reviewed])
 
 
+def _missing_invite_signer(request, invitation_id):
+    # Bind the confirmation to this admin and invitation without exposing the enrollment token.
+    return signing.TimestampSigner(salt=f"missing-invite:{request.member['user_id']}:{invitation_id}")
+
+
+def _invitation_conflict(request, record, exc):
+    proof = _missing_invite_signer(request, exc.invitation_id).sign(str(record.pk))
+    return ApiError(409, {
+        "code": "check_invitation",
+        "name": "whc-" + str(record.pk).replace("-", ""),
+        "confirmation": proof,
+    })
+
+
+@endpoint("POST", access="admin", body=ConfirmMissingInvitation, status=204)
+def confirm_missing_invitation(request, request_id: str):
+    if not _is_uuid(request_id):
+        raise ApiError(404, "Registration request not found")
+    with transaction.atomic():
+        record = RegistrationRequestRow.objects.select_for_update().filter(pk=request_id).first()
+        if not record:
+            raise ApiError(404, "Registration request not found")
+        signer = _missing_invite_signer(request, record.authentik_invitation_id)
+        try:
+            confirmed = signer.unsign(request.payload.confirmation, max_age=600)
+        except signing.BadSignature:
+            confirmed = None
+        if not record.authentik_invitation_id or confirmed != str(record.pk):
+            raise ApiError(409, "The invitation changed or confirmation expired. Refresh and try again.")
+        record.authentik_invitation_id = None
+        record.invitation_expires_at = None
+        record.save(update_fields=["authentik_invitation_id", "invitation_expires_at"])
+        logger.info("Admin %s confirmed missing Authentik invitation for registration %s",
+                    request.member["user_id"], record.pk)
+
+
 def _review_registration_request(request, request_id: str, status: str):
     if not _is_uuid(request_id):
         raise ApiError(404, "Registration request not found")
@@ -143,6 +180,8 @@ def _review_registration_request(request, request_id: str, status: str):
     if status == "approved":
         try:
             authentik.send_registration_invitation(record)
+        except authentik.InvitationAccessDenied as exc:
+            raise _invitation_conflict(request, record, exc) from None
         except Exception as exc:
             logger.error("Authentik invitation failed for registration %s: %s", record.id, exc.__class__.__name__)
             raise ApiError(502, "Request approved, but the Authentik invitation could not be sent. Use Resend invitation to retry.")
@@ -169,7 +208,9 @@ def delete_registration_request(request, request_id: str):
             raise ApiError(404, "Registration request not found")
         if record.authentik_invitation_id:
             try:
-                authentik.revoke_registration_invitation(record.authentik_invitation_id)
+                authentik.revoke_registration_invitation(record)
+            except authentik.InvitationAccessDenied as exc:
+                raise _invitation_conflict(request, record, exc) from None
             except (httpx.HTTPError, ValueError) as exc:
                 # An HTTP error's URL contains the single-use invitation token.
                 logger.warning("Could not revoke invitation for registration %s (%s, HTTP %s)",
@@ -197,6 +238,7 @@ urlpatterns = [
     api_path("admin/waitlist/map", waitlist_map),
     api_path("admin/signups", admin_signups, set_signups),
     api_path("admin/registration-requests/<str:request_id>", delete_registration_request),
+    api_path("admin/registration-requests/<str:request_id>/confirm-missing", confirm_missing_invitation),
     api_path("admin/registration-requests/<str:request_id>/approve", approve_registration_request),
     api_path("admin/registration-requests/<str:request_id>/deny", deny_registration_request),
     api_path("admin/waitlist/<str:entry_id>", remove_entry),

@@ -92,7 +92,7 @@ def test_resend_revocation(client, signup, status):
     RegistrationRequest.objects.filter(email=EMAIL).update(status="approved", authentik_invitation_id=INVITE)
     api.delete.return_value = httpx.Response(status, request=httpx.Request("DELETE", BASE+INVITE+"/"))
     response = client.post(url+"approve", **H("user_admin"))
-    assert response.status_code == (200 if status == 404 else 502)
+    assert response.status_code == (200 if status == 404 else 409)
     assert api.post.call_count == (2 if status == 404 else 0)
     api.get.assert_not_called()
 
@@ -137,9 +137,79 @@ def test_delete_registration_with_invite(client, signup, status):
     assert api.delete.call_args.args == (target,)
     assert not api.post.called and not api.get.called
     success = status in (204, 404)
-    assert response.status_code == (204 if success else 502)
+    assert response.status_code == (204 if success else (409 if status == 403 else 502))
     assert INVITE not in response.content.decode()
     assert RegistrationRequest.objects.filter(email=EMAIL).exists() is not success
     assert User.objects.filter(user_id=uid).exists()
     auth.refresh_from_db()
     assert auth.is_active
+
+
+@pytest.fixture
+def forbidden_invitation(signup):
+    api, _, url = signup
+    RegistrationRequest.objects.filter(email=EMAIL).update(status="approved", authentik_invitation_id=INVITE)
+    api.delete.return_value = httpx.Response(403, request=httpx.Request("DELETE", BASE+INVITE+"/"))
+    return api, url
+
+
+@pytest.mark.parametrize("delete", [False, True])
+def test_admin_recovers_consumed_invitation(client, forbidden_invitation, delete):
+    api, url = forbidden_invitation
+
+    def retry():
+        if delete:
+            return client.delete(url.rstrip("/"), **H("user_admin"))
+        return client.post(url+"approve", **H("user_admin"))
+
+    response = retry()
+    assert response.status_code == 409 and INVITE not in response.content.decode()
+    detail = response.json()["detail"]
+    assert detail["code"] == "check_invitation"
+    record = RegistrationRequest.objects.get(email=EMAIL)
+    assert detail["name"] == "whc-"+str(record.pk).replace("-", "")
+    assert str(record.authentik_invitation_id) == INVITE
+    body = {"confirmation": detail["confirmation"], "confirmed_missing": True}
+
+    def confirm(user, payload):
+        return client.post(url+"confirm-missing", payload, content_type="application/json", **H(user))
+
+    assert confirm("user_member", body).status_code == 403
+    assert confirm("user_admin", dict(body, confirmed_missing=False)).status_code == 422
+    assert confirm("user_admin", dict(body, confirmation="invalid")).status_code == 409
+    assert confirm("user_admin", body).status_code == 204
+    record.refresh_from_db()
+    assert record.status == "approved" and record.authentik_invitation_id is None
+    assert not api.post.called
+    api.post.return_value.json.return_value = {"pk": str(uuid.uuid4())}
+    assert retry().status_code == (204 if delete else 200)
+    assert api.delete.call_count == 1
+    assert api.post.call_count == (0 if delete else 2)
+    if not delete:
+        record.refresh_from_db()
+        assert record.invitation_expires_at > datetime.now(timezone.utc)
+        assert confirm("user_admin", body).status_code == 409
+
+
+@pytest.mark.parametrize("delete", [False, True])
+def test_expired_invitation_does_not_block_admin(client, forbidden_invitation, delete):
+    api, url = forbidden_invitation
+    RegistrationRequest.objects.filter(email=EMAIL).update(
+        invitation_expires_at=datetime.now(timezone.utc)-timedelta(minutes=5))
+    if delete:
+        assert client.delete(url.rstrip("/"), **H("user_admin")).status_code == 204
+        assert not RegistrationRequest.objects.filter(email=EMAIL).exists()
+    else:
+        assert client.post(url+"approve", **H("user_admin")).status_code == 200
+        assert api.post.call_count == 2
+
+
+def test_expired_confirmation_preserves_link(client, forbidden_invitation, monkeypatch):
+    _, url = forbidden_invitation
+    monkeypatch.setattr("django.core.signing.time.time", lambda: 1700000000)
+    proof = client.post(url+"approve", **H("user_admin")).json()["detail"]["confirmation"]
+    monkeypatch.setattr("django.core.signing.time.time", lambda: 1700000601)
+    body = {"confirmation": proof, "confirmed_missing": True}
+    response = client.post(url+"confirm-missing", body, content_type="application/json", **H("user_admin"))
+    assert response.status_code == 409
+    assert RegistrationRequest.objects.filter(authentik_invitation_id=INVITE).exists()

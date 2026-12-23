@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Check, Copy, Download, Trash2, X } from "lucide-react";
@@ -5,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { EmptyState, Panel } from "@/components/ui-kit";
 import { WaitlistMap } from "@/components/WaitlistMap";
-import { apiDelete, apiGet, apiPost, apiPut, errorMessage } from "@/lib/api";
+import { ApiError, apiDelete, apiGet, apiPost, apiPut, errorMessage } from "@/lib/api";
 import type { RegistrationRequest, SignupAdmin as SignupAdminData, SignupStatus } from "@/lib/types";
 
 /** Admin: open/close new sign-ups and view the interest waiting list. */
@@ -23,6 +24,28 @@ export function SignupAdmin() {
     onSuccess: async () => { await refresh(); await qc.invalidateQueries({ queryKey: ["admin-waitlist-map"] }); },
     onError: (e) => toast.error(errorMessage(e)),
   });
+  const [check, setCheck] = useState<{ id: string; name: string; confirmation: string } | null>(null);
+  const reviewError = async (error: unknown, id: string) => {
+    const detail = error instanceof ApiError
+      ? (error.body as { detail?: { code?: string; name: string; confirmation: string } } | null)?.detail
+      : undefined;
+    if (detail?.code === "check_invitation") {
+      setCheck({ id, name: detail.name, confirmation: detail.confirmation });
+      return;
+    }
+    await refresh();
+    toast.error(errorMessage(error));
+  };
+  const clearMissing = useMutation({
+    mutationFn: ({ id, confirmation }: { id: string; confirmation: string }) =>
+      apiPost<void>(`/admin/registration-requests/${id}/confirm-missing`, { confirmation, confirmed_missing: true }),
+    onSuccess: async () => {
+      setCheck(null);
+      await refresh();
+      toast.success("Old invitation reference cleared. You can now resend or delete the request.");
+    },
+    onError: async (e) => { setCheck(null); await refresh(); toast.error(errorMessage(e)); },
+  });
   const decide = useMutation({
     mutationFn: ({ id, decision }: { id: string; decision: "approve" | "deny" }) =>
       apiPost<RegistrationRequest>(`/admin/registration-requests/${id}/${decision}`),
@@ -30,14 +53,14 @@ export function SignupAdmin() {
       await refresh();
       toast.success(request.status === "approved" ? "Request approved" : "Request denied");
     },
-    onError: async (e) => { await refresh(); toast.error(errorMessage(e)); },
+    onError: (error, { id }) => reviewError(error, id),
   });
   const deleteRequest = useMutation({
     mutationFn: (id: string) => apiDelete<void>(`/admin/registration-requests/${id}`),
     onSuccess: async () => { await refresh(); toast.success("Registration request deleted"); },
-    onError: async (e) => { await refresh(); toast.error(errorMessage(e)); },
+    onError: reviewError,
   });
-  const reviewing = decide.isPending || deleteRequest.isPending;
+  const reviewing = decide.isPending || deleteRequest.isPending || clearMissing.isPending;
   const list = data?.waitlist ?? [];
   const requests = data?.registration_requests ?? [];
   const pendingRequests = requests.filter((r) => r.status === "pending");
@@ -83,23 +106,23 @@ export function SignupAdmin() {
                 <p className="text-[11px] text-sage">Requested {format(new Date(r.created_at), "d MMM yyyy")}</p>
               </div>
               {r.status === "pending" ? <div className="flex gap-2">
-                <Button size="sm" disabled={reviewing} onClick={() => decide.mutate({ id: r.id, decision: "approve" })} data-testid={`admin-registration-approve-${r.id}`}>
+                <Button size="sm" disabled={reviewing || check?.id === r.id} onClick={() => decide.mutate({ id: r.id, decision: "approve" })} data-testid={`admin-registration-approve-${r.id}`}>
                   <Check className="size-3.5" /> Approve
                 </Button>
-                <Button size="sm" variant="outline" disabled={reviewing} onClick={() => decide.mutate({ id: r.id, decision: "deny" })} data-testid={`admin-registration-deny-${r.id}`}>
+                <Button size="sm" variant="outline" disabled={reviewing || check?.id === r.id} onClick={() => decide.mutate({ id: r.id, decision: "deny" })} data-testid={`admin-registration-deny-${r.id}`}>
                   <X className="size-3.5" /> Deny
                 </Button>
               </div> : <div className="flex items-center gap-2">
                 <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${r.status === "approved" ? "bg-moss-soft text-forest" : "bg-cream text-sage"}`}>
                   {r.status === "approved" ? "Approved" : "Denied"}
                 </span>
-                {r.status === "approved" && <Button size="sm" variant="outline" disabled={reviewing}
+                {r.status === "approved" && <Button size="sm" variant="outline" disabled={reviewing || check?.id === r.id}
                   onClick={() => decide.mutate({ id: r.id, decision: "approve" })} data-testid={`admin-registration-resend-${r.id}`}>
                   Resend invitation
                 </Button>}
               </div>}
               <Button size="sm" variant="ghost" className="text-red-800 hover:bg-red-50 hover:text-red-900"
-                disabled={reviewing} aria-label={`Delete registration request for ${r.email}`}
+                disabled={reviewing || check?.id === r.id} aria-label={`Delete registration request for ${r.email}`}
                 data-testid={`admin-registration-delete-${r.id}`}
                 onClick={() => {
                   const warning = "This permanently removes the request and cancels any linked invitation. Existing accounts are kept.";
@@ -107,6 +130,20 @@ export function SignupAdmin() {
                 }}>
                 <Trash2 className="size-4" /> Delete
               </Button>
+              {check?.id === r.id && (
+                <div role="alert" className="w-full rounded-lg border border-tan bg-cream p-3 text-forest">
+                  <p className="font-semibold">Check this invitation in Authentik</p>
+                  <p className="mt-1">Authentik refused to cancel the previous link. Search Invitations for
+                    {" "}<code className="break-all select-all">{check.name}</code>.</p>
+                  <p className="mt-1">If it still exists, cancel it in Authentik first. Clearing the reference here cannot disable a live link.</p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Button size="sm" disabled={reviewing} onClick={() => clearMissing.mutate(check)}>
+                      I verified the invitation is gone
+                    </Button>
+                    <Button size="sm" variant="outline" disabled={reviewing} onClick={() => setCheck(null)}>Cancel</Button>
+                  </div>
+                </div>
+              )}
             </li>
           ))}
         </ul>

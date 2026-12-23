@@ -6,6 +6,11 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 from models.core import UTCDateTime
 
 
+class ConfirmMissingInvitation(BaseModel):
+    confirmation: str = Field(min_length=1, max_length=256)
+    confirmed_missing: Literal[True]
+
+
 class SignupStatus(BaseModel):
     open: bool
 

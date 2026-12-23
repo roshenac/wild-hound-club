@@ -48,24 +48,35 @@ def _discovery():
     return config, metadata
 
 
+def _invitation_api():
+    api_url = os.environ.get("AUTHENTIK_API_URL", "").strip().rstrip("/")
+    api_token = os.environ.get("AUTHENTIK_API_TOKEN", "").strip()
+    if not all((api_url, api_token)):
+        raise ValueError("Authentik invitation API is not configured")
+    origin = urlsplit(api_url)
+    if origin.scheme != "https" or not origin.hostname or origin.username is not None or origin.path or origin.query or origin.fragment:
+        raise ValueError("Authentik API URL must be the public HTTPS origin")
+
+    headers = {"Authorization": f"Bearer {api_token}"}
+    base = f"{api_url}/api/v3/stages/invitation/invitations/"
+    return base, headers
+
+
+def revoke_registration_invitation(invitation_id: uuid.UUID) -> None:
+    base, headers = _invitation_api()
+    response = httpx.delete(f"{base}{invitation_id}/", headers=headers, timeout=15)
+    if response.status_code != 404:  # Already consumed or expired.
+        response.raise_for_status()
+
+
 def send_registration_invitation(registration: RegistrationRequest) -> None:
     """Have Authentik email a single-use invitation for the approved identity."""
     if registration.status != "approved":
         raise ValueError("Registration must be approved before sending an invitation")
     request_id = str(registration.id)
     email = registration.email
-    api_url = os.environ.get("AUTHENTIK_API_URL", "").strip().rstrip("/")
-    api_token = os.environ.get("AUTHENTIK_API_TOKEN", "").strip()
-    flow = os.environ.get("AUTHENTIK_ENROLLMENT_FLOW", "").strip()
-    if not all((api_url, api_token, flow)):
-        raise ValueError("Authentik invitation API is not configured")
-    origin = urlsplit(api_url)
-    if origin.scheme != "https" or not origin.hostname or origin.username is not None or origin.path or origin.query or origin.fragment:
-        raise ValueError("Authentik API URL must be the public HTTPS origin")
-    flow = str(uuid.UUID(flow))
-
-    headers = {"Authorization": f"Bearer {api_token}"}
-    base = f"{api_url}/api/v3/stages/invitation/invitations/"
+    flow = str(uuid.UUID(os.environ.get("AUTHENTIK_ENROLLMENT_FLOW", "").strip()))
+    base, headers = _invitation_api()
     name = f"whc-{request_id.replace('-', '')}"
     # The club flow prompts only for the password. Bind identity to the reviewed request.
     payload = {
@@ -89,10 +100,7 @@ def send_registration_invitation(registration: RegistrationRequest) -> None:
             )
             if current.authentik_invitation_id:
                 operation = "revoke"
-                response = httpx.delete(f"{base}{current.authentik_invitation_id}/",
-                                        headers=headers, timeout=15)
-                if response.status_code != 404:  # Already consumed or expired.
-                    response.raise_for_status()
+                revoke_registration_invitation(current.authentik_invitation_id)
             operation = "create"
             response = httpx.post(base, json=payload, headers=headers, timeout=15)
             response.raise_for_status()

@@ -4,10 +4,9 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock
 
 import httpx
-
 import pytest
 
-from apps.core import authentik
+from apps.core import authentik, middleware
 from apps.core.tests.test_stage1 import H
 from apps.data.management.commands.seed import seed_all
 from apps.data.models import RegistrationRequest, User
@@ -21,6 +20,7 @@ BASE = "https://identity.example.org/api/v3/stages/invitation/invitations/"
 @pytest.fixture
 def signup(client, monkeypatch):
     seed_all()
+    monkeypatch.setattr(middleware, "_mem", {})
     monkeypatch.delenv("REDIS_URL", raising=False)
     monkeypatch.setenv("AUTHENTIK_API_URL", "https://identity.example.org/")
     monkeypatch.setenv("AUTHENTIK_API_TOKEN", "test-only")
@@ -111,3 +111,35 @@ def test_slug_rejected_before_resend(client, signup, monkeypatch):
     monkeypatch.setenv("AUTHENTIK_ENROLLMENT_FLOW", "wildhound-member-enrollment")
     assert client.post(url+"approve", **H("user_admin")).status_code == 502
     assert not api.mock_calls
+
+
+@pytest.mark.parametrize("status", ["pending", "denied", "approved"])
+def test_delete_registration_without_invite(client, signup, status):
+    api, _, url = signup
+    RegistrationRequest.objects.filter(email=EMAIL).update(status=status)
+    path = url.rstrip("/")
+    assert client.delete(path, **H("user_member")).status_code == 403
+    assert RegistrationRequest.objects.filter(email=EMAIL).exists()
+    assert client.delete(path, **H("user_admin")).status_code == 204
+    assert not RegistrationRequest.objects.filter(email=EMAIL).exists()
+    assert client.delete(path, **H("user_admin")).status_code == 404
+    assert not api.mock_calls
+
+
+@pytest.mark.parametrize("status", [204, 404, 403, 500])
+def test_delete_registration_with_invite(client, signup, status):
+    api, _, url = signup
+    RegistrationRequest.objects.filter(email=EMAIL).update(status="approved", authentik_invitation_id=INVITE)
+    target = BASE+INVITE+"/"
+    api.delete.return_value = httpx.Response(status, request=httpx.Request("DELETE", target))
+    auth, uid, _ = authentik._member_session({"email": EMAIL, "sub": "existing-subject"})
+    response = client.delete(url.rstrip("/"), **H("user_admin"))
+    assert api.delete.call_args.args == (target,)
+    assert not api.post.called and not api.get.called
+    success = status in (204, 404)
+    assert response.status_code == (204 if success else 502)
+    assert INVITE not in response.content.decode()
+    assert RegistrationRequest.objects.filter(email=EMAIL).exists() is not success
+    assert User.objects.filter(user_id=uid).exists()
+    auth.refresh_from_db()
+    assert auth.is_active

@@ -3,6 +3,8 @@ admins can close new sign-ups; while closed, people join an interest waiting lis
 import logging
 from datetime import datetime, timedelta, timezone
 
+import httpx
+
 from django.db import IntegrityError, transaction
 
 from apps.community.packs import km, postcode_point
@@ -157,6 +159,25 @@ def deny_registration_request(request, request_id: str):
     return _review_registration_request(request, request_id, "denied")
 
 
+@endpoint("DELETE", access="admin", status=204)
+def delete_registration_request(request, request_id: str):
+    if not _is_uuid(request_id):
+        raise ApiError(404, "Registration request not found")
+    with transaction.atomic():
+        record = RegistrationRequestRow.objects.select_for_update().filter(pk=request_id).first()
+        if not record:
+            raise ApiError(404, "Registration request not found")
+        if record.authentik_invitation_id:
+            try:
+                authentik.revoke_registration_invitation(record.authentik_invitation_id)
+            except (httpx.HTTPError, ValueError) as exc:
+                # An HTTP error's URL contains the single-use invitation token.
+                logger.warning("Could not revoke invitation for registration %s (%s, HTTP %s)",
+                               request_id, type(exc).__name__, getattr(getattr(exc, "response", None), "status_code", "-"))
+                raise ApiError(502, "Could not cancel the Authentik invitation. The request was kept. Try again later.") from None
+        record.delete()
+
+
 @endpoint("PUT", access="admin", body=SignupStatus, response=SignupStatus)
 def set_signups(request):
     body = request.payload
@@ -175,6 +196,7 @@ urlpatterns = [
     api_path("waitlist", join_waitlist),
     api_path("admin/waitlist/map", waitlist_map),
     api_path("admin/signups", admin_signups, set_signups),
+    api_path("admin/registration-requests/<str:request_id>", delete_registration_request),
     api_path("admin/registration-requests/<str:request_id>/approve", approve_registration_request),
     api_path("admin/registration-requests/<str:request_id>/deny", deny_registration_request),
     api_path("admin/waitlist/<str:entry_id>", remove_entry),

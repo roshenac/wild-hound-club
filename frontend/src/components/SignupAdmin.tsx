@@ -32,6 +32,12 @@ export function SignupAdmin() {
     },
     onError: async (e) => { await refresh(); toast.error(errorMessage(e)); },
   });
+  const deleteRequest = useMutation({
+    mutationFn: (id: string) => apiDelete<void>(`/admin/registration-requests/${id}`),
+    onSuccess: async () => { await refresh(); toast.success("Registration request deleted"); },
+    onError: async (e) => { await refresh(); toast.error(errorMessage(e)); },
+  });
+  const reviewing = decide.isPending || deleteRequest.isPending;
   const list = data?.waitlist ?? [];
   const requests = data?.registration_requests ?? [];
   const pendingRequests = requests.filter((r) => r.status === "pending");
@@ -77,21 +83,30 @@ export function SignupAdmin() {
                 <p className="text-[11px] text-sage">Requested {format(new Date(r.created_at), "d MMM yyyy")}</p>
               </div>
               {r.status === "pending" ? <div className="flex gap-2">
-                <Button size="sm" disabled={decide.isPending} onClick={() => decide.mutate({ id: r.id, decision: "approve" })} data-testid={`admin-registration-approve-${r.id}`}>
+                <Button size="sm" disabled={reviewing} onClick={() => decide.mutate({ id: r.id, decision: "approve" })} data-testid={`admin-registration-approve-${r.id}`}>
                   <Check className="size-3.5" /> Approve
                 </Button>
-                <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ id: r.id, decision: "deny" })} data-testid={`admin-registration-deny-${r.id}`}>
+                <Button size="sm" variant="outline" disabled={reviewing} onClick={() => decide.mutate({ id: r.id, decision: "deny" })} data-testid={`admin-registration-deny-${r.id}`}>
                   <X className="size-3.5" /> Deny
                 </Button>
               </div> : <div className="flex items-center gap-2">
                 <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${r.status === "approved" ? "bg-moss-soft text-forest" : "bg-cream text-sage"}`}>
                   {r.status === "approved" ? "Approved" : "Denied"}
                 </span>
-                {r.status === "approved" && <Button size="sm" variant="outline" disabled={decide.isPending}
+                {r.status === "approved" && <Button size="sm" variant="outline" disabled={reviewing}
                   onClick={() => decide.mutate({ id: r.id, decision: "approve" })} data-testid={`admin-registration-resend-${r.id}`}>
                   Resend invitation
                 </Button>}
               </div>}
+              <Button size="sm" variant="ghost" className="text-red-800 hover:bg-red-50 hover:text-red-900"
+                disabled={reviewing} aria-label={`Delete registration request for ${r.email}`}
+                data-testid={`admin-registration-delete-${r.id}`}
+                onClick={() => {
+                  const warning = "This permanently removes the request and cancels any linked invitation. Existing accounts are kept.";
+                  if (window.confirm(`Delete the registration request for ${r.email}?\n\n${warning}`)) deleteRequest.mutate(r.id);
+                }}>
+                <Trash2 className="size-4" /> Delete
+              </Button>
             </li>
           ))}
         </ul>

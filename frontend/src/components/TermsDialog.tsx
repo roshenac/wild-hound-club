@@ -1,18 +1,27 @@
 import { useSyncExternalStore, useState } from "react";
+import type { CheckoutKind } from "@/lib/types";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 // Promise-based "accept the Terms" step shown before every checkout or booking.
-let pending: ((ok: boolean) => void) | null = null;
+type Purchase = CheckoutKind | "booking";
+const descriptions: Record<Purchase, string> = {
+  membership: "Membership costs £35 a month and renews automatically. You can cancel anytime in My Account.",
+  skill_unlock: "This is a one-off payment of £4.99 to unlock this skill for your selected dog.",
+  shop: "You can review your order total, including delivery, before you pay.",
+  booking: "Cancel at least 48 hours before the start for a full refund. Later cancellations are non-refundable.",
+};
+
+let pending: { kind: Purchase; resolve: (ok: boolean) => void } | null = null;
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
 
-export function confirmTerms(): Promise<boolean> {
-  pending?.(false);
+export function confirmTerms(kind: Purchase): Promise<boolean> {
+  pending?.resolve(false);
   return new Promise((resolve) => {
-    pending = resolve;
+    pending = { kind, resolve };
     emit();
   });
 }
@@ -21,19 +30,19 @@ function settle(ok: boolean) {
   const r = pending;
   pending = null;
   emit();
-  r?.(ok);
+  r?.resolve(ok);
 }
 
 export function TermsDialogHost() {
-  const open = useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => pending !== null);
+  const current = useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => pending);
   const [ticked, setTicked] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) { setTicked(false); settle(false); } }}>
+    <Dialog open={!!current} onOpenChange={(o) => { if (!o) { setTicked(false); settle(false); } }}>
       <DialogContent data-testid="terms-dialog">
         <DialogHeader>
           <DialogTitle>Before you continue</DialogTitle>
           <DialogDescription>
-            Bookings cancelled at least 48 hours before the start get a full refund; later cancellations aren't refunded.
+            {current && descriptions[current.kind]}
           </DialogDescription>
         </DialogHeader>
         <label className="flex items-start gap-2.5 text-sm text-forest">

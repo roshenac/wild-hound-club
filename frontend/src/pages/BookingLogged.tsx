@@ -26,7 +26,7 @@ function EventCard({ ev, memberActive }: { ev: WhcEvent; memberActive: boolean }
   const [dogId, setDogId] = useState(activeDog?.id ?? "");
   const free = ev.member_free && memberActive;
   const book = useMutation({
-    mutationFn: async (admin_free: boolean) => ((admin_free || await confirmTerms())
+    mutationFn: async (admin_free: boolean) => ((admin_free || await confirmTerms("booking"))
       ? apiPost<BookOut>(`/events/${ev.id}/book`, { dog_id: dogId, origin_url: window.location.origin, terms_version: TERMS_VERSION, admin_free })
       : null),
     onSuccess: async (r) => {

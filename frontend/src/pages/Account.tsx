@@ -1,17 +1,18 @@
 import { useEffect, useState } from "react";
+import { DataDownload, accountError, VerificationNotice } from "@/components/DataDownload";
 import { MembershipPerks } from "@/components/MembershipPerks";
 import { AdminFreeButton } from "@/components/AdminShortcut";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { ArrowLeft, Download, KeyRound, LogOut, Trash2 } from "lucide-react";
+import { ArrowLeft, KeyRound, LogOut, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeader, Panel } from "@/components/ui-kit";
-import { ApiError, apiBlob, apiGet, apiPatch, apiPost, errorMessage } from "@/lib/api";
+import { apiBlob, apiPatch, apiPost, errorMessage } from "@/lib/api";
 import { OFFLINE_BOOT } from "@/lib/offline";
 import { gbp, useConfig, useMe } from "@/lib/hooks";
 import { openBillingPortal, startCheckout } from "@/lib/payments";
@@ -99,28 +100,6 @@ export default function Account() {
     onError: (e) => toast.error(errorMessage(e)),
   });
 
-  const exportData = useMutation({
-    // ZIP with data + photos; the plain JSON file where the server has no ZIP (rollback to the old API)
-    mutationFn: async (): Promise<{ blob: Blob; name: string }> => {
-      try {
-        return { blob: await apiBlob("/me/export/archive"), name: "wild-hound-club-my-data.zip" };
-      } catch (e) {
-        if (!(e instanceof ApiError) || e.status !== 404) throw e;
-        const data = await apiGet<unknown>("/me/export");
-        return { blob: new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }), name: "wild-hound-club-my-data.json" };
-      }
-    },
-    onSuccess: ({ blob, name }) => {
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = name;
-      a.click();
-      URL.revokeObjectURL(url);
-    },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
-
   const field = (key: keyof ProfileUpdate, label: string, type = "text") => (
     <div className="grid gap-1.5">
       <Label htmlFor={`acc-${key}`}>{label}</Label>
@@ -138,6 +117,7 @@ export default function Account() {
   return (
     <div>
       <PageHeader title="My Account" />
+      <VerificationNotice />
       <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <ProfilePhotoPanel />
         <Panel title="Personal details" testId="account-details-panel">
@@ -190,9 +170,17 @@ export default function Account() {
               <Link to="/account/security" className={buttonVariants({ variant: "outline" })} data-testid="account-security-link">
                 <KeyRound className="size-4" /> Password
               </Link>
-              <Button variant="outline" onClick={() => exportData.mutate()} disabled={exportData.isPending} data-testid="account-export-button">
-                <Download className="size-4" /> Download my data
-              </Button>
+              <DataDownload />
+              <Button variant="outline" onClick={async () => {
+                try {
+                  const url = URL.createObjectURL(await apiBlob("/payments/confirmations"));
+                  const link = document.createElement("a");
+                  link.href = url;
+                  link.download = "wild-hound-confirmations.txt";
+                  link.click();
+                  URL.revokeObjectURL(url);
+                } catch (error) { accountError(error); }
+              }}>Download purchase confirmations</Button>
               <Button variant="ghost" onClick={() => void endSession("/sign-in")} data-testid="account-sign-out-button">
                 <LogOut className="size-4" /> Sign out
               </Button>
@@ -207,22 +195,28 @@ export default function Account() {
 }
 
 function DeleteAccount() {
+  const { data: me } = useMe();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const del = useMutation({
-    mutationFn: () => apiPost<Profile>("/me/delete-request", { confirm: true }),
+    mutationFn: () => apiPost<Profile>("/me/delete-request", { confirm: true, include_club_login: true }),
     onSuccess: (p) => {
       setOpen(false);
       qc.setQueryData(["me"], p);
       toast.success("Your account is scheduled for deletion");
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: accountError,
   });
   return (
     <Panel title="Delete account" testId="account-delete-panel">
       <p className="text-sm text-sage">
-        Your account is hidden straight away and removed permanently after 30 days, with your dogs, progress, practice logs and rewards. You can restore it any time before then.
+        You have 30 days to restore your account. After that we remove your profile, dogs, training history and rewards.
+        {me?.role === "member" && " This includes your dedicated Wild Hound sign-in."}
+        {" "}We retain financial and security records as described in our <Link className="underline" to="/legal/privacy">privacy policy</Link>.
+      </p>
+      <p className="mt-2 text-sm font-medium text-forest">
+        Deleting your account does not cancel Stripe billing. If you subscribe, use Manage or cancel membership above and wait for the subscription to end.
       </p>
       <Button variant="outline" className="mt-3 border-destructive/40 text-destructive hover:bg-destructive/5" onClick={() => { setTyped(""); setOpen(true); }} data-testid="account-delete-button">
         <Trash2 className="size-4" /> Delete my account
@@ -232,7 +226,9 @@ function DeleteAccount() {
           <DialogHeader>
             <DialogTitle className="font-heading text-xl text-forest">Delete your account?</DialogTitle>
             <DialogDescription>
-              Everything is removed for good 30 days from today. Download your data first if you'd like a copy. Type <b>DELETE</b> to confirm.
+              Your account will be hidden now and you will leave your training pods.
+              {me?.role === "member" && " Your dedicated Wild Hound login will be deleted with your account after 30 days."}
+              {" "}Download your data first if you want a copy. Type <b>DELETE</b> to confirm.
             </DialogDescription>
           </DialogHeader>
           <Input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="DELETE" aria-label="Type DELETE to confirm" data-testid="account-delete-confirm-input" />

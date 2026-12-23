@@ -32,3 +32,9 @@ def retry_stuck_payments(self):
         if not mine:
             return {"skipped": True}
         return {"fulfilled": run()}
+
+
+@shared_task(**RETRY)
+def send_receipts(self):
+    from apps.commerce.receipts import deliver_batch
+    return deliver_batch()

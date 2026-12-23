@@ -32,6 +32,7 @@ export function PaymentSuccess() {
   const qc = useQueryClient();
   const [state, setState] = useState<"checking" | "paid" | "settingup" | "pending" | "failed" | "expired">("checking");
   const [kind, setKind] = useState("");
+  const [confirmation, setConfirmation] = useState("");
   useEffect(() => {
     const id = params.get("session_id");
     let tries = 0;
@@ -41,10 +42,11 @@ export function PaymentSuccess() {
       try {
         data = await apiGet<PaymentStatus>(`/payments/status/${id}`);
       } catch {
-        setState("failed");
+        setState("pending");
         return;
       }
       setKind(data.kind);
+      setConfirmation(data.confirmation ?? "");
       if (data.payment_status === "paid") {
         if (data.kind === "shop") clearCart();
         void qc.invalidateQueries();
@@ -95,6 +97,14 @@ export function PaymentSuccess() {
             <CheckCircle2 className="mx-auto size-10 text-forest" />
             <h1 className="mt-3 text-2xl font-semibold text-forest" data-testid="payment-success-title">{done.title}</h1>
             <p className="mt-2 text-sm text-sage">{done.body}</p>
+            {confirmation && (
+              <section className="mt-4 rounded-xl bg-cream p-4 text-left text-sm text-forest">
+                <h2 className="font-semibold">Purchase confirmation</h2>
+                <p className="mt-2 whitespace-pre-line break-words">{confirmation}</p>
+                <a className="mt-3 inline-block underline" download="wild-hound-confirmation.txt"
+                  href={`data:text/plain;charset=utf-8,${encodeURIComponent(confirmation)}`}>Save a copy</a>
+              </section>
+            )}
             {params.get("session_id")?.startsWith("admin-") && (
               <p className="mt-2 rounded-lg bg-[#F6EBD3] px-3 py-1.5 text-xs font-semibold text-[#8A6418]" data-testid="payment-admin-shortcut-note">Admin shortcut — no payment was taken.</p>
             )}
@@ -107,7 +117,7 @@ export function PaymentSuccess() {
           <>
             <Clock className="mx-auto size-10 text-sage" />
             <h1 className="mt-3 text-2xl font-semibold text-forest">Still processing</h1>
-            <p className="mt-2 text-sm text-sage">Your payment is taking a little longer. Refresh this page shortly — you won't be charged twice.</p>
+            <p className="mt-2 text-sm text-sage">We couldn't confirm payment yet. Check My Account or contact the club before trying again.</p>
           </>
         )}
         {(state === "failed" || state === "expired") && (

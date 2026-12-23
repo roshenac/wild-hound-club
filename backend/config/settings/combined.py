@@ -69,3 +69,5 @@ def _configure():
 
 _configure()
 from .prod import *  # noqa: E402,F401,F403
+
+MEMBER_KEY_FILE = MEMBER_KEY_FILE or "/data/.member-key"

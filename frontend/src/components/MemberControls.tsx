@@ -1,3 +1,4 @@
+import { accountError } from "@/components/DataDownload";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -38,7 +39,7 @@ export function MemberControls({ member, onDeleted }: { member: MemberRow; onDel
     : state === "suspended" ? ["reinstate", "delete"] : state === "cleanup" ? ["delete"] : [];
   const change = useMutation({
     mutationFn: (action: Action) => apiPost<void>(`/admin/members/${encodeURIComponent(member.user_id)}/manage`, {
-      action, email: member.email, confirmation: action === "delete" ? text : "", reason: action === "suspend" ? text : "",
+      action, email: member.email, confirmation: action === "delete" ? text : "",
     }),
     onSuccess: (_, action) => {
       toast.success({ suspend: "Member suspended", reset: "Password reset requested", delete: "Member deleted",
@@ -49,6 +50,7 @@ export function MemberControls({ member, onDeleted }: { member: MemberRow; onDel
         void qc.invalidateQueries({ queryKey: ["admin-signups"] });
       }
     },
+    onError: accountError,
     onSettled: async () => {
       choose(null);
       setText("");
@@ -65,9 +67,6 @@ export function MemberControls({ member, onDeleted }: { member: MemberRow; onDel
           <p>{details[choice]}</p>
           {choice === "delete" && <label>Type DELETE to confirm
             <Input autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
-          </label>}
-          {choice === "suspend" && <label>Reason (optional)
-            <Input maxLength={200} value={text} onChange={(e) => setText(e.target.value)} />
           </label>}
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant={choice === "delete" ? "destructive" : "default"}

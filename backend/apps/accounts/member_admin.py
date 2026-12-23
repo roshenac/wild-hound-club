@@ -9,6 +9,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from pydantic import BaseModel, Field
 
+from apps.accounts.billing_guard import require_settled
 from apps.accounts.members import in_env
 from apps.accounts.purge import purge_member
 from apps.core.api import ApiError, endpoint
@@ -112,6 +113,17 @@ def _auth(member):
     return auth, subject
 
 
+def deletion_path(member):
+    """Only a uniquely linked external club identity can be removed."""
+    protected = {e.strip().casefold() for e in os.environ.get("ADMIN_EMAIL", "").split(",")}
+    if (member.role != "member" or member.email.casefold() in protected
+            or User.objects.filter(email__iexact=member.email).exclude(pk=member.pk).exists()):
+        raise ApiError(409, "Contact the club to review this protected account.")
+    _, subject = _auth(member)
+    path, _ = _directory_user(member, subject)
+    return path
+
+
 def _state(member, state):
     member.access_state = state
     member.save(update_fields=["access_state"])
@@ -137,6 +149,7 @@ def sync_suspension(uid, email, actor):
 def manage_member(request, user_id: str):
     body = request.payload
     action, actor = body.action, request.member["user_id"]
+    request._request.member_action = action
     with transaction.atomic():
         member = _target(user_id, body.email, actor)
         state = member.access_state
@@ -152,7 +165,7 @@ def manage_member(request, user_id: str):
                 auth.is_active = False
                 auth.save(update_fields=["is_active", "password"])
                 _state(member, "suspend_pending")
-                log.info("Member %s blocked locally by %s, reason=%r", user_id, actor, body.reason)
+                log.info("Member blocked locally")
         elif action == "reset":
             if state != "active" or not auth.is_active:
                 raise ApiError(409, "Restore access before sending a password reset.")
@@ -176,9 +189,8 @@ def manage_member(request, user_id: str):
         else:
             if state not in ("suspended", "cleanup") or body.confirmation != "DELETE":
                 raise ApiError(409, "Suspend the member first and type DELETE to confirm.")
-            if member.stripe_subscription_id and member.subscription_status not in ("canceled", "cancelled", "incomplete_expired"):
-                raise ApiError(409, "Resolve this member's Stripe subscription before deletion.")
             if state == "suspended":
+                require_settled(member)
                 path, active = _directory_user(member, subject)
                 if active:
                     raise ApiError(409, "Authentik is still active. Check the account before deleting.")

@@ -141,9 +141,15 @@ LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     # HTTPX request URLs can contain single-use Authentik invitation tokens.
-    "loggers": {"httpx": {"level": "WARNING"}},
+    "filters": {"summary": {"()": "apps.core.request_log.RequestSummary"}},
+    "loggers": {
+        "httpx": {"level": "WARNING"},
+        **{name: {"handlers": ["requests"], "level": "WARNING", "propagate": False}
+           for name in ("django.request", "django.security", "django.server")},
+    },
     "formatters": {"plain": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"}},
-    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "plain"}},
+    "handlers": {"requests": {"class": "logging.StreamHandler", "formatter": "plain", "filters": ["summary"]},
+                 "console": {"class": "logging.StreamHandler", "formatter": "plain"}},
     "root": {"handlers": ["console"], "level": env("LOG_LEVEL", "INFO")},
 }
 
@@ -153,3 +159,30 @@ SESSION_COOKIE_AGE = 8 * 3600
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 DJANGO_ADMIN_PREFIX = "/django-admin/"  # hosted: /api/django-admin/ (config/settings/hosted.py)
 LOGIN_URL = "/django-admin/login/"
+
+# Non-container deployments supply a dedicated Fernet key or an existing secret file.
+MEMBER_DATA_KEY = env("MEMBER_DATA_KEY", "")
+MEMBER_KEY_FILE = env("MEMBER_KEY_FILE", "")
+
+
+# Dedicated transactional mail. Never fall back to an unauthenticated local relay.
+RECEIPTS_ENABLED = env_bool("WH_RECEIPTS_ENABLED")
+if RECEIPTS_ENABLED:
+    from django.core.exceptions import ImproperlyConfigured, ValidationError
+    from django.core.validators import validate_email
+
+    EMAIL_HOST = env("WH_SMTP_HOST").strip()
+    EMAIL_HOST_USER = env("WH_SMTP_USER").strip()
+    EMAIL_HOST_PASSWORD = env("WH_SMTP_PASSWORD")
+    DEFAULT_FROM_EMAIL = env("WH_SMTP_FROM").strip()
+    EMAIL_TIMEOUT = 12
+    EMAIL_USE_SSL = env("WH_SMTP_SECURITY", "starttls").lower() == "ssl"
+    EMAIL_USE_TLS = env("WH_SMTP_SECURITY", "starttls").lower() == "starttls"
+    try:
+        EMAIL_PORT = int(env("WH_SMTP_PORT", "465" if EMAIL_USE_SSL else "587"))
+        validate_email(DEFAULT_FROM_EMAIL)
+        if (not 0 < EMAIL_PORT < 65536 or not (EMAIL_USE_TLS or EMAIL_USE_SSL)
+                or not all((EMAIL_HOST, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD))):
+            raise ValueError
+    except (ValidationError, ValueError):
+        raise ImproperlyConfigured("Check WH_SMTP settings, including sender and starttls or ssl.") from None

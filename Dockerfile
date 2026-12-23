@@ -6,7 +6,7 @@ RUN yarn install --frozen-lockfile --network-timeout 600000 && yarn cache clean
 COPY frontend/ ./
 RUN yarn build
 
-FROM python:3.13-slim
+FROM python:3.13-slim AS app-base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -46,3 +46,15 @@ HEALTHCHECK --interval=20s --timeout=12s --start-period=90s --retries=4 \
 
 ENTRYPOINT ["/app/docker/entrypoint.sh"]
 CMD ["combined"]
+
+
+FROM app-base AS test
+USER root
+RUN pip install -r requirements-test.txt
+USER app
+
+FROM app-base AS production
+# The server installs nothing at runtime. Drop pip and its vendored build dependencies.
+USER root
+RUN python -m pip uninstall -y pip
+USER app

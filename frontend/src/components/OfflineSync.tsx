@@ -4,6 +4,7 @@ import { format } from "date-fns";
 import { CloudOff, RefreshCw, Undo2, LogOut } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { DataDownload, VerificationNotice } from "@/components/DataDownload";
 import { Panel } from "@/components/ui-kit";
 import { apiPost, errorMessage } from "@/lib/api";
 import { syncPendingLogs, useOnline, usePendingLogs } from "@/lib/offline";
@@ -43,7 +44,7 @@ export function OfflineSync() {
     >
       <CloudOff className="size-4 shrink-0" aria-hidden />
       <span className="min-w-0 flex-1">
-        {online ? "Back online." : "You're offline — showing your last saved progress."}
+        {online ? "Back online." : "You're offline. Reconnect to load private details."}
         {pending.length > 0 && (
           <b data-testid="offline-pending-count">
             {" "}
@@ -76,12 +77,14 @@ export function DeletionPending({ me }: { me: Profile }) {
     <div className="mx-auto max-w-lg py-10" data-testid="deletion-pending-screen">
       <Panel title="Your account is scheduled for deletion">
         <p className="text-sm leading-relaxed text-sage">
-          Your account is hidden and everything — your dogs, progress, practice logs and rewards — will be removed permanently on{" "}
+          Your account is hidden. We plan to remove your profile, dogs and training records after{" "}
           <b className="text-forest" data-testid="deletion-date">
             {me.deletion_scheduled_for ? format(new Date(me.deletion_scheduled_for), "d MMMM yyyy") : "—"}
           </b>
-          . Changed your mind? Restore it any time before then.
+          . You can restore your account before then. We keep some financial and security records as explained in the privacy policy.
         </p>
+        <VerificationNotice />
+        <div className="mt-4"><DataDownload /></div>
         <div className="mt-5 flex flex-wrap gap-2">
           <Button onClick={() => restore.mutate()} disabled={restore.isPending} data-testid="deletion-restore-button">
             <Undo2 className="size-4" /> {restore.isPending ? "Restoring…" : "Restore my account"}

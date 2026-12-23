@@ -9,3 +9,11 @@ PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 LOGGING["root"]["level"] = env("LOG_LEVEL", "WARNING")  # noqa: F405
 
 CELERY_TASK_ALWAYS_EAGER = True  # jobs run inline in tests
+
+# Test databases must never use the production key.
+from cryptography.fernet import Fernet
+MEMBER_DATA_KEY = Fernet.generate_key()
+
+
+RECEIPTS_ENABLED = False
+EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"

@@ -14,7 +14,7 @@ ADMIN_PREFIX = settings.DJANGO_ADMIN_PREFIX
 
 def still_admin(username: str) -> bool:
     m = member_dict(username)
-    return bool(m) and effective_role(m.get("role")) == "admin" and not m.get("deletion_scheduled_for")
+    return bool(m) and m.get("access_state") == "active" and effective_role(m.get("role")) == "admin" and not m.get("deletion_scheduled_for")
 
 
 def _page(title: str, body: str, status: int = 200) -> HttpResponse:

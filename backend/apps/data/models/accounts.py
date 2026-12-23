@@ -30,6 +30,7 @@ class User(models.Model):
     pack_waiting_since = models.TextField(null=True, blank=True)
     pack_waiting_notified = models.TextField(null=True, blank=True)
     photo_path = models.TextField(null=True, blank=True)
+    delete_club_identity = models.BooleanField(default=False, db_default=False, editable=False)
     deletion_requested_at = models.DateTimeField(null=True, blank=True)
     deletion_scheduled_for = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now, db_default=DbSQL('now()'), blank=True)
@@ -49,6 +50,7 @@ class User(models.Model):
 class AuthentikIdentity(models.Model):
     """Stable Authentik subject to local Django account mapping."""
     subject = models.TextField(primary_key=True)
+    issuer = models.TextField(default="", blank=True, editable=False)
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="authentik_identity")
     created_at = models.DateTimeField(default=timezone.now, db_default=DbSQL('now()'), blank=True)
 
@@ -105,3 +107,16 @@ class DeletionLog(models.Model):
 
     class Meta:
         db_table = 'deletion_log'
+
+
+class AccountAccess(models.Model):
+    """Minimal, time-limited security events. Never store bodies, credentials or query strings."""
+    actor = models.CharField(max_length=150, blank=True)
+    target = models.CharField(max_length=150, blank=True)
+    event = models.CharField(max_length=80)
+    status = models.PositiveSmallIntegerField()
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        db_table = "account_access"
+        ordering = ["-created_at"]

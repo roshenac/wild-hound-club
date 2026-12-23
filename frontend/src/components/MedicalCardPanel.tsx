@@ -74,8 +74,23 @@ function PrintCard({ dog, c, ice }: { dog: Dog; c: MedicalCardOut; ice: string }
 }
 
 export function MedicalCardPanel() {
-  const qc = useQueryClient();
   const { activeDog } = useActiveDog();
+  return activeDog ? <DogCard key={activeDog.id} activeDog={activeDog} /> : null;
+}
+
+function DogCard({ activeDog }: { activeDog: Dog }) {
+  const qc = useQueryClient();
+  const [revealed, setRevealed] = useState(false);
+  const [printIds, setPrintIds] = useState(false);
+  useEffect(() => {
+    const hide = () => { setRevealed(false); setPrintIds(false); };
+    document.addEventListener("visibilitychange", hide);
+    window.addEventListener("afterprint", hide);
+    return () => {
+      document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener("afterprint", hide);
+    };
+  }, []);
   const { data: plan } = useEmergencyPlan();
   const key = ["medical-card", activeDog?.id];
   const { data, isLoading } = useQuery({ queryKey: key, queryFn: () => apiGet<MedicalCardOut>(`/guide/medical-card/${activeDog!.id}`), enabled: !!activeDog });
@@ -87,12 +102,12 @@ export function MedicalCardPanel() {
     onSuccess: (d) => { qc.setQueryData(key, d); void qc.invalidateQueries({ queryKey: ["emergency-plan"] }); setEditing(false); toast.success(`${d.dog_name}'s medical card saved`); },
     onError: (e) => toast.error(errorMessage(e)),
   });
-  if (!activeDog) return null;
+  if (!data && (!navigator.onLine || !isLoading)) return <p className="p-3 text-sm text-sage">Medical card unavailable. Connect and reload before setting out.</p>;
   if (isLoading || !data) return <div className="h-32 animate-pulse rounded-[14px] bg-cream" />;
   const ice = [plan?.ice_name, plan?.ice_phone].filter(Boolean).join(" · ");
   return (
     <Panel testId="medical-card-panel">
-      <PrintCard dog={activeDog} c={data} ice={ice} />
+      <PrintCard dog={activeDog} c={printIds ? data : { ...data, microchip: "", policy_no: "" }} ice={ice} />
       <div className="flex flex-wrap items-center gap-3">
         <DogAvatar dog={activeDog} className="size-12" />
         <div className="min-w-0 flex-1">
@@ -101,17 +116,29 @@ export function MedicalCardPanel() {
         </div>
         {!editing && (
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => setEditing(true)} data-testid="medical-edit-button"><Pencil className="size-4" /> Edit</Button>
+            <Button variant="outline" size="sm" onClick={() => { setRevealed(false); setPrintIds(false); setEditing(true); }} data-testid="medical-edit-button"><Pencil className="size-4" /> Edit</Button>
             <Button size="sm" onClick={() => printSheet("print-medical-card")} data-testid="medical-print-button"><Printer className="size-4" /> Print card</Button>
           </div>
         )}
       </div>
+      {!editing && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+          <Button variant="outline" size="sm" aria-pressed={revealed} onClick={() => setRevealed(!revealed)}>
+            {revealed ? "Hide private details" : "Reveal private details"}
+          </Button>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={printIds} onChange={e => setPrintIds(e.target.checked)} />
+            Include microchip and policy numbers when printing
+          </label>
+          <p className="text-xs text-sage">Printed cards include phone numbers and health notes. Keep them somewhere safe.</p>
+        </div>
+      )}
       {editing ? (
         <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }} data-testid="medical-form">
           {FIELDS.map((x) => (
             <div key={x.k} className={x.k === "conditions" ? "grid gap-1.5 sm:col-span-2" : "grid gap-1.5"}>
               <Label htmlFor={`mc-${x.k}`}>{x.label}</Label>
-              <Input id={`mc-${x.k}`} type={x.type ?? "text"} placeholder={x.ph} maxLength={x.k === "conditions" ? 300 : 200} value={f[x.k] ?? ""}
+              <Input id={`mc-${x.k}`} autoComplete="off" type={x.type ?? "text"} placeholder={x.ph} maxLength={x.k === "conditions" ? 300 : 200} value={f[x.k] ?? ""}
                 onChange={(e) => setF({ ...f, [x.k]: e.target.value })} data-testid={`medical-${x.k}`} />
             </div>
           ))}
@@ -124,7 +151,7 @@ export function MedicalCardPanel() {
         <dl className="mt-4 grid gap-x-4 gap-y-2 text-sm sm:grid-cols-3" data-testid="medical-summary">
           {[["Microchip", data.microchip], ["If found call", data.owner_phone], ["Vet", [data.vet_name, data.vet_phone].filter(Boolean).join(" · ")],
             ["Insurance", [data.insurer, data.policy_no].filter(Boolean).join(" · ")], ["Allergies", data.allergies], ["Medication", data.medication]].map(([k, v]) => (
-            <div key={k}><dt className="text-xs font-semibold text-sage uppercase">{k}</dt><dd className="text-forest">{v || <span className="text-sage">—</span>}</dd></div>
+            <div key={k}><dt className="text-xs font-semibold text-sage uppercase">{k}</dt><dd className="text-forest">{v ? (revealed ? v : "••••••") : <span className="text-sage">—</span>}</dd></div>
           ))}
         </dl>
       )}

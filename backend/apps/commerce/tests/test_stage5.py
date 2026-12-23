@@ -25,6 +25,12 @@ J = "application/json"
 NOW = dt.datetime.now(dt.timezone.utc)
 
 
+@pytest.fixture(autouse=True)
+def test_origin(monkeypatch):
+    monkeypatch.setenv("APP_URL", "http://testserver")
+
+
+
 def test_terms_version_matches_react():
     source = Path("/app/frontend/src/pages/Legal.tsx")
     if source.exists():
@@ -73,7 +79,10 @@ def test_failed_hand_over_is_recorded_and_retried(client, monkeypatch):
     r = client.post("/api/admin/payments/admin-retry/retry", **H("user_admin"))
     assert r.status_code == 200 and r.json()["fulfilled"] is True
     assert client.get("/api/admin/payments/stuck", **H("user_admin")).json() == []
-    assert client.get("/api/payments/status/admin-retry").json()["fulfilled"] is True  # public: status fields only
+    url = "/api/payments/status/admin-retry"
+    assert client.get(url).status_code == 401
+    assert client.get(url, **H("user_admin")).status_code == 404
+    assert client.get(url, **H("user_member")).json()["fulfilled"] is True
 
 
 def signed(body: dict, secret="whsec_test"):
@@ -166,3 +175,41 @@ def test_free_member_walk_booking_cancel_and_refund_window(client):
         "detail": "Please accept the Terms & Conditions to continue"}
     assert client.post(f"/api/events/{soon.id}/book", {**body, "origin_url": "https://evil.example"}, content_type=J,
                        **H("user_member")).json() == {"detail": "Invalid origin_url"}
+
+
+@pytest.mark.parametrize("kind,field", [("membership", "immediate_service"), ("skill_unlock", "digital_consent")])
+def test_checkout_requires_specific_consent(client, kind, field, monkeypatch):
+    from types import SimpleNamespace as NS
+    cookie = H("user_member")
+    path = "/api/payments/checkout"
+    body = {"kind": kind, "terms_version": payments.TERMS_VERSION, "origin_url": "http://testserver"}
+    assert client.post(path, body, content_type=J, **cookie).status_code == 400
+    wrong = "digital_consent" if kind == "membership" else "immediate_service"
+    assert client.post(path, {**body, wrong: True}, content_type=J, **cookie).status_code == 400
+    assert client.post(path, {**body, field: "yes"}, content_type=J, **cookie).status_code == 422
+    assert not PaymentTransaction.objects.exists()
+    body[field] = True
+    assert client.post(path, {**body, "origin_url": "http://testserver:9090"}, content_type=J, **cookie).status_code == 400
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "test-only")
+    price = NS(product=NS(name=payments.CATALOG[0 if kind == "membership" else 1]["name"]),
+               currency="gbp", unit_amount=1, id="price",
+               recurring=NS(interval="month", interval_count=1) if kind == "membership" else None)
+    monkeypatch.setattr(payments.stripe.Price, "list", lambda **kw: NS(data=[price]))
+    monkeypatch.setattr(payments, "create_session", lambda *args: NS(id="receipt", url="https://example.org/pay"))
+    assert client.post(path, body, content_type=J, **cookie).status_code == 503
+    price.unit_amount = payments.PRICE_PENCE[kind]
+    if kind == "skill_unlock":
+        seed_all()
+        body.update(dog_id=new_dog(client, "user_member")["id"], skill_slug="reliable-recalls")
+    assert client.post(path, body, content_type=J, **cookie).status_code == 200
+    payment = PaymentTransaction.objects.get(session_id="receipt")
+    assert payment.meta["acceptance"]["request"] == payments.IMMEDIATE[kind]
+    assert payment.meta["acceptance"]["terms_version"] == payments.TERMS_VERSION
+    url = "/api/payments/confirmations"
+    assert client.get(url, **cookie).status_code == 404
+    PaymentTransaction.objects.filter(pk=payment.pk).update(payment_status="paid", paid_at=NOW,
+        amount_paid_cents=price.unit_amount, fulfilled=True)
+    response = client.get(url, **cookie)
+    assert response.status_code == 200 and payments.IMMEDIATE[kind] in response.content.decode()
+    assert client.get(url, **H("user_other")).status_code == 404
+    assert client.get("/api/payments/status/receipt", **cookie).json()["confirmation"] in response.content.decode()

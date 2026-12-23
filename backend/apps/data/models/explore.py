@@ -1,7 +1,8 @@
 """Explore models. Django migrations track database schema changes."""
 from django.contrib.postgres.fields import ArrayField  # noqa: F401
 from django.db import models
-from django.utils import timezone  # noqa: F401
+from django.utils import timezone
+from apps.data.private import PrivateTextField  # noqa: F401
 
 from apps.core.db.constraints import RawCheck  # noqa: F401
 from apps.core.db.fields import BigSerialField, CascadeUpdateForeignKey, DB_CASCADE, DB_SET_NULL, DbSQL, RestrictForeignKey, UUIDStrField, new_uuid  # noqa: F401
@@ -73,15 +74,15 @@ class AdventureReview(models.Model):
 
 class EmergencyPlan(models.Model):
     user = models.OneToOneField('data.User', on_delete=DB_CASCADE, db_column='user_id', related_name='+', primary_key=True)
-    vet_name = models.TextField(default='', db_default=DbSQL("''"), blank=True)
-    vet_phone = models.TextField(default='', db_default=DbSQL("''"), blank=True)
-    ice_name = models.TextField(default='', db_default=DbSQL("''"), blank=True)
-    ice_phone = models.TextField(default='', db_default=DbSQL("''"), blank=True)
-    route = models.TextField(default='', db_default=DbSQL("''"), blank=True)
-    parking = models.TextField(default='', db_default=DbSQL("''"), blank=True)
-    grid_ref = models.TextField(default='', db_default=DbSQL("''"), blank=True)
-    dog_notes = models.TextField(default='', db_default=DbSQL("''"), blank=True)
-    finish_time = models.TextField(default='', db_default=DbSQL("''"), blank=True)
+    vet_name = PrivateTextField(default='', db_default=DbSQL("''"), blank=True)
+    vet_phone = PrivateTextField(default='', db_default=DbSQL("''"), blank=True)
+    ice_name = PrivateTextField(default='', db_default=DbSQL("''"), blank=True)
+    ice_phone = PrivateTextField(default='', db_default=DbSQL("''"), blank=True)
+    route = PrivateTextField(default='', db_default=DbSQL("''"), blank=True)
+    parking = PrivateTextField(default='', db_default=DbSQL("''"), blank=True)
+    grid_ref = PrivateTextField(default='', db_default=DbSQL("''"), blank=True)
+    dog_notes = PrivateTextField(default='', db_default=DbSQL("''"), blank=True)
+    finish_time = PrivateTextField(default='', db_default=DbSQL("''"), blank=True)
     updated_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
@@ -91,13 +92,13 @@ class EmergencyPlan(models.Model):
 class MedicalCard(models.Model):
     dog = models.OneToOneField('data.Dog', on_delete=DB_CASCADE, db_column='dog_id', related_name='+', primary_key=True)
     user = models.ForeignKey('data.User', on_delete=DB_CASCADE, db_column='user_id', related_name='+', db_index=False)
-    microchip = models.TextField(default='', db_default=DbSQL("''"), blank=True)
-    owner_phone = models.TextField(default='', db_default=DbSQL("''"), blank=True)
-    insurer = models.TextField(default='', db_default=DbSQL("''"), blank=True)
-    policy_no = models.TextField(default='', db_default=DbSQL("''"), blank=True)
-    allergies = models.TextField(default='', db_default=DbSQL("''"), blank=True)
-    medication = models.TextField(default='', db_default=DbSQL("''"), blank=True)
-    conditions = models.TextField(default='', db_default=DbSQL("''"), blank=True)
+    microchip = PrivateTextField(default='', db_default=DbSQL("''"), blank=True)
+    owner_phone = PrivateTextField(default='', db_default=DbSQL("''"), blank=True)
+    insurer = PrivateTextField(default='', db_default=DbSQL("''"), blank=True)
+    policy_no = PrivateTextField(default='', db_default=DbSQL("''"), blank=True)
+    allergies = PrivateTextField(default='', db_default=DbSQL("''"), blank=True)
+    medication = PrivateTextField(default='', db_default=DbSQL("''"), blank=True)
+    conditions = PrivateTextField(default='', db_default=DbSQL("''"), blank=True)
     updated_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
@@ -114,3 +115,10 @@ class PackingChecklist(models.Model):
 
     class Meta:
         db_table = 'packing_checklists'
+
+class MemberKeyCheck(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True)
+    marker = PrivateTextField()
+
+    class Meta:
+        db_table = "member_key_check"

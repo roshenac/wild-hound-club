@@ -18,6 +18,10 @@ def purge_accounts(self):
         if not mine:
             logger.info("purge_accounts: previous run still going; skipped")
             return {"skipped": True}
+        from datetime import timedelta
+        from django.utils import timezone
+        from apps.data.models import AccountAccess
+        AccountAccess.objects.filter(created_at__lt=timezone.now() - timedelta(days=90)).delete()
         result = purge_due()
         logger.info("purge_accounts: %s", " ".join(f"{k}={v}" for k, v in result.items()))
         return result

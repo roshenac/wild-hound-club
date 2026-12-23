@@ -14,9 +14,7 @@ from apps.data.models import (DeletionLog, Dog, File, MedicalCard, Notification,
                               User)
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fakes")]
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
-JPG = b"\xff\xd8\xff\xe0" + b"\x01" * 64
-HEIC = b"\x00\x00\x00\x18ftypheic" + b"\x02" * 64
+from apps.core.tests.photos import PNG, JPG, picture
 J = "application/json"
 
 
@@ -113,9 +111,9 @@ def test_dog_photo_upload_download_and_replacement_erased(client):
     assert first.startswith("wild-hound-club/dogs/user_member/") and first.endswith(".png") and stored(first)
     g = client.get(url, **H("user_member"))
     assert (g.content, g["Content-Type"], g["Cache-Control"]) == (PNG, "image/png", "private, no-cache")
-    assert upload(client, url, "user_member", HEIC).status_code == 200  # HEIC from iPhones is accepted
+    assert upload(client, url, "user_member", picture("HEIF")).status_code == 200  # HEIC from iPhones is accepted
     second = Dog.objects.get(id=dog["id"]).photo_path
-    assert second.endswith(".heic") and stored(second) and not stored(first)  # the replaced photo is erased
+    assert second.endswith(".jpg") and stored(second) and not stored(first)  # the replaced photo is erased
     old = File.objects.get(storage_path=first)
     assert (old.is_deleted, old.purged) == (True, True)
     assert File.objects.filter(dog_id=dog["id"], is_deleted=False).count() == 1
@@ -237,7 +235,7 @@ def _member_with_everything(client) -> tuple[str, list, list]:
     SkillUnlock.objects.create(dog_id=dog["id"], owner_id="user_member",
                                skill_slug_id=client.get("/api/skills", **H("user_member")).json()[0]["slug"])
     PointsEntry.objects.create(source_key="k1", dog_id=dog["id"], owner_id="user_member", points=5)
-    PaymentTransaction.objects.create(session_id="cs_1", kind="membership", user_id="user_member")
+    PaymentTransaction.objects.create(session_id="cs_1", kind="membership", user_id="user_member", payment_status="expired")
     ShopOrder.objects.create(session_id="cs_2", user_id="user_member", subtotal_pence=1, delivery_pence=0,
                              total_pence=1)
     u = User.objects.get(user_id="user_member")
@@ -306,3 +304,22 @@ def test_admin_members_and_roles(client):
     assert client.get("/api/admin/members", **H("user_member")).status_code == 200  # role read from the database
     assert client.patch(url.format("user_admin"), {"role": "member"}, content_type=J, **H("user_member")).status_code == 200
     assert client.get("/api/admin/members", **H("user_admin")).status_code == 403
+
+
+def test_role_changes_require_fresh_login_and_invalidate_sessions(client):
+    from django.contrib.sessions.backends.db import SessionStore
+    admin = H("user_admin")
+    member = H("user_member")
+    stale = H("user_admin")
+    session = SessionStore(stale["HTTP_COOKIE"].split(";")[0].split("=")[1])
+    session.pop("whc_verified_at")
+    session.save()
+    path = "/api/admin/members/user_member/role"
+    assert client.patch(path, {"role": "admin"}, content_type=J, **stale).status_code == 428
+    assert client.post("/api/admin/members/user_member/manage", {}, content_type=J, **stale).status_code == 428
+    assert client.patch(path, {"role": "admin"}, content_type=J, **admin).status_code == 200
+    assert client.get("/api/me", **member).status_code == 401
+    promoted = H("user_member")
+    assert client.get("/api/admin/members", **promoted).status_code == 200
+    assert client.patch(path, {"role": "member"}, content_type=J, **admin).status_code == 200
+    assert client.get("/api/me", **promoted).status_code == 401

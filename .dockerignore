@@ -13,3 +13,6 @@
 **/.ruff_cache/
 **/*.log
 backend/var/
+
+**/.member-key
+**/.django-secret

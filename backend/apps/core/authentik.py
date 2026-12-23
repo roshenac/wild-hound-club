@@ -173,6 +173,9 @@ def login_start(request):
         "redirect_uri": config["redirect_uri"], "state": state, "nonce": nonce,
         "code_challenge": challenge, "code_challenge_method": "S256",
     }
+    if request.GET.get("reauth") == "1" and request.user.is_authenticated:
+        params.update(prompt="login", max_age="0")
+        request.session["authentik_oidc"]["reauth_uid"] = request.user.username
     return HttpResponseRedirect(f"{metadata['authorization_endpoint']}?{urlencode(params)}")
 
 
@@ -198,8 +201,7 @@ def _verified_claims(code, pending):
     if claims["email_verified"] is not True:
         raise _OIDCFailure("email_verified_invalid_type")
     email = str(claims.get("email", "")).strip().lower()
-    subject = f"{claims.get('iss', '')}|{claims.get('sub', '')}"
-    if not email or len(email) > 254 or not claims.get("sub"):
+    if not email or len(email) > 254 or not isinstance(claims.get("sub"), str) or not claims["sub"].strip():
         raise _OIDCFailure("email_or_subject_invalid")
     return claims, token
 
@@ -207,96 +209,87 @@ def _verified_claims(code, pending):
 def _registration_names(email):
     # Authentik may return the entire display name as given_name. Use the
     # original fields as a pair, including an intentionally empty surname.
-    return (RegistrationRequest.objects.filter(email__iexact=email, status="approved")
+    return (RegistrationRequest.objects.select_for_update().filter(email__iexact=email, status="approved")
             .order_by("-reviewed_at", "-created_at", "-pk")
             .values_list("first_name", "last_name").first())
 
 
-def _member_session(claims, store_identity=True):
-    subject, email = str(claims["sub"]), str(claims["email"]).lower()
+def _member_session(claims):
+    """Only a validated OIDC subject can reopen an existing account."""
+    subject = str(claims["sub"])
+    email = str(claims["email"]).strip().lower()
+    issuer = claims.get("iss", "")
     AuthUser = get_user_model()
-    allowed_admins = {value.strip().lower() for value in os.environ.get("ADMIN_EMAIL", "").split(",") if value.strip()}
-    names = None
+    admins = {e.strip().lower() for e in os.environ.get("ADMIN_EMAIL", "").split(",") if e.strip()}
+    bootstrap = email in admins and subject == os.environ.get("ADMIN_AUTHENTIK_SUBJECT", "").strip()
     with transaction.atomic():
-        identity = AuthentikIdentity.objects.select_related("user").filter(subject=subject).first() if store_identity else None
+        identity = AuthentikIdentity.objects.select_for_update().filter(subject=subject).first()
         if identity:
-            auth_user = identity.user
-        else:
-            member = User.objects.filter(email__iexact=email).first()
-            if member and member.access_state != "active":
+            auth = identity.user
+            member = User.objects.filter(pk=auth.username).first()
+            if not auth.is_active or (member and member.access_state != "active"):
                 raise PermissionError("account_disabled")
-            if member is None:
-                names = _registration_names(email)
-            if member is None and names is None and email not in allowed_admins:
-                raise PermissionError("registration_not_approved")
-            existing = list(AuthUser.objects.filter(email__iexact=email, is_active=True)[:2])
-            if len(existing) > 1:
+            if (not member or member.email.lower() != email or auth.email.lower() != email
+                    or (identity.issuer and identity.issuer != issuer)):
                 raise PermissionError("account_needs_admin_help")
-            auth_user = existing[0] if existing else None
-            created_auth_user = False
-            if auth_user and member and auth_user.username != member.user_id:
-                if AuthUser.objects.filter(username=member.user_id).exclude(pk=auth_user.pk).exists():
-                    raise PermissionError("account_needs_admin_help")
-                auth_user.username = member.user_id
-                auth_user.save(update_fields=["username"])
-            if auth_user is None and member is not None:
-                auth_user = AuthUser(username=member.user_id, email=email, first_name=member.first_name,
-                                     last_name=member.last_name, is_active=True)
-                auth_user.set_unusable_password()
-                auth_user.save()
-                created_auth_user = True
-            if auth_user is None:
-                first, last = names or (claims.get("given_name") or "", claims.get("family_name") or "")
-                auth_user = AuthUser(username=str(uuid.uuid4()), email=email,
-                                     first_name=str(first)[:150], last_name=str(last)[:150], is_active=True)
-                auth_user.set_unusable_password()
-                auth_user.save()
-                created_auth_user = True
-            if store_identity:
-                try:
-                    with transaction.atomic():
-                        AuthentikIdentity.objects.create(subject=subject, user=auth_user)
-                except IntegrityError:
-                    identity = AuthentikIdentity.objects.select_related("user").filter(subject=subject).first()
-                    if not identity:
-                        raise PermissionError("account_needs_admin_help")
-                    if created_auth_user and auth_user.pk != identity.user_id:
-                        auth_user.delete()
-                    auth_user = identity.user
+            # Existing links predate issuer storage. Pin once after all checks.
+            if issuer and not identity.issuer:
+                identity.issuer = issuer
+                identity.save(update_fields=["issuer"])
+            return auth, member.pk, False
 
-        if not auth_user.is_active:
+        # Lock approval before checking for competing initial sign-ins.
+        names = _registration_names(email)
+        member = User.objects.filter(email__iexact=email).first()
+        if member and member.access_state != "active":
             raise PermissionError("account_disabled")
-        auth_user.email = email
-        auth_user.save(update_fields=["email"])
-        uid = str(auth_user.username)
-        existed = User.objects.filter(user_id=uid).exists()
-        if existed:
-            if not User.objects.filter(user_id=uid, access_state="active").update(email=email):
-                raise PermissionError("account_disabled")
-        else:
-            role = "admin" if email in allowed_admins else "member"
-            if identity:
-                names = _registration_names(email)
-            first, last = names or (auth_user.first_name or claims.get("given_name") or "",
-                                    auth_user.last_name or claims.get("family_name") or "")
-            provision_user(uid, {"email": email, "first_name": str(first)[:150],
-                                 "last_name": str(last)[:150], "role": role})
-        return auth_user, uid, not existed
+        if member or AuthUser.objects.filter(email__iexact=email).exists():
+            raise PermissionError("account_needs_admin_help")
+        if email in admins and not bootstrap:
+            raise PermissionError("account_needs_admin_help")
+        if not bootstrap and names is None:
+            raise PermissionError("registration_not_approved")
+        first, last = names or (claims.get("given_name") or "", claims.get("family_name") or "")
+        auth = AuthUser(username=str(uuid.uuid4()), email=email,
+                        first_name=str(first)[:150], last_name=str(last)[:150], is_active=True)
+        auth.set_unusable_password()
+        auth.save()
+        try:
+            AuthentikIdentity.objects.create(subject=subject, issuer=issuer, user=auth)
+        except IntegrityError:
+            raise PermissionError("account_needs_admin_help") from None
+        provision_user(auth.username, {"email": email, "first_name": auth.first_name,
+                                       "last_name": auth.last_name, "role": "admin" if bootstrap else "member"})
+        return auth, auth.username, True
 
 
 @require_GET
 def callback(request):
+    from apps.core.audit import record
     pending = request.session.pop("authentik_oidc", None)
     error = request.GET.get("error")
     if error or not pending or not secrets.compare_digest(request.GET.get("state", ""), pending.get("state", "")):
+        record("login.cancelled" if error == "access_denied" else "login.failed", 403)
         return HttpResponseRedirect(_frontend_url("/sign-in", auth_error="cancelled" if error == "access_denied" else "failed"))
     stage = "verify_identity"
     try:
         claims, id_token = _verified_claims(request.GET.get("code", ""), pending)
+        stamp = claims.get("auth_time")
+        expected = pending.get("reauth_uid")
+        if expected:
+            if (not request.user.is_authenticated or request.user.username != expected or
+                    not AuthentikIdentity.objects.filter(user=request.user, subject=str(claims["sub"])).exists()):
+                raise PermissionError("account_needs_admin_help")
+            if type(stamp) not in (int, float) or not -30 <= datetime.now(timezone.utc).timestamp() - stamp <= 600:
+                return HttpResponseRedirect(_frontend_url("/account", verification="failed"))
         stage = "link_member"
         auth_user, uid, created = _member_session(claims)
         stage = "create_session"
         login(request, auth_user, backend="django.contrib.auth.backends.ModelBackend")
+        record("login", 200, uid, uid)
+        if expected:
+            request.session.cycle_key()
+        request.session["whc_verified_at"] = stamp if type(stamp) in (int, float) else None
         request.session["authentik_id_token"] = id_token
         if created:
             stage = "welcome"
@@ -304,9 +297,11 @@ def callback(request):
             queue_welcome(uid)
         return HttpResponseRedirect(_frontend_url(pending.get("redirect", "/")))
     except PermissionError as exc:
+        record("login.denied", 403)
         code = str(exc) if str(exc) in {"registration_not_approved", "account_needs_admin_help", "account_disabled"} else "failed"
         return HttpResponseRedirect(_frontend_url("/sign-in", auth_error=code))
     except Exception as exc:
+        record("login.failed", 400)
         reason = str(exc) if isinstance(exc, _OIDCFailure) else type(exc).__name__
         logger.warning("Authentik OIDC callback failed (stage=%s, reason=%s)", stage, reason)
         return HttpResponseRedirect(_frontend_url("/sign-in", auth_error="failed"))
@@ -315,6 +310,9 @@ def callback(request):
 @require_GET
 def logout_start(request):
     token = request.session.get("authentik_id_token", "")
+    from apps.core.audit import record
+    if request.user.is_authenticated:
+        record("logout", 200, request.user.username, request.user.username)
     logout(request)
     try:
         _, metadata = _discovery()

@@ -6,7 +6,7 @@ import type { PracticeLogIn, TrainingLog } from "@/lib/types";
 const SIGNED_IN = "whc.signedIn";
 const QUEUE = "whc.pendingLogs";
 const QUEUE_EVENT = "whc-queue";
-export const API_CACHE = "whc-api-v2";
+export const API_CACHE = "whc-api-v3";
 
 /** True when the app opened with no signal for someone who was signed in on this device. */
 export const OFFLINE_BOOT = typeof navigator !== "undefined" && !navigator.onLine && localStorage.getItem(SIGNED_IN) === "1";

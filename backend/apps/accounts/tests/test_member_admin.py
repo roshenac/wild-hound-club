@@ -97,6 +97,9 @@ def test_delete(club, monkeypatch):
     member.update(stripe_subscription_id="sub_test", subscription_status="active")
     assert act("delete", confirmation="DELETE").status_code == 409
     member.update(subscription_status="canceled")
+    from types import SimpleNamespace
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "test-only")
+    monkeypatch.setattr("stripe.Subscription.retrieve", lambda sid: SimpleNamespace(id=sid, status="canceled"))
     errors["DELETE"] = 403
     assert act("delete", confirmation="DELETE").status_code == 502
     assert member.get().access_state == "suspended"

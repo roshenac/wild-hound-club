@@ -145,7 +145,10 @@ def post_photos(request, pack_id: str):
         if not w:
             raise ApiError(422, "That walk isn't in this pack")
         walk_title = w["title"]
+    from apps.core.photos import clean_photo
+    from apps.core.storage import IMAGE_TYPES
     photos = []
+    validated = []
     for f in files:
         ext = PHOTO_TYPES.get(f.content_type or "")
         if not ext:
@@ -153,14 +156,16 @@ def post_photos(request, pack_id: str):
         data = f.read(MAX_PHOTO + 1)
         if len(data) > MAX_PHOTO:
             raise ApiError(413, "Each photo must be 10 MB or smaller")
+        validated.append(clean_photo(data, ext, limit=MAX_PHOTO))
+    for data, ext in validated:
         pid = str(uuid.uuid4())
         path = f"{APP_NAME}/packs/{pack_id}/{pid}.{ext}"
         try:
-            put_object(path, data, f.content_type)
+            put_object(path, data, IMAGE_TYPES[ext])
         except Exception as exc:
             logger.error("pack photo upload failed: %s", exc.__class__.__name__)
             raise ApiError(502, "Upload failed. Please try again.")
-        photos.append({"id": pid, "path": path, "content_type": f.content_type})
+        photos.append({"id": pid, "path": path, "content_type": IMAGE_TYPES[ext]})
     doc = {"id": str(uuid.uuid4()), "pack_id": pack_id, "user_id": me["user_id"], "text": form.text.strip(),
            "walk_title": walk_title, "is_deleted": False, "created_at": now()}
     with transaction.atomic():

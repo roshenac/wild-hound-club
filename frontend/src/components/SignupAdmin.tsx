@@ -1,3 +1,4 @@
+import { accountError } from "@/components/DataDownload";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -34,7 +35,7 @@ export function SignupAdmin() {
       return;
     }
     await refresh();
-    toast.error(errorMessage(error));
+    accountError(error);
   };
   const clearMissing = useMutation({
     mutationFn: ({ id, confirmation }: { id: string; confirmation: string }) =>
@@ -44,7 +45,7 @@ export function SignupAdmin() {
       await refresh();
       toast.success("Old invitation reference cleared. You can now resend or delete the request.");
     },
-    onError: async (e) => { setCheck(null); await refresh(); toast.error(errorMessage(e)); },
+    onError: async (e) => { setCheck(null); await refresh(); accountError(e); },
   });
   const decide = useMutation({
     mutationFn: ({ id, decision }: { id: string; decision: "approve" | "deny" }) =>

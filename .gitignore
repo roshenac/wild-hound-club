@@ -99,3 +99,6 @@ credentials.json
 
 # Django local file storage (uploaded member photos and files; never commit)
 backend/var/
+
+**/.member-key
+**/.django-secret

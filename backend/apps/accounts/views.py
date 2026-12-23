@@ -11,13 +11,14 @@ from django.utils import timezone
 from pydantic import BaseModel
 
 from apps.accounts import members as m
-from apps.accounts.member_admin import manage_member
+from apps.accounts.billing_guard import require_settled
+from apps.accounts.member_admin import manage_member, deletion_path
 from apps.accounts.archive import archive_response
 from apps.accounts.export import build_export
-from apps.core.access import ROLES, effective_role
+from apps.core.access import ROLES, effective_role, require_recent_login, change_role
 from apps.core.api import ApiError, api_path, endpoint, jsonable, row
 from apps.core.storage import IMAGE_TYPES, StorageError, get_object
-from apps.data.models import Dog as DogRow, File, PodMember, User
+from apps.data.models import AuthentikIdentity, Dog as DogRow, File, PodMember, User
 from models.core import Dog, DogIn, MembersResponse, Profile, ProfileUpdate, RoleIn
 
 GRACE_DAYS = 30
@@ -26,6 +27,7 @@ RANK = {r: len(ROLES) - i for i, r in enumerate(ROLES)}
 
 class DeletionIn(BaseModel):
     confirm: Literal[True]
+    include_club_login: bool = False
 
 
 def _photo(path: str) -> HttpResponse:
@@ -80,31 +82,44 @@ def remove_my_photo(request):
 @endpoint("GET", access="member")
 def export_my_data(request):
     """GDPR: a copy of everything the app stores about this member (allowed while deletion is pending)."""
+    require_recent_login(request)
     return jsonable(build_export(request.member))
 
 
 @endpoint("GET", access="member")
 def export_my_data_archive(request):
     """The export as a ZIP with the profile and dog photos (allowed while deletion is pending)."""
+    require_recent_login(request)
     return archive_response(request.member)
 
 
 @endpoint("POST", access="member", body=DeletionIn, response=Profile)
 def request_deletion(request):
     """Hides the account now; the purge job (apps/accounts/purge.py) removes it for good after the grace period."""
-    member, uid = request.member, request.member["user_id"]
-    if member["role"] == "admin":
-        others = User.objects.filter(m.in_env(), role="admin", deletion_scheduled_for__isnull=True) \
-            .exclude(user_id=uid).count()
-        if others == 0:
-            raise ApiError(409, "You're the only admin. Make someone else an admin before deleting your account.")
-    now = timezone.now()
-    changes = {"deletion_requested_at": now, "deletion_scheduled_for": now + timedelta(days=GRACE_DAYS)}
+    require_recent_login(request)
+    uid = request.member["user_id"]
     with transaction.atomic():
-        User.objects.filter(user_id=uid).update(**changes)
+        if request.member["role"] == "admin":
+            admins = list(User.objects.select_for_update().filter(m.in_env(), role="admin", access_state="active",
+                          deletion_scheduled_for=None).order_by("pk").values_list("pk", flat=True))
+            if not any(pk != uid for pk in admins):
+                raise ApiError(409, "You're the only admin. Make someone else an admin before deleting your account.")
+        user = User.objects.select_for_update().filter(pk=uid, access_state="active", deletion_scheduled_for=None).first()
+        if not user or user.role != request.member["role"]:
+            raise ApiError(409, "Account changed. Refresh before continuing.")
+        require_settled(user)
+        linked = user.role == "member" and AuthentikIdentity.objects.filter(user__username=uid).exists()
+        if linked:
+            if not request.payload.include_club_login:
+                raise ApiError(409, "Refresh My Account to confirm deletion of your club login.")
+            deletion_path(user)
+        now = timezone.now()
+        changes = {"deletion_requested_at": now, "deletion_scheduled_for": now + timedelta(days=GRACE_DAYS),
+                   "delete_club_identity": linked}
+        User.objects.filter(pk=uid).update(**changes)
         PodMember.objects.filter(user_id=uid, status="active").update(status="left", left_at=now,
                                                                       left_reason="account_deletion")
-    return Profile(**{**member, **changes, "role": effective_role(member["role"])})
+    return Profile(**{**request.member, **changes})
 
 
 @endpoint("POST", access="member", response=Profile)
@@ -112,7 +127,9 @@ def restore_account(request):
     member = request.member
     if not member.get("deletion_scheduled_for"):
         raise ApiError(409, "This account isn't scheduled for deletion")
-    User.objects.filter(user_id=member["user_id"]).update(deletion_requested_at=None, deletion_scheduled_for=None)
+    if not User.objects.filter(pk=member["user_id"], access_state="active", deletion_scheduled_for__isnull=False).update(
+            deletion_requested_at=None, deletion_scheduled_for=None, delete_club_identity=False):
+        raise ApiError(409, "Deletion has already started.")
     return Profile(**{**member, "deletion_requested_at": None, "deletion_scheduled_for": None})
 
 
@@ -218,14 +235,7 @@ def set_role(request, user_id: str):
     role = request.payload.role
     if role not in ROLES or RANK[role] > RANK[request.member["role"]]:
         raise ApiError(403, "Not allowed")
-    target = User.objects.filter(m.in_env(), user_id=user_id).first()
-    if target is None:
-        raise ApiError(404, "Not found")
-    if (effective_role(target.role) == "admin" and role != "admin"
-            and User.objects.filter(m.in_env(), role="admin").count() <= 1):
-        raise ApiError(409, "Keep at least one admin")
-    if not User.objects.filter(user_id=user_id, access_state="active").update(role=role):
-        raise ApiError(409, "Restore account access before changing roles.")
+    change_role(request, user_id, role)
     return {"user_id": user_id, "role": role}
 
 

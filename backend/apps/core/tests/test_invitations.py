@@ -235,6 +235,7 @@ def test_first_login_preserves_registration_names(signup, first, last):
 
 def test_admin_without_registration_uses_provider_names(monkeypatch):
     monkeypatch.setenv("ADMIN_EMAIL", EMAIL)
+    monkeypatch.setenv("ADMIN_AUTHENTIK_SUBJECT", "admin-subject")
     _, uid, created = authentik._member_session({
         "email": EMAIL, "sub": "admin-subject", "given_name": "Sam", "family_name": "Green",
     })
@@ -263,3 +264,33 @@ def test_registration_leaves_admin_queue_on_first_login(client, signup):
     User.objects.filter(user_id=uid).update(email=EMAIL.upper())
     remaining = visible()
     assert EMAIL not in remaining and remaining[other] == "pending"
+
+
+def test_email_cannot_link_an_existing_account_or_grant_admin(monkeypatch):
+    from apps.data.models import AuthentikIdentity
+    monkeypatch.setenv("ADMIN_EMAIL", EMAIL)
+    monkeypatch.delenv("ADMIN_AUTHENTIK_SUBJECT", raising=False)
+    claims = {"iss": "https://auth.example.org/", "email": EMAIL, "sub": "owner"}
+    with pytest.raises(PermissionError):
+        authentik._member_session(claims)
+    monkeypatch.setenv("ADMIN_AUTHENTIK_SUBJECT", "owner")
+    _, uid, created = authentik._member_session(claims)
+    assert created
+    monkeypatch.delenv("ADMIN_AUTHENTIK_SUBJECT")
+    assert authentik._member_session(claims)[1] == uid
+    for change in ({"iss": "https://other.example.org/"}, {"sub": "someone"}, {"email": "other@example.org"}):
+        with pytest.raises(PermissionError):
+            authentik._member_session({**claims, **change})
+    AuthentikIdentity.objects.filter(subject="owner").delete()
+    monkeypatch.setenv("ADMIN_AUTHENTIK_SUBJECT", "owner")
+    with pytest.raises(PermissionError):
+        authentik._member_session(claims)
+    assert not AuthentikIdentity.objects.filter(subject="owner").exists()
+
+
+def test_invitation_rate_limit(client, signup):
+    api, _, url = signup
+    for _ in range(30):
+        assert client.post(url + "approve", **H("user_member")).status_code == 403
+    assert client.post(url + "approve", **H("user_admin")).status_code == 429
+    assert not api.mock_calls

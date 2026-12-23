@@ -11,7 +11,8 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.html import format_html_join
 
-from apps.core.access import ROLES, effective_role
+from apps.core.access import change_role
+from apps.core.api import ApiError
 from apps.core.notify import notify
 from apps.data.models import (Achievement, Adventure, AdventureReview, Dog, Event, EventBooking, Pack, PackMember,
                               PaymentTransaction, Pod, PodMember, ShopOrder, ShopProduct, ShopProductSize, Skill, User,
@@ -71,15 +72,15 @@ class UserAdmin(SafeAdmin):
     actions = ("make_admin", "make_member")
 
     def _set_role(self, request, queryset, role):
-        if role not in ROLES:
-            return
-        for u in queryset:
-            if effective_role(u.role) == "admin" and role != "admin" and \
-                    User.objects.filter(env=u.env, role="admin").count() <= 1:
-                self.message_user(request, f"{u.email}: keep at least one admin", messages.ERROR)
-                continue
-            User.objects.filter(user_id=u.user_id).update(role=role)
-        self.message_user(request, f"Role updated to {role} where allowed.")
+        from apps.core.audit import record
+        for user_id in queryset.values_list("pk", flat=True):
+            try:
+                change_role(request, user_id, role)
+            except ApiError as exc:
+                self.message_user(request, exc.detail, messages.ERROR)
+                return
+            record("admin.role.patch", 200, request.user.username, user_id)
+        self.message_user(request, f"Role updated to {role}.")
 
     @admin.action(description="Make admin")
     def make_admin(self, request, queryset):
@@ -273,7 +274,8 @@ class ShopOrderAdmin(SafeAdmin):
 @admin.register(PaymentTransaction)
 class PaymentAdmin(ReadOnlyAdmin):
     """Money records: read-only. Stuck hand-overs are retried from the app's admin (or by the 10-minute job)."""
-    list_display = ("created_at", "kind", "user", "amount_cents", "currency", "status", "payment_status", "fulfilled", "refunded")
+    list_display = ("created_at", "kind", "user", "amount_cents", "currency", "status", "payment_status", "fulfilled", "refunded",
+                    "receipt_attempts", "receipt_due", "receipt_sent")
     list_filter = ("kind", "status", "payment_status", "fulfilled", "refunded")
     search_fields = ("session_id", "user__email", "description", "stripe_payment_intent_id")
     list_select_related = ("user",)
@@ -337,3 +339,13 @@ class WaitlistAdmin(ReadOnlyAdmin):
     def remove(self, request, queryset):
         n = queryset.filter(removed=False).update(removed=True, removed_at=timezone.now())
         self.message_user(request, f"Removed {n} entr{'y' if n == 1 else 'ies'}.")
+
+
+from apps.data.models import AccountAccess
+
+
+@admin.register(AccountAccess)
+class AccountAccessAdmin(ReadOnlyAdmin):
+    list_display = ("created_at", "event", "status", "actor", "target")
+    list_filter = ("event", "status")
+    search_fields = ("=actor", "=target")

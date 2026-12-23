@@ -11,9 +11,10 @@ import httpx
 from django.utils import timezone as djtz
 
 from apps.accounts import members as m
+from apps.community.moderation import submit_report
 from apps.core.api import ApiError, api_path, endpoint, row
 from apps.data.models import (Adventure, Dog, GeoCache, Pack as PackRow, PackMember as PackMemberRow,
-                              PackMessage as MessageRow, PackMessagePhoto, PackProfile as ProfileRow, Report, User)
+                              PackMessage as MessageRow, PackMessagePhoto, PackProfile as ProfileRow, User)
 from models.community import (Pack, PackDog, PackMember, PackMessage, PackMessageIn, PackProfile, PackProfileIn,
                               ReportIn)
 
@@ -225,11 +226,7 @@ def post_pack_message(request, pack_id: str):
 def report_pack_message(request, pack_id: str, message_id: str):
     me = request.member
     member_pack(pack_id, me)
-    if not (m.is_uuid(message_id) and MessageRow.objects.filter(id=message_id, pack_id=pack_id).exists()):
-        raise ApiError(404, "Message not found")
-    Report.objects.create(kind="pack_message", target_id=message_id, pod_id=pack_id, reporter_id=me["user_id"],
-                          reason=request.payload.reason.strip(), status="open")
-    return {"ok": True}
+    return submit_report(request, "pack_message", pack_id, message_id)
 
 
 urlpatterns = [

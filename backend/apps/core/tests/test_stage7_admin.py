@@ -11,6 +11,10 @@ pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fakes")]
 def admin_session(client, who="user_admin"):
     from django.contrib.auth import get_user_model
     client.force_login(get_user_model().objects.get(username=who))
+    from time import time
+    session = client.session
+    session["whc_verified_at"] = int(time())
+    session.save()
     return client.get("/django-admin/login/?next=/django-admin/data/user/")
 
 

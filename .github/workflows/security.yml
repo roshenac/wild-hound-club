@@ -1,0 +1,27 @@
+name: Security checks
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 5 * * 1"
+permissions:
+  contents: read
+jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      TRIVY: aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check frontend dependencies and regression tests
+        run: |
+          docker run --rm --network none -v "$PWD:/src:ro" -w /src node:22-alpine sh -c 'node --test frontend/tests/*.test.mjs'
+          docker run --rm -v "$PWD/frontend:/src:ro" "$TRIVY" fs --scanners vuln --severity HIGH,CRITICAL --exit-code 1 /src
+      - name: Check the production container including OS and Python packages
+        if: always()
+        run: |
+          docker build --pull -t wildhound:scan .
+          docker save wildhound:scan -o "$RUNNER_TEMP/app.tar"
+          docker run --rm -v "$RUNNER_TEMP/app.tar:/app.tar:ro" "$TRIVY" image --input /app.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1

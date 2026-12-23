@@ -15,10 +15,13 @@ What happens to each kind of data is written down in memory/django_migration/RET
 Each run also anonymises payments and orders past the six-year review point (apps/commerce/retention.py).
 """
 import logging
+from datetime import timedelta
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.accounts.billing_guard import require_settled
+from apps.core.api import ApiError
 from apps.accounts.members import erase_files, remove_objects
 from apps.data.models import RegistrationRequest, ContactMessage, DeletionLog, Dog, File, PackMessagePhoto, User, WaitlistEntry
 
@@ -40,12 +43,30 @@ def purge_member(uid: str, now=None, *, admin_cleanup=False) -> bool:
     """True when the member was removed. The member row stays locked throughout, so a restore can't slip in between."""
     now = now or timezone.now()
     try:
+        if not admin_cleanup:
+            # Commit confirmation separately so file retries never delete a second identity.
+            with transaction.atomic():
+                pending = User.objects.select_for_update().filter(pk=uid, deletion_scheduled_for__lte=now,
+                                                                  access_state__in=["active", "cleanup"]).first()
+                if pending is None:
+                    return False
+                if pending.access_state == "active" and pending.delete_club_identity:
+                    require_settled(pending)
+                    from apps.accounts.member_admin import deletion_path, _request
+                    path = deletion_path(pending)
+                    _request("DELETE", path)
+                    pending.access_state = "cleanup"
+                    pending.save(update_fields=["access_state"])
         with transaction.atomic():
             candidates = User.objects.select_for_update().filter(user_id=uid)
             if admin_cleanup:
                 user = candidates.filter(access_state="cleanup", role="member").first()
             else:
-                user = candidates.filter(deletion_scheduled_for__lte=now, access_state="active").first()
+                user = candidates.filter(deletion_scheduled_for__lte=now, access_state__in=["active", "cleanup"]).first()
+                if user and user.access_state == "active":
+                    if user.delete_club_identity:
+                        return False
+                    require_settled(user)
             if user is None:
                 return False  # restored in the meantime, or already gone
             dogs = list(Dog.objects.filter(owner_id=uid).values_list("id", "photo_path"))
@@ -59,7 +80,7 @@ def purge_member(uid: str, now=None, *, admin_cleanup=False) -> bool:
             audit = {"dogs": len(dogs), "files_erased": len(_stored_paths(uid, [p for _, p in dogs]))}
             if email:  # entries made with the same email but not linked to the account
                 # A retained approved request would allow sign-in to recreate the member.
-                if admin_cleanup:
+                if not User.objects.filter(email__iexact=email).exclude(pk=uid).exists():
                     RegistrationRequest.objects.filter(email__iexact=email).delete()
                 audit["waitlist_entries"] = WaitlistEntry.objects.filter(email__iexact=email).delete()[0]
                 audit["contact_messages_unlinked"] = ContactMessage.objects.filter(
@@ -71,6 +92,9 @@ def purge_member(uid: str, now=None, *, admin_cleanup=False) -> bool:
             log = DeletionLog.objects.create(dogs=len(dogs))
             logger.info("purge audit: deletion_log=%s %s", log.id, " ".join(f"{k}={v}" for k, v in audit.items()))
             return True
+    except ApiError as exc:
+        logger.warning("Scheduled deletion deferred for account %s (verification status %s)", uid, exc.status)
+        return False
     except Deferred as exc:
         logger.error("purge: deferred %s: %s", uid, exc)
         return False
@@ -86,10 +110,15 @@ def retry_unerased_files(limit: int = 1000) -> int:
 def purge_due(now=None) -> dict:
     now = now or timezone.now()
     due = list(User.objects.filter(deletion_scheduled_for__lte=now).values_list("user_id", flat=True)[:BATCH])
+    # Never expire approved registrations here. They authorise sign-in.
+    cutoff = now - timedelta(days=90)
+    stale = RegistrationRequest.objects.filter(authentik_invitation_id__isnull=True).filter(
+        Q(status="pending", created_at__lt=cutoff) | Q(status="denied", reviewed_at__lt=cutoff))
+    expired = stale.delete()[0]
     removed = sum(purge_member(uid, now) for uid in due)
     retried = retry_unerased_files()
     from apps.commerce.retention import anonymise_financial
     financial = anonymise_financial(now)
     if removed or len(due) != removed:
         logger.info("purge: removed %d of %d due account(s)", removed, len(due))
-    return {"due": len(due), "removed": removed, "files_retried": retried, **financial}
+    return {"expired_requests": expired, "due": len(due), "removed": removed, "files_retried": retried, **financial}

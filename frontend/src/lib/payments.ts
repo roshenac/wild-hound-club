@@ -10,8 +10,13 @@ export const usePricing = () =>
 
 /** Starts Stripe's hosted checkout. The server decides every amount; we only say what is being bought. */
 export async function startCheckout(body: Omit<CheckoutIn, "origin_url" | "terms_version">): Promise<void> {
-  if (!body.admin_free && !(await confirmTerms(body.kind))) return;
-  const res = await apiPost<CheckoutOut>("/payments/checkout", { ...body, origin_url: window.location.origin, terms_version: TERMS_VERSION });
+  const accepted = !body.admin_free && await confirmTerms(body.kind);
+  if (!body.admin_free && !accepted) return;
+  const res = await apiPost<CheckoutOut>("/payments/checkout", {
+    ...body, origin_url: window.location.origin, terms_version: TERMS_VERSION,
+    immediate_service: accepted && body.kind === "membership",
+    digital_consent: accepted && body.kind === "skill_unlock",
+  });
   window.location.href = res.checkout_url;
 }
 

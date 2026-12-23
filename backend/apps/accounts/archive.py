@@ -15,7 +15,7 @@ from apps.core.storage import StorageError, get_object
 README = """Wild Hound Club: your data
 Exported {when} (UTC) for {email}.
 
-data.json        everything the club stores about you, in sections (profile, dogs, training, bookings, payments, ...)
+data.json        a copy of your account data, in sections (profile, dogs, training, bookings, payments, ...)
 photos/          your profile photo and your dogs' photos
 {missing}
 Questions about your data: reply to any club email or use the Contact page.

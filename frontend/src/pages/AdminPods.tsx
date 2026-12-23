@@ -270,32 +270,51 @@ export function AdminPods() {
 
 export function AdminReports() {
   const qc = useQueryClient();
-  const { data: reports } = useQuery({ queryKey: ["admin-reports"], queryFn: () => apiGet<Report[]>("/admin/reports") });
+  const [preview, setPreview] = useState<string | null>(null);
+  const { data: reports, isLoading, isError, refetch } = useQuery({ queryKey: ["admin-reports"], queryFn: () => apiGet<Report[]>("/admin/reports") });
   const resolve = useMutation({
     mutationFn: ({ id, action }: { id: string; action: "dismiss" | "remove_message" }) => apiPost(`/admin/reports/${id}/resolve`, { action }),
-    onSuccess: () => { void qc.invalidateQueries({ queryKey: ["admin-reports"] }); toast.success("Report resolved"); },
+    onSuccess: () => { setPreview(null); toast.success("Report resolved"); },
+    onSettled: () => qc.invalidateQueries({ queryKey: ["admin-reports"] }),
     onError: (e) => toast.error(errorMessage(e)),
   });
   return (
     <div className="grid gap-3">
       <h2 className="text-xl font-semibold text-forest">Reports & moderation</h2>
-      {(reports ?? []).length === 0 && <EmptyState testId="admin-reports-empty">No reports. All quiet on the trail.</EmptyState>}
-      {reports?.map((r) => (
+      {isLoading && <p>Loading reports…</p>}
+      {isError && <p role="alert">Couldn’t load reports. <Button variant="outline" onClick={() => void refetch()}>Try again</Button></p>}
+      {!isError && reports?.length === 0 && <EmptyState testId="admin-reports-empty">No reports. All quiet on the trail.</EmptyState>}
+      {!isError && reports?.map((r) => (
         <Panel key={r.id} testId={`admin-report-${r.id}`}>
           <div className="flex flex-wrap items-center gap-2 text-xs text-sage">
             <span className="font-semibold text-forest">{r.pod_name}</span> · reported by {r.reporter_email} · {ddmm(r.created_at)}
             <span className="ml-auto rounded-full bg-cream px-2 py-0.5 font-semibold text-forest">{r.status}</span>
           </div>
-          <p className="mt-2 text-sm text-forest">
+          {r.message_text && <p className="mt-2 text-sm text-forest">
             <b>{r.message_author}:</b> “{r.message_text}”
-          </p>
+          </p>}
+          {!!r.media_types?.length && (
+            <div className="mt-2">
+              <Button size="sm" variant="outline" aria-expanded={preview === r.id}
+                onClick={() => setPreview(preview === r.id ? null : r.id)}>
+                {preview === r.id ? "Hide" : "Review"} attachments ({r.media_types.length})
+              </Button>
+              {preview === r.id && r.media_types.map((type, index) => {
+                const src = "/api/admin/reports/" + r.id + "/media/" + index;
+                const unavailable = () => toast.error("Attachment unavailable. Refresh the reports before deciding.");
+                return type.startsWith("video/")
+                  ? <video className="mt-2 max-h-80 max-w-full" key={src} controls preload="none" src={src} onError={unavailable} />
+                  : <img className="mt-2 max-h-80 max-w-full" key={src} alt="Reported attachment" src={src} onError={unavailable} />;
+              })}
+            </div>
+          )}
           <p className="mt-1 text-sm text-sage">Reason: {r.reason}</p>
           {r.status === "open" && (
             <div className="mt-3 flex gap-2">
-              <Button size="sm" variant="destructive" onClick={() => resolve.mutate({ id: r.id, action: "remove_message" })} data-testid={`admin-report-remove-${r.id}`}>
+              <Button size="sm" variant="destructive" disabled={resolve.isPending} onClick={() => resolve.mutate({ id: r.id, action: "remove_message" })} data-testid={`admin-report-remove-${r.id}`}>
                 Remove message
               </Button>
-              <Button size="sm" variant="outline" onClick={() => resolve.mutate({ id: r.id, action: "dismiss" })} data-testid={`admin-report-dismiss-${r.id}`}>
+              <Button size="sm" variant="outline" disabled={resolve.isPending} onClick={() => resolve.mutate({ id: r.id, action: "dismiss" })} data-testid={`admin-report-dismiss-${r.id}`}>
                 Dismiss
               </Button>
             </div>

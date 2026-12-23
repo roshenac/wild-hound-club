@@ -9,6 +9,7 @@ import { format } from "date-fns";
 import { CalendarCheck, CalendarPlus, Camera, CheckCircle2, Circle, Clock, LocateFixed, Navigation, ExternalLink, Flag, Heart, MapPin, Mountain, Route, Send, Star, X, Download } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -451,13 +452,32 @@ function PackChat({ pack }: { pack: Pack }) {
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
+  const [reportId, setReportId] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
   const report = useMutation({
-    mutationFn: (id: string) => apiPost(`/packs/${pack.id}/messages/${id}/report`, { reason: "Reported by a pack member" }),
-    onSuccess: () => toast.success("Thanks — the Wild Hound team will review this message"),
+    mutationFn: (id: string) => apiPost(`/packs/${pack.id}/messages/${id}/report`, { reason: reason.trim() }),
+    onSuccess: () => {
+      setReportId(null);
+      setReason("");
+      toast.success("Thanks — the Wild Hound team will review this message");
+    },
     onError: (e) => toast.error(errorMessage(e)),
   });
   return (
     <div className="mt-4" data-testid={`pack-chat-${pack.id}`}>
+      <Dialog open={!!reportId} onOpenChange={(open) => {
+        if (!open && !report.isPending) { setReportId(null); setReason(""); }
+      }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Report a concern</DialogTitle>
+            <DialogDescription>Admins review the message and any photos privately. Your report won’t appear in the pack chat.</DialogDescription>
+          </DialogHeader>
+          <Label htmlFor="pack-report-reason">What concerns you about this message?</Label>
+          <Textarea id="pack-report-reason" maxLength={500} value={reason} disabled={report.isPending} onChange={(e) => setReason(e.target.value)} />
+          <Button disabled={report.isPending || reason.trim().length < 3} onClick={() => reportId && report.mutate(reportId)}>Send report</Button>
+        </DialogContent>
+      </Dialog>
       <h3 className="mb-2 text-sm font-semibold tracking-wide text-sage uppercase">Pack chat</h3>
       <div className="grid max-h-80 gap-2 overflow-y-auto rounded-xl bg-cream/50 p-3">
         {msgs?.length === 0 && <p className="text-sm text-sage">Say hello and suggest a first walk!</p>}
@@ -472,7 +492,7 @@ function PackChat({ pack }: { pack: Pack }) {
             )}
             {m.text && <p className="whitespace-pre-line">{m.text}</p>}
             {!m.is_me && (
-              <button className="mt-1 inline-flex items-center gap-1 text-[11px] text-sage hover:text-brick" onClick={() => window.confirm("Report this message to the Wild Hound team?") && report.mutate(m.id)} data-testid={`pack-report-${m.id}`}>
+              <button className="mt-1 inline-flex items-center gap-1 text-[11px] text-sage hover:text-brick" onClick={() => setReportId(m.id)} data-testid={`pack-report-${m.id}`}>
                 <Flag className="size-3" /> Report
               </button>
             )}

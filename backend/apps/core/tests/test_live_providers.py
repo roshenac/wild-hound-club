@@ -34,7 +34,7 @@ def test_admin_upload_download_delete_through_api_on_s3(client, monkeypatch, fak
     from django.core.files.uploadedfile import SimpleUploadedFile
     monkeypatch.setenv("STORAGE_BACKEND", "s3")
     seed_all()
-    png = b"\x89PNG\r\n\x1a\n" + os.urandom(4096)
+    from apps.core.tests.photos import PNG as png
     r = client.post("/api/admin/files", {"file": SimpleUploadedFile("TEST_live.png", png, content_type="image/png")}, **H("user_admin"))
     assert r.status_code == 201, r.content
     f = r.json()
@@ -68,7 +68,7 @@ def test_dog_and_profile_photos_on_s3(client, monkeypatch, fakes):
     def up(url, data):
         return client.post(url, {"file": SimpleUploadedFile("TEST_live", data, content_type="image/jpeg")}, **H("user_member"))
 
-    jpg, png = b"\xff\xd8\xff\xe0" + os.urandom(4096), b"\x89PNG\r\n\x1a\n" + os.urandom(4096)
+    from apps.core.tests.photos import JPG as jpg, PNG as png
     dog = client.post("/api/dogs", {"name": "TEST_live dog"}, content_type="application/json", **H("user_member")).json()
     url = f"/api/dogs/{dog['id']}/photo"
     assert up(url, jpg).status_code == 200

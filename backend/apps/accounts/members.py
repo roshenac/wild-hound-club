@@ -60,27 +60,12 @@ def shares_pod(user_id: str, dog_id: str) -> bool:
 
 
 # ---------- photos ----------
-def sniff_image(data: bytes) -> str:
-    """Phones often send names without an extension, so the file's own bytes decide the type."""
-    if data[:3] == b"\xff\xd8\xff":
-        return "jpg"
-    if data[:8] == b"\x89PNG\r\n\x1a\n":
-        return "png"
-    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return "webp"
-    if data[4:8] == b"ftyp" and data[8:12] in (b"heic", b"heix", b"mif1", b"msf1", b"hevc", b"heim", b"heis"):
-        return "heic"
-    return ""
-
-
 def read_photo(request, field: str = "file") -> tuple[bytes, str]:
-    data = request.FILES[field].read()
+    from apps.core.photos import clean_photo
+    data = request.FILES[field].read(MAX_PHOTO_BYTES + 1)
     if len(data) > MAX_PHOTO_BYTES:
         raise ApiError(413, "Photo is too large (max 15 MB)")
-    ext = sniff_image(data)
-    if ext not in IMAGE_TYPES:
-        raise ApiError(415, "Please upload a JPG, PNG, WEBP or HEIC photo")
-    return data, ext
+    return clean_photo(data, limit=MAX_PHOTO_BYTES)
 
 
 def _busy(exc: Exception) -> bool:

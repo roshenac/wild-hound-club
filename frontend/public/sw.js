@@ -1,6 +1,6 @@
 /* Wild Hound Club service worker — network first, cached copy when offline. */
-const SHELL = "whc-shell-v2";
-const API = "whc-api-v2";
+const SHELL = "whc-shell-v3";
+const API = "whc-api-v3";
 const PRECACHE = ["/", "/manifest.webmanifest", "/api/brand/logo-192.png", "/api/brand/logo-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -12,7 +12,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => ![SHELL, API].includes(k)).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("whc-") && ![SHELL, API].includes(k)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -27,7 +27,7 @@ function offlineJson() {
 async function networkFirst(request, cacheName, fallbackKey) {
   try {
     const res = await fetch(request);
-    if (res.ok && res.type === "basic") {
+    if (res.ok && !res.redirected && res.type === "basic") {
       const copy = res.clone();
       caches.open(cacheName).then((c) => c.put(fallbackKey || request, copy)).catch(() => undefined);
     }
@@ -50,19 +50,20 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   const p = url.pathname;
-  // Sign-in traffic, large media and downloads always go straight to the network.
-  if (p.startsWith("/api/auth/") || p.includes("/media/") || p.endsWith(".csv") || p.endsWith("/certificate") || p === "/api/guide/download" || p === "/api/me/export") return;
-  if (p.startsWith("/api/brand/")) {
-    event.respondWith(networkFirst(request, SHELL));
-    return;
-  }
+  // Cache only non-personal, explicitly named resources. Do not persist account
+  // responses, admin HTML, signed URLs, checkout redirects or exports.
   if (p.startsWith("/api/")) {
-    event.respondWith(networkFirst(request, API));
+    if (!url.search && (p === "/api/config" || p.startsWith("/api/brand/"))) {
+      event.respondWith(networkFirst(request, API));
+    }
     return;
   }
+  if (url.search || p.startsWith("/django-admin") || p.startsWith("/payment/")) return;
   if (request.mode === "navigate") {
     event.respondWith(networkFirst(request, SHELL, "/"));
     return;
   }
-  event.respondWith(networkFirst(request, SHELL));
+  if (["script", "style", "font", "image", "manifest"].includes(request.destination)) {
+    event.respondWith(networkFirst(request, SHELL));
+  }
 });

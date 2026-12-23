@@ -10,7 +10,7 @@ from apps.data.models import File, PointsEntry, TrainingLog
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fakes")]
 J = "application/json"
-PNG = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 4
+from apps.core.tests.photos import PNG, JPG, picture
 
 
 def body(dog, **kw):
@@ -77,16 +77,17 @@ def test_log_media(client):
     from django.core.files.uploadedfile import SimpleUploadedFile
     up = lambda name, data=PNG: client.post(url, {"file": SimpleUploadedFile(name, data)}, **H("user_member"))  # noqa: E731
     assert up("walk.gif", b"GIF89a").status_code == 415
+    assert up("wrong.jpg", PNG).status_code == 415
     r = up("walk.PNG")
     assert r.status_code == 200 and r.json()["media"][0]["content_type"] == "image/png"
     fid = r.json()["media"][0]["id"]
     got = client.get(f"{url}/{fid}", **H("user_member"))
-    assert (got.status_code, got.content, got["Content-Type"], got["Cache-Control"]) == (200, PNG, "image/png", "private, max-age=3600")
+    assert (got.status_code, got.content, got["Content-Type"], got["Cache-Control"]) == (200, PNG, "image/png", "private, no-store")
     assert client.get(f"{url}/{fid}", **H("user_admin")).status_code == 200
     assert client.get(f"{url}/{fid}", **H("user_other")).json() == {"detail": "Log not found"}
     assert client.get(f"{url}/x", **H("user_member")).json() == {"detail": "File not found"}
     for i in range(5):
-        assert up(f"p{i}.jpg").status_code == 200
+        assert up(f"p{i}.jpg", JPG).status_code == 200
     assert up("seventh.mp4").json() == {"detail": "Up to 6 photos or videos per log"}
     assert File.objects.filter(log_id=log["id"]).count() == 6
     assert client.post(url, {}, **H("user_member")).json()["detail"][0]["loc"] == ["body", "file"]

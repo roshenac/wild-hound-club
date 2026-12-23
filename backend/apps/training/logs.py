@@ -171,9 +171,12 @@ def add_log_media(request, log_id: str):
     ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     if ext not in MEDIA_TYPES:
         raise ApiError(415, "Please add an MP4, MOV or WEBM video, or a JPG/PNG/WEBP photo")
-    data = upload.read()
+    data = upload.read(MAX_VIDEO_BYTES + 1)
     if len(data) > MAX_VIDEO_BYTES:
         raise ApiError(413, "That file is too large (max 50 MB)")
+    if MEDIA_TYPES[ext].startswith("image/"):
+        from apps.core.photos import clean_photo
+        data, ext = clean_photo(data, ext)
     try:
         result = put_object(f"{APP_NAME}/logs/{me['user_id']}/{uuid.uuid4()}.{ext}", data, MEDIA_TYPES[ext])
     except Exception as exc:
@@ -198,7 +201,7 @@ def get_log_media(request, log_id: str, file_id: str):
     except (StorageError, Exception):
         raise ApiError(404, "File unavailable")
     resp = HttpResponse(data, content_type=rec.content_type)
-    resp["Cache-Control"] = "private, max-age=3600"
+    resp["Cache-Control"] = "private, no-store"
     return resp
 
 

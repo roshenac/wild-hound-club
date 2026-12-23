@@ -2,7 +2,7 @@
 # Install: python3.13 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
 # Web framework + API
-django>=5.2.8,<5.3  # 5.2 LTS (to April 2028): runs on the hosting Python 3.11 and on 3.13 (Docker)
+django>=5.2.20,<5.3  # 5.2 LTS (to April 2028): runs on the hosting Python 3.11 and on 3.13 (Docker)
 djangorestframework==3.18.3
 gunicorn>=23.0,<24
 
@@ -27,13 +27,13 @@ boto3>=1.45,<2
 
 # PDFs (certificates, guide)
 reportlab>=4.5,<5
-pypdf>=6.21,<7
+
+
+# Private fields and bounded image decoding (including HEIC)
+cryptography>=51.0.1,<53
+Pillow>=13,<14
+pillow-heif>=1.9,<2
 
 # Configuration
 python-dotenv>=1.2,<2
 tzdata>=2026.6
-
-# Tests
-pytest>=8.4,<9
-pytest-django>=4.14,<5
-pytest-xdist>=3.9,<4

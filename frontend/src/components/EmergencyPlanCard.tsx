@@ -99,6 +99,12 @@ function ShareWalkPlan({ plan }: { plan: EmergencyPlan }) {
 export function EmergencyPlanCard() {
   const qc = useQueryClient();
   const { data, isLoading, isError } = useEmergencyPlan();
+  const [revealed, setRevealed] = useState(false);
+  useEffect(() => {
+    const hide = () => setRevealed(false);
+    document.addEventListener("visibilitychange", hide);
+    return () => document.removeEventListener("visibilitychange", hide);
+  }, []);
   const [editing, setEditing] = useState(false);
   const [f, setF] = useState<EmergencyPlan>(EMPTY);
   useEffect(() => { if (data) setF({ ...EMPTY, ...data }); }, [data]);
@@ -117,7 +123,7 @@ export function EmergencyPlanCard() {
     );
   };
   if (isLoading) return <div className="h-40 animate-pulse rounded-[14px] bg-cream" />;
-  if (isError || !data) return null;
+  if (isError || !data) return <p className="p-3 text-sm text-sage">Connect and reload to access your emergency plan. In an emergency dial 999.</p>;
   const set = (k: keyof EmergencyPlan) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
 
   return (
@@ -126,10 +132,10 @@ export function EmergencyPlanCard() {
         <span className="grid size-9 place-items-center rounded-full bg-brick text-white"><Ambulance className="size-5" /></span>
         <div className="min-w-0 flex-1">
           <h2 className="font-heading text-xl text-forest">Emergency plan</h2>
-          <p className="text-xs text-sage">Saved to your account and kept on this phone, so it still opens with no signal once you've viewed it.</p>
+          <p className="text-xs text-sage">Connect to load your plan. Take a paper copy of essential details before going off signal.</p>
         </div>
         {!editing && (
-          <Button variant="outline" size="sm" onClick={() => setEditing(true)} data-testid="emergency-edit-button">
+          <Button variant="outline" size="sm" onClick={() => { setRevealed(false); setEditing(true); }} data-testid="emergency-edit-button">
             <Pencil className="size-4" /> {empty ? "Fill in" : "Edit"}
           </Button>
         )}
@@ -163,6 +169,10 @@ export function EmergencyPlanCard() {
         </form>
       ) : (
         <div className="mt-4 grid gap-4">
+          <Button variant="outline" size="sm" className="justify-self-start" aria-pressed={revealed} onClick={() => setRevealed(!revealed)}>
+            {revealed ? "Hide emergency details" : "Reveal contacts and walk plan"}
+          </Button>
+          {revealed && <>
           <div className="grid gap-2 sm:grid-cols-2">
             <CallButton who="Local vet" name={data.vet_name} phone={data.vet_phone} icon={Stethoscope} testId="emergency-call-vet" />
             <CallButton who="Emergency contact" name={data.ice_name} phone={data.ice_phone} icon={Phone} testId="emergency-call-ice" />
@@ -177,6 +187,7 @@ export function EmergencyPlanCard() {
             </dl>
           )}
           {data.dog_notes && <p className="rounded-lg bg-cream/60 p-2.5 text-sm text-forest"><b>Dog notes:</b> {data.dog_notes}</p>}
+          </>}
           <ol className="grid gap-1 border-t border-tan/70 pt-3 text-sm text-sage" data-testid="emergency-steps">
             {STEPS.map((s, i) => <li key={s}><b className="text-forest">{i + 1}.</b> {s}</li>)}
           </ol>

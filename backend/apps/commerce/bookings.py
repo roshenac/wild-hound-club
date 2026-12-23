@@ -13,7 +13,7 @@ from django.db.models import Q
 
 from apps.accounts import members as m
 from apps.commerce.mailers import send_booking_confirmation
-from apps.commerce.payments import (award, check_origin, create_session, require_admin_free, require_terms,
+from apps.commerce.payments import (acceptance, award, check_origin, create_session, require_admin_free, require_terms,
                                     stripe_ready, tx_create)
 from apps.core.api import ApiError, api_path, endpoint, row
 from apps.core.notify import notify
@@ -202,10 +202,10 @@ def book(request, event_id: str):
     try:
         session = create_session(kwargs, "calc_only")
     except stripe.StripeError as e:
-        logger.error("booking checkout failed: %s", e)
+        logger.error("booking checkout failed: %s", type(e).__name__)
         release_hold(kind, bid)
         raise ApiError(502, "Checkout couldn't start. Please try again.")
-    tx_create({"session_id": session.id, "user_id": me["user_id"], "kind": kind, "booking_id": bid, "dog_id": dog["id"],
+    tx_create({"meta": {"acceptance": acceptance("booking")}, "session_id": session.id, "user_id": me["user_id"], "kind": kind, "booking_id": bid, "dog_id": dog["id"],
                "description": f"{ev['title']} for {dog['name']}", "amount_cents": amount, "currency": "gbp",
                "status": "initiated", "payment_status": "pending", "fulfilled": False})
     set_booking(bid, session_id=session.id)

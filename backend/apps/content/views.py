@@ -89,6 +89,11 @@ def upload_file(request):
         raise ApiError(413, "Files must be 20 MB or smaller")
     if not data:
         raise ApiError(422, "That file is empty")
+    if ext != "pdf":
+        from apps.core.photos import clean_photo
+        data, ext = clean_photo(data, ext, limit=MAX_FILE_BYTES)
+    elif not data.startswith(b"%PDF-"):
+        raise ApiError(415, "Invalid PDF")
     fid = str(uuid.uuid4())
     path = f"{APP_NAME}/admin/{fid}.{ext}"
     try:

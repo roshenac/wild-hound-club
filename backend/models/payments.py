@@ -1,7 +1,7 @@
 """Payments (Stripe Checkout): membership, single skill unlocks and the merch shop."""
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StrictBool, field_validator
 
 from models.core import UTCDateTime
 
@@ -25,6 +25,8 @@ class CheckoutIn(BaseModel):
     skill_slug: Optional[str] = None
     items: list[CartItem] = Field(default_factory=list, max_length=30)
     terms_version: str = Field("", max_length=20)
+    immediate_service: StrictBool = False
+    digital_consent: StrictBool = False
     admin_free: bool = False  # admins only: skip Stripe and fulfil straight away (testing / comps)
 
 
@@ -34,6 +36,7 @@ class CheckoutOut(BaseModel):
 
 
 class PaymentStatus(BaseModel):
+    confirmation: Optional[str] = None
     session_id: str
     kind: str
     status: str

@@ -20,7 +20,7 @@ case "${1:-combined}" in
     # Development keeps Vite separate for fast frontend hot reload.
     set -- gunicorn config.wsgi --bind 0.0.0.0:8000 \
       --workers "${GUNICORN_WORKERS:-3}" --timeout 120 \
-      --access-logfile - --error-logfile -
+      --access-logfile - --access-logformat '%(m)s %(s)s %(L)s' --error-logfile -
     if [ "${GUNICORN_RELOAD:-0}" = "1" ]; then set -- "$@" --reload; fi
     exec "$@"
     ;;
@@ -34,6 +34,7 @@ case "${1:-combined}" in
   migrate)
     # Safe to run on every start: migrations apply once, the catalogue seed only inserts what is missing.
     python manage.py migrate --noinput
+    python manage.py shell -c "from apps.data.private import verify_key; verify_key()"
     python manage.py seed
     python manage.py collectstatic --noinput --verbosity 0
     ;;

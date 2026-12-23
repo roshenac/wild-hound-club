@@ -8,9 +8,10 @@ import os
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
-from urllib.parse import urlparse
 
 import stripe
+from django.conf import settings
+from django.db import transaction
 from django.db.models import F, Q
 
 from apps.accounts import members as m
@@ -40,7 +41,41 @@ LOOKUP = {"membership": "whc_membership_monthly", "skill_unlock": "whc_skill_unl
 PRICE_PENCE = {"membership": 3500, "skill_unlock": 499}
 MEMBERSHIP_STATUS = {"active": "active", "trialing": "active", "past_due": "past_due", "unpaid": "past_due",
                      "canceled": "cancelled", "incomplete_expired": "expired", "paused": "cancelled"}
-TERMS_VERSION = "2026-12-21"  # = lib/terms.py and frontend/src/pages/Legal.tsx (a test checks they match)
+TERMS_VERSION = "2026-12-23.1"
+IMMEDIATE = {
+    "membership": "I request immediate membership access during the 14-day cancellation period. If I cancel during that period, I may owe a proportionate amount for services provided.",
+    "skill_unlock": "I consent to immediate supply of this digital skill and acknowledge that I lose my 14-day right to cancel once supply begins.",
+}
+PURCHASE_TERMS = {
+    "membership": "Membership renews monthly at £35 until cancelled. Stop renewal in My Account. For cooling-off cancellation within 14 days of joining, contact the club.",
+    "skill_unlock": "One-off skill unlock for one dog. Your statutory rights for faulty digital content are unaffected.",
+    "shop": "For eligible returns, tell us within 14 days of delivery and return goods within 14 days after that. Statutory rights for faulty goods still apply.",
+    "booking": "Cancel at least 48 hours before the start for a full refund. Statutory rights still apply.",
+}
+
+
+def acceptance(kind):
+    return {"terms_version": TERMS_VERSION, "accepted_at": now().isoformat(),
+            "email_confirmation": settings.RECEIPTS_ENABLED,
+            "request": IMMEDIATE.get(kind, ""), "terms": PURCHASE_TERMS[kind],
+            "trader": "Wild Hound Club, 1A Roberton Mains, Dolphinton, EH46 7AB",
+            "contact": "wildhoundclub@hotmail.com"}
+
+
+def purchase_copy(tx):
+    consent = (tx.get("meta") or {}).get("acceptance")
+    if not consent or not tx.get("paid_at"):
+        return None
+    return "\n".join(filter(None, (
+        consent["trader"], consent["contact"], "Order " + str(tx["id"]),
+        tx.get("description") or tx["kind"].replace("_", " ").title(),
+        f'Paid £{tx["amount_paid_cents"] / 100:.2f}' if tx.get("amount_paid_cents") is not None else "",
+        "Paid on " + tx["paid_at"].isoformat(),
+        "Terms " + consent["terms_version"] + " accepted on " + consent["accepted_at"],
+        consent["terms"], consent["request"],
+        "To cancel, contact us with your name, order reference and a clear statement that you wish to cancel.",
+    )))
+
 MAX_AUTO_RETRIES, CLAIM_MINUTES = 12, 5
 COLS = {f.column: f.attname for f in T._meta.concrete_fields}
 
@@ -81,7 +116,7 @@ def sync_catalog_on_startup() -> None:
     try:
         sync_catalog()
     except stripe.StripeError as e:
-        logger.error("Stripe catalog sync failed: %s", e)
+        logger.error("Stripe catalog sync failed: %s", type(e).__name__)
 
 
 def stripe_ready() -> None:
@@ -205,7 +240,8 @@ def fulfil(tx: dict, s: dict) -> None:
         User.objects.filter(user_id=uid).update(
             membership_status=MEMBERSHIP_STATUS.get(facts.get("status") or "active", "active"),
             membership_renews_at=facts.get("renews_at"), stripe_customer_id=s.get("customer"),
-            stripe_subscription_id=s.get("subscription"))
+            stripe_subscription_id=s.get("subscription"), subscription_status=facts.get("status"),
+            membership_cancels_at_period_end=False)
         for dog in m.dogs_of(uid):
             grant_membership(dog)
         notify(uid, "Welcome to Wild Hound Club membership — every skill is now unlocked for your dogs.", "/skills")
@@ -244,9 +280,16 @@ def fulfil(tx: dict, s: dict) -> None:
 
 def mark_paid(s: dict) -> bool:
     """Record a paid checkout and hand over what was bought. Safe to call any number of times."""
-    set_tx(s["id"], only_if_status_in=OPEN, status="completed", payment_status="paid", stripe_customer_id=s.get("customer"),
-           stripe_subscription_id=s.get("subscription"), stripe_payment_intent_id=s.get("payment_intent"),
-           amount_paid_cents=s.get("amount_total"), paid_at=now())
+    # Persist the delivery job with the first paid transition, even if the browser closes.
+    with transaction.atomic():
+        paid_at = now()
+        changed = set_tx(s["id"], only_if_status_in=OPEN, status="completed", payment_status="paid",
+                         stripe_customer_id=s.get("customer"), stripe_subscription_id=s.get("subscription"),
+                         stripe_payment_intent_id=s.get("payment_intent"), amount_paid_cents=s.get("amount_total"),
+                         paid_at=paid_at)
+        if changed:
+            T.objects.filter(session_id=s["id"], admin_free=False, user__isnull=False, receipt_sent=None,
+                             meta__acceptance__email_confirmation=True).update(receipt_due=paid_at)
     return try_fulfil(s)
 
 
@@ -257,7 +300,7 @@ def try_fulfil(s: dict) -> bool:
     try:
         fulfil(tx, s)
     except Exception as exc:
-        logger.exception("fulfilment failed for %s", s["id"])
+        logger.error("fulfilment failed")
         set_tx(s["id"], fulfil_error=True, fulfil_error_message=str(exc)[:300], fulfil_claimed_until=None)
         return False
     set_tx(s["id"], fulfilled=True, fulfil_error=False, fulfil_error_message="", fulfil_claimed_until=None, fulfilled_at=now())
@@ -283,7 +326,7 @@ def retry_stuck_payments() -> int:
         try:
             n += retry_fulfilment(t["session_id"])
         except Exception:
-            logger.exception("fulfilment retry failed for %s", t["session_id"])
+            logger.error("fulfilment retry failed")
     return n
 
 
@@ -295,13 +338,11 @@ def pricing(request):
 
 
 def check_origin(origin_url: str, request) -> str:
-    host = urlparse(origin_url).hostname
-    own = urlparse("//" + (request.META.get("HTTP_HOST") or request.META.get("SERVER_NAME", ""))).hostname  # = request.url.hostname
-    allowed = {own, urlparse(os.environ.get("APP_URL", "")).hostname,
-               (request.META.get("HTTP_X_FORWARDED_HOST") or "").split(",")[0].strip() or None}
-    if not host or host not in allowed:
+    # Never construct payment return links from an untrusted forwarded header.
+    expected = os.environ.get("APP_URL", "").strip().rstrip("/") or request.build_absolute_uri("/").rstrip("/")
+    if origin_url.rstrip("/") != expected:
         raise ApiError(400, "Invalid origin_url")
-    return origin_url.rstrip("/")
+    return expected
 
 
 def require_admin_free(me: dict, admin_free: bool) -> bool:
@@ -339,10 +380,26 @@ def _passed_all_previous(dog_id: str, skills: list[dict], skill: dict) -> bool:
 
 @endpoint("POST", access="member", body=CheckoutIn, response=CheckoutOut)
 def checkout(request):
-    body, me = request.payload, request.member
+    if request.payload.kind == "membership":
+        # Serialise the creation of usable Stripe links with account deletion.
+        with transaction.atomic():
+            user = User.objects.select_for_update().filter(pk=request.member["user_id"], access_state="active",
+                                                           deletion_scheduled_for=None).first()
+            if not user:
+                raise ApiError(409, "Refresh your account before starting checkout.")
+            return _checkout(request, {**request.member, **row(user)})
+    return _checkout(request, request.member)
+
+
+def _checkout(request, me):
+    body = request.payload
     origin = check_origin(body.origin_url, request)
     free = require_admin_free(me, body.admin_free)
     if not free:
+        if body.kind == "membership" and not body.immediate_service:
+            raise ApiError(400, "Please confirm that you want membership to start immediately.")
+        if body.kind == "skill_unlock" and not body.digital_consent:
+            raise ApiError(400, "Please confirm immediate supply and the loss of the right to cancel.")
         require_terms(me, body.terms_version)
         stripe_ready()
     uid = me["user_id"]
@@ -360,7 +417,12 @@ def checkout(request):
             prices = stripe.Price.list(lookup_keys=[LOOKUP[body.kind]], active=True, limit=1, expand=["data.product"]).data
             expected_name = next(entry["name"] for entry in CATALOG
                                  if any(p["lookup_key"] == LOOKUP[body.kind] for p in entry["prices"]))
-            if not prices or prices[0].product.name != expected_name:
+            if (not prices or prices[0].product.name != expected_name
+                    or prices[0].unit_amount != PRICE_PENCE[body.kind] or prices[0].currency != CURRENCY):
+                raise ApiError(503, "This product isn't available right now")
+            recurring = prices[0].recurring
+            if ((body.kind == "membership" and (not recurring or recurring.interval != "month" or recurring.interval_count != 1))
+                    or (body.kind == "skill_unlock" and recurring)):
                 raise ApiError(503, "This product isn't available right now")
             kwargs["line_items"] = [{"price": prices[0].id, "quantity": 1}]
             amount = prices[0].unit_amount or 0
@@ -431,27 +493,28 @@ def checkout(request):
                   description=", ".join(f"{x['quantity']}× {x['name']}" for x in lines))
     if free:
         return admin_fulfil(tx, uid, origin)
+    tx["meta"] = {"acceptance": acceptance(body.kind)}
     kwargs["metadata"] = meta
     try:
         session = create_session(kwargs, tax_mode)
     except stripe.StripeError as e:
-        logger.error("checkout failed: %s", e)
+        logger.error("checkout failed: %s", type(e).__name__)
         raise ApiError(502, "Checkout couldn't start. Please try again.")
     tx_create({**tx, "session_id": session.id, "user_id": uid, "amount_cents": amount, "currency": CURRENCY,
                "status": "initiated", "payment_status": "pending", "fulfilled": False})
     return CheckoutOut(checkout_url=session.url, session_id=session.id)
 
 
-@endpoint("GET", response=PaymentStatus)  # unauthenticated: status fields only
+@endpoint("GET", access="member", response=PaymentStatus)
 def payment_status(request, session_id: str):
     record = tx_get(session_id)
-    if not record:
+    if not record or record.get("user_id") != request.member["user_id"]:
         raise ApiError(404, "Payment not found")
     if record["payment_status"] == "paid" and not record.get("fulfilled"):
         try:
             retry_fulfilment(session_id)  # member is waiting on the success page: try the hand-over again now
         except Exception:
-            logger.exception("status-page fulfilment retry failed for %s", session_id)
+            logger.error("status-page fulfilment retry failed")
     elif record["payment_status"] in OPEN:
         stripe_ready()
         try:
@@ -461,8 +524,23 @@ def payment_status(request, session_id: str):
                 record = tx_get(session_id) or record
         except stripe.StripeError:
             pass
-    return PaymentStatus(session_id=session_id, kind=record.get("kind", ""), status=record["status"],
+    return PaymentStatus(confirmation=purchase_copy(record), session_id=session_id,
+                         kind=record.get("kind", ""), status=record["status"],
                          payment_status=record["payment_status"], fulfilled=bool(record.get("fulfilled")))
+
+
+@endpoint("GET", access="member")
+def purchase_confirmations(request):
+    from django.http import HttpResponse
+    records = T.objects.filter(user_id=request.member["user_id"], paid_at__isnull=False,
+                               meta__has_key="acceptance").order_by("-paid_at")
+    copies = [purchase_copy(row(item)) for item in records.iterator()]
+    if not copies:
+        raise ApiError(404, "No purchase confirmations yet. Only new paid orders are included.")
+    response = HttpResponse("\n\n---\n\n".join(copies), content_type="text/plain; charset=utf-8")
+    response["Content-Disposition"] = 'attachment; filename="wild-hound-confirmations.txt"'
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 @endpoint("GET", access="admin", response=list[StuckPayment])
@@ -502,7 +580,7 @@ def billing_portal(request):
     try:
         s = stripe.billing_portal.Session.create(customer=me["stripe_customer_id"], return_url=f"{origin}/account")
     except stripe.StripeError as e:
-        logger.error("portal failed: %s", e)
+        logger.error("portal failed: %s", type(e).__name__)
         raise ApiError(502, "Billing management isn't available right now")
     return PortalOut(url=s.url)
 
@@ -512,6 +590,8 @@ def sync_subscription(obj: dict) -> None:
     end = obj.get("current_period_end") or ((obj.get("items") or {}).get("data") or [{}])[0].get("current_period_end")
     changes = {"membership_renews_at": datetime.fromtimestamp(end, timezone.utc) if end and status == "active" else None,
                "membership_cancels_at_period_end": bool(obj.get("cancel_at_period_end") and status == "active")}
+    if obj.get("status"):
+        changes["subscription_status"] = obj["status"]
     if status:
         changes["membership_status"] = status
     User.objects.filter(stripe_subscription_id=obj["id"]).update(**changes)
@@ -594,6 +674,7 @@ def stripe_webhook(request):
 
 urlpatterns = [
     api_path("payments/pricing", pricing),
+    api_path("payments/confirmations", purchase_confirmations),
     api_path("admin/shortcuts/end-membership", admin_end_membership),
     api_path("payments/checkout", checkout),
     api_path("payments/status/<str:session_id>", payment_status),

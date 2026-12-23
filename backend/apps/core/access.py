@@ -71,6 +71,44 @@ def current_member(request) -> dict:
     return {**member, "env": env, "role": effective_role(member["role"])}
 
 
+def require_recent_login(request):
+    stamp = request.session.get("whc_verified_at")
+    if type(stamp) not in (int, float) or not -30 <= timezone.now().timestamp() - stamp <= 600:
+        raise ApiError(428, "Confirm your identity with Authentik and try again.")
+
+
+@transaction.atomic
+def change_role(request, user_id, role):
+    from django.contrib.auth import get_user_model
+    require_recent_login(request)
+    if role not in ROLES:
+        raise ApiError(403, "Not allowed")
+    # Lock admins in a consistent order, including the actor, before changing privileges.
+    admins = list(User.objects.select_for_update().filter(env=env_name(), role="admin", access_state="active",
+                  deletion_scheduled_for=None).order_by("pk").values_list("pk", flat=True))
+    if request.user.username not in admins:
+        raise ApiError(403, "Not allowed")
+    target = User.objects.select_for_update().filter(pk=user_id, env=env_name()).first()
+    if not target:
+        raise ApiError(404, "Not found")
+    if target.access_state != "active" or target.deletion_scheduled_for:
+        raise ApiError(409, "Restore account access before changing roles.")
+    if target.role == role:
+        return
+    if user_id in admins and len(admins) == 1:
+        raise ApiError(409, "Keep at least one admin")
+    auth = get_user_model().objects.select_for_update().filter(username=user_id, is_active=True).first()
+    if not auth:
+        raise ApiError(409, "Check the linked sign-in account before changing roles.")
+    target.role = role
+    target.save(update_fields=["role"])
+    # Rotate the session hash on both promotion and demotion. Staff flags are
+    # granted separately when a newly signed-in admin opens Django admin.
+    auth.set_unusable_password()
+    auth.is_staff = auth.is_superuser = False
+    auth.save(update_fields=["password", "is_staff", "is_superuser"])
+
+
 def resolve_access(request, access: str):
     if access == "public":
         return None
@@ -84,5 +122,9 @@ def resolve_access(request, access: str):
     if access == "admin":
         if member["role"] not in ("admin",):
             raise ApiError(403, "Not allowed")
+        path = request.path.rstrip("/")
+        if request.method != "GET" and (path.startswith("/api/admin/registration-requests/")
+                                         or path.startswith("/api/admin/members/")):
+            require_recent_login(request)
         return member
     raise ValueError(f"unknown access level {access!r}")

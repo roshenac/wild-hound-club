@@ -309,6 +309,7 @@ export interface Report {
   reason: string;
   message_text: string;
   message_author: string;
+  media_types: string[];
   status: "open" | "dismissed" | "removed";
   created_at: string;
 }
@@ -536,6 +537,7 @@ export interface CheckoutOut {
 }
 
 export interface PaymentStatus {
+  confirmation?: string | null;
   session_id: string;
   kind: string;
   status: string;

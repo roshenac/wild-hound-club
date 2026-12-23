@@ -1,3 +1,4 @@
+import { accountError } from "@/components/DataDownload";
 import { MemberControls, accessLabel } from "@/components/MemberControls";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
@@ -118,7 +119,7 @@ export default function Admin() {
       void qc.invalidateQueries({ queryKey: ["admin-members"] });
       toast.success("Role updated");
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: accountError,
   });
 
   if (!meLoading && me && !isAdmin) return <Navigate to="/" replace />;
@@ -232,7 +233,10 @@ export default function Admin() {
                   </TableCell>
                   <TableCell>{m.dog_count}</TableCell>
                   <TableCell>
-                    <Select disabled={m.access_state !== "active"} value={m.role} onValueChange={(v: string) => setRole.mutate({ id: m.user_id, role: v })}>
+                    <Select disabled={m.access_state !== "active" || !!m.deletion_scheduled_for || setRole.isPending} value={m.role} onValueChange={(v: string) => {
+                      if (v !== m.role && window.confirm(`Change ${m.email} to ${v}? This will sign them out of Wild Hound on all devices.`))
+                        setRole.mutate({ id: m.user_id, role: v });
+                    }}>
                       <SelectTrigger size="sm" className="w-28" data-testid={`admin-member-role-${m.user_id}`}>
                         <SelectValue>{(v) => (v === "admin" ? "Admin" : "Member")}</SelectValue>
                       </SelectTrigger>

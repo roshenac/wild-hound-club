@@ -177,6 +177,7 @@ class Report(BaseModel):
     reason: str
     message_text: str = ""
     message_author: str = ""
+    media_types: list[str] = Field(default_factory=list)
     status: Literal["open", "dismissed", "removed"]
     created_at: UTCDateTime
 

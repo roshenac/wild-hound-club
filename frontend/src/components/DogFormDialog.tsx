@@ -27,12 +27,14 @@ export function DogFormDialog({ open, onOpenChange, dog }: { open: boolean; onOp
   const [photoVersion, setPhotoVersion] = useState(0);
   const EMPTY_H: Required<MedicalCardIn> = { microchip: "", owner_phone: "", insurer: "", policy_no: "", allergies: "", medication: "", conditions: "", vet_name: "", vet_phone: "" };
   const [health, setHealth] = useState<Required<MedicalCardIn>>(EMPTY_H);
+  const [showHealth, setShowHealth] = useState(false);
+  useEffect(() => { setShowHealth(false); setHealthDirty(false); setHealth(EMPTY_H); }, [open, dog?.id]);
   const [healthDirty, setHealthDirty] = useState(false);
   const { data: card } = useQuery({ queryKey: ["medical-card", dog?.id], queryFn: () => apiGetHealth<MedicalCardOut>(`/guide/medical-card/${dog!.id}`), enabled: open && !!dog });
   useEffect(() => {
-    if (card && !healthDirty) setHealth({ microchip: card.microchip, owner_phone: card.owner_phone, insurer: card.insurer, policy_no: card.policy_no,
+    if (open && card && !healthDirty) setHealth({ microchip: card.microchip, owner_phone: card.owner_phone, insurer: card.insurer, policy_no: card.policy_no,
       allergies: card.allergies, medication: card.medication, conditions: card.conditions, vet_name: card.vet_name, vet_phone: card.vet_phone });
-  }, [card, healthDirty]);
+  }, [open, card, healthDirty]);
   const setH = (k: keyof MedicalCardIn) => (e: React.ChangeEvent<HTMLInputElement>) => { setHealthDirty(true); setHealth({ ...health, [k]: e.target.value }); };
   const preview = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
   useEffect(() => () => {
@@ -124,16 +126,24 @@ export function DogFormDialog({ open, onOpenChange, dog }: { open: boolean; onOp
             <Label htmlFor="dog-dob">Date of birth</Label>
             <Input id="dog-dob" type="date" value={dob} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setDob(e.target.value)} data-testid="dog-form-dob-input" />
           </div>
-          <details className="group rounded-xl border border-tan p-3" data-testid="dog-form-health-section">
+          <details className="group rounded-xl border border-tan p-3" data-testid="dog-form-health-section"
+            onToggle={e => { if (!e.currentTarget.open) setShowHealth(false); }}>
             <summary className="cursor-pointer list-none text-sm font-semibold text-forest">
               Health, vet &amp; insurance <span className="font-normal text-sage">(optional · used on the medical card and emergency plan)</span>
             </summary>
+            {dog && !card && <p>Connect to load and edit health details.</p>}
+            <fieldset disabled={!!dog && !card}>
+            <Button type="button" variant="outline" size="sm" className="mt-3" aria-pressed={showHealth}
+              onClick={() => setShowHealth(!showHealth)}>{showHealth ? "Hide numbers" : "Reveal numbers"}</Button>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               {([["microchip", "Microchip number"], ["owner_phone", "Owner phone (if found)"], ["vet_name", "Vet practice"], ["vet_phone", "Vet phone"],
                 ["insurer", "Insurer"], ["policy_no", "Policy number"], ["allergies", "Allergies"], ["medication", "Medication"]] as [keyof MedicalCardIn, string][]).map(([k, label]) => (
                 <div key={k} className="grid min-w-0 gap-1.5">
                   <Label htmlFor={`dog-h-${k}`}>{label}</Label>
-                  <Input id={`dog-h-${k}`} type={k.endsWith("phone") ? "tel" : "text"} maxLength={200} value={health[k] ?? ""} onChange={setH(k)} data-testid={`dog-form-${k}`} />
+                  {!showHealth && (k.endsWith("phone") || k === "microchip" || k === "policy_no") ?
+                    <Input id={`dog-h-${k}`} readOnly value={health[k] ? "••••••" : ""} placeholder="Reveal to edit" onClick={() => setShowHealth(true)} /> :
+                  <Input id={`dog-h-${k}`} autoComplete="off" type={k.endsWith("phone") ? "tel" : "text"}
+                    maxLength={200} value={health[k] ?? ""} onChange={setH(k)} data-testid={`dog-form-${k}`} />}
                 </div>
               ))}
               <div className="grid gap-1.5 sm:col-span-2">
@@ -142,6 +152,7 @@ export function DogFormDialog({ open, onOpenChange, dog }: { open: boolean; onOp
               </div>
               <p className="text-xs text-sage sm:col-span-2">Vet details are shared by all your dogs and your emergency plan.</p>
             </div>
+            </fieldset>
           </details>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} data-testid="dog-form-cancel-button">

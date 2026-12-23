@@ -21,7 +21,9 @@ def H(sub: str) -> dict:
     User.objects.get_or_create(user_id=sub, defaults={"email": email, "first_name": "Ann", "last_name": "T",
                                                       "phone": "", "country": "United Kingdom", "role": role,
                                                       "env": "selfhosted", "membership_status": "none"})
+    from django.utils import timezone
     session = SessionStore()
+    session["whc_verified_at"] = int(timezone.now().timestamp())
     session["_auth_user_id"] = str(auth.pk)
     session["_auth_user_backend"] = "django.contrib.auth.backends.ModelBackend"
     session["_auth_user_hash"] = auth.get_session_auth_hash()
@@ -104,7 +106,7 @@ def test_rate_limit_memory_and_redis(client, monkeypatch):
 @pytest.mark.django_db
 def test_admin_file_upload_download_delete_local_storage(client):
     seed_all()
-    png = b"\x89PNG\r\n\x1a\n" + b"0" * 100
+    from apps.core.tests.photos import PNG as png
     from django.core.files.uploadedfile import SimpleUploadedFile
     r = client.post("/api/admin/files", {"file": SimpleUploadedFile("Guide.png", png, content_type="image/png")}, **H("user_admin"))
     assert r.status_code == 201, r.content

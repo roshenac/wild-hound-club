@@ -81,6 +81,8 @@ def check_rate(request) -> int:
     rules = [GLOBAL]
     if path.startswith("/api/auth/") and method == "POST":
         rules.append(AUTH)
+    if method == "POST" and path.startswith("/api/admin/registration-requests/") and path.rstrip("/").endswith("/approve"):
+        rules.append(("invitations", 30, 600))
     if method in ("POST", "PUT", "PATCH", "DELETE"):
         rules.append(WRITES)
         if method == "POST" and path.rstrip("/").endswith(UPLOAD_SUFFIXES):
@@ -127,6 +129,8 @@ class ApiMiddleware:
             resp["Cache-Control"] = "no-store"
         else:
             resp = self.get_response(request)
+            from apps.core.audit import audit_request
+            audit_request(request, resp)
         for h, v in (("X-Content-Type-Options", "nosniff"), ("X-Frame-Options", "DENY"),
                      ("Referrer-Policy", "strict-origin-when-cross-origin"),
                      ("Permissions-Policy", "camera=(), microphone=(), geolocation=(self), payment=(self)"),

@@ -58,7 +58,7 @@ jobs:
             pgdata:
             redisdata:
           EOF
-          docker build -t wildhound:ci .
+          docker build --target test -t wildhound:ci .
           docker compose -f compose.ci.yml up -d --wait --wait-timeout 240
           curl -fsS http://127.0.0.1:8080/ | grep -qi '<html'
           curl -fsS -H 'Host: club.example.com' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8080/api/config > /dev/null

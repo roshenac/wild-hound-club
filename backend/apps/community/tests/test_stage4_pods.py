@@ -95,12 +95,12 @@ def test_pod_chat_media_report_and_bell(client):
     assert r.status_code == 201 and (r.json()["text"], r.json()["author_name"], r.json()["is_me"]) == ("Hello", "Ann", True)
     assert client.post(url + "/messages", {"text": "hi"}, content_type=J, **H("user_admin")).json() == {"detail": "Pod not found"}
     assert client.get(url + "/messages", **H("user_other")).status_code == 404
-    png = b"\x89PNG\r\n\x1a\n" + bytes(range(64))
+    from apps.core.tests.photos import PNG as png
     assert client.post(url + "/messages/media", {"file": SimpleUploadedFile("a.gif", b"GIF89a")}, **H("user_member")).status_code == 415
     r = client.post(url + "/messages/media", {"file": SimpleUploadedFile("walk.png", png), "text": " look "}, **H("user_member"))
     assert r.status_code == 201 and (r.json()["text"], r.json()["media_type"]) == ("look", "image/png")
     got = client.get(f"{url}/media/{r.json()['media_id']}", **H("user_admin"))
-    assert (got.status_code, got.content, got["Cache-Control"]) == (200, png, "private, max-age=3600")
+    assert (got.status_code, got.content, got["Cache-Control"]) == (200, png, "private, no-store")
     assert [x["text"] for x in client.get(url + "/messages", **H("user_member")).json()] == ["Hello", "look"]
     first = client.get(url + "/messages", **H("user_member")).json()[0]["id"]
     assert client.post(f"{url}/messages/{first}/report", {"reason": " rude "}, content_type=J, **H("user_member")).json() == {"ok": True}
@@ -109,6 +109,23 @@ def test_pod_chat_media_report_and_bell(client):
     assert [n["read"] for n in client.get("/api/notifications", **H("user_member")).json()] == [False, False]
     assert client.post("/api/notifications/read-all", **H("user_member")).status_code == 204
     assert {n["read"] for n in client.get("/api/notifications", **H("user_member")).json()} == {True}
+    report_url = f"{url}/messages/{r.json()['id']}/report"
+    assert client.post(report_url, {"reason": "   "}, content_type=J, **H("user_member")).status_code == 422
+    for _ in range(2):
+        assert client.post(report_url, {"reason": "photo concern"}, content_type=J, **H("user_member")).status_code == 201
+    rep = Report.objects.get(target_id=r.json()["id"])
+    review = f"/api/admin/reports/{rep.id}"
+    assert client.get(review + "/media/0", **H("user_member")).status_code == 403
+    preview = client.get(review + "/media/0", **H("user_admin"))
+    assert preview.content == png and preview["Cache-Control"] == "private, no-store"
+    assert client.post(review + "/resolve", {"action": "remove_message"}, content_type=J, **H("user_admin")).status_code == 204
+    assert client.post(review + "/resolve", {"action": "dismiss"}, content_type=J, **H("user_admin")).status_code == 409
+    assert client.get(review + "/media/0", **H("user_admin")).status_code == 404
+    assert client.get(f"{url}/media/{r.json()['media_id']}", **H("user_member")).status_code == 404
+    assert N.objects.filter(user_id="user_member", text__contains="removed the message").count() == 1
+    from apps.data.models import AccountAccess
+    assert AccountAccess.objects.filter(event="moderation.remove_message.post", target=str(rep.id), status=204).exists()
+
 
 
 def test_pod_admin_and_moderation(client):

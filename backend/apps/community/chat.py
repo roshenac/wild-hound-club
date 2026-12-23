@@ -7,11 +7,12 @@ from datetime import datetime, timezone
 from django.http import HttpResponse
 
 from apps.accounts import members as m
+from apps.community.moderation import submit_report
 from apps.core.api import ApiError, api_path, endpoint, row
 from apps.core.notify import first_name
 from apps.core.storage import APP_NAME, get_object, put_object
 from apps.community.pods import _require_my_membership, pod_for_member, users_by_id
-from apps.data.models import File, Notification as NotificationRow, PodMessage as MessageRow, Report
+from apps.data.models import File, Notification as NotificationRow, PodMessage as MessageRow
 from apps.training.logs import MAX_VIDEO_BYTES, MEDIA_TYPES
 from models.pods import MessageIn, Notification, PodMessage, ReportIn
 
@@ -55,9 +56,12 @@ def post_media(request, pod_id: str):
     ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     if ext not in MEDIA_TYPES:
         raise ApiError(415, "Please share an MP4, MOV or WEBM video, or a JPG/PNG/WEBP photo")
-    data = upload.read()
+    data = upload.read(MAX_VIDEO_BYTES + 1)
     if len(data) > MAX_VIDEO_BYTES:
         raise ApiError(413, "That file is too large (max 50 MB). Try a shorter clip.")
+    if MEDIA_TYPES[ext].startswith("image/"):
+        from apps.core.photos import clean_photo
+        data, ext = clean_photo(data, ext)
     try:
         result = put_object(f"{APP_NAME}/pods/{pod_id}/{uuid.uuid4()}.{ext}", data, MEDIA_TYPES[ext])
     except Exception as exc:
@@ -76,14 +80,14 @@ def post_media(request, pod_id: str):
 def get_media(request, pod_id: str, file_id: str):
     pod_for_member(pod_id, request.member)
     rec = File.objects.filter(id=file_id, pod_id=pod_id, is_deleted=False).first() if m.is_uuid(file_id) else None
-    if rec is None:
+    if rec is None or not MessageRow.objects.filter(pod_id=pod_id, media_id=rec.id, is_deleted=False).exists():
         raise ApiError(404, "File not found")
     try:
         data, _ = get_object(rec.storage_path)
     except Exception:
         raise ApiError(404, "File unavailable")
     resp = HttpResponse(data, content_type=rec.content_type)
-    resp["Cache-Control"] = "private, max-age=3600"
+    resp["Cache-Control"] = "private, no-store"
     return resp
 
 
@@ -91,11 +95,7 @@ def get_media(request, pod_id: str, file_id: str):
 def report_message(request, pod_id: str, message_id: str):
     me = request.member
     pod_for_member(pod_id, me)
-    if not (m.is_uuid(message_id) and MessageRow.objects.filter(id=message_id, pod_id=pod_id, is_deleted=False).exists()):
-        raise ApiError(404, "Message not found")
-    Report.objects.create(kind="pod_message", target_id=message_id, pod_id=pod_id, reporter_id=me["user_id"],
-                          reason=request.payload.reason.strip(), status="open")
-    return {"ok": True}
+    return submit_report(request, "pod_message", pod_id, message_id)
 
 
 @endpoint("GET", access="member", response=list[Notification])

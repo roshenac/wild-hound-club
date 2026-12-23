@@ -4,11 +4,19 @@ Stage 6 job cut-over moves it to Celery, so it never runs twice."""
 import uuid
 from datetime import datetime, timezone
 
+from django.db import transaction
+from django.db.models import Case, When, F
+from django.http import HttpResponse
+
+from apps.community.moderation import target
+from apps.core.storage import get_object
+from apps.data.models import File, PackMessagePhoto
+from apps.training.logs import MEDIA_TYPES
 from apps.accounts import members as m
 from apps.core.api import ApiError, api_path, endpoint, row
 from apps.core.notify import first_name, notify
 from apps.community.pods import active_members, add_member, get_pod, get_pod_detail, set_membership, summary, timing
-from apps.data.models import Pack, PackMessage, Pod, PodMember, PodMessage, Report as ReportRow, User
+from apps.data.models import Pack, Pod, PodMember, Report as ReportRow, User
 from apps.training.catalogue import get_skill
 from models.pods import AssignIn, PodDetail, PodIn, PodSummary, Report, ResolveIn
 
@@ -98,32 +106,80 @@ def _one(model, pk, **filters):
 
 def _report_target(rep: dict) -> tuple[dict, dict]:
     """(message, pod-or-pack) a report points at."""
-    if rep.get("kind") == "pack_message":
-        return _one(PackMessage, rep["target_id"]), _one(Pack, rep["pod_id"])
-    return _one(PodMessage, rep["target_id"]), _one(Pod, rep["pod_id"])
+    msg = target(rep["kind"], rep["pod_id"], rep["target_id"]).first()
+    group = Pack if rep["kind"] == "pack_message" else Pod
+    return row(msg) if msg else {}, _one(group, rep["pod_id"])
+
+
+def _attachments(rep, msg):
+    if rep["status"] != "open" or not msg or msg["is_deleted"]:
+        return []
+    if rep["kind"] == "pack_message":
+        files = PackMessagePhoto.objects.filter(message_id=msg["id"]).order_by("position", "id").values_list("path", "content_type")
+    elif msg.get("media_id"):
+        files = File.objects.filter(id=msg["media_id"], pod_id=rep["pod_id"], owner_id=msg["user_id"],
+                                    is_deleted=False, purged=False).values_list("storage_path", "content_type")
+    else:
+        return []
+    return [(path, mime) for path, mime in files if mime in MEDIA_TYPES.values()]
+
+
+@endpoint("GET", access="admin")
+def reported_media(request, report_id: str, position: int):
+    rep = _one(ReportRow, report_id, status="open")
+    files = _attachments(rep, _report_target(rep)[0]) if rep else []
+    if not 0 <= position < len(files):
+        raise ApiError(404, "Attachment unavailable")
+    path, mime = files[position]
+    try:
+        data, _ = get_object(path)
+    except Exception:
+        raise ApiError(404, "Attachment unavailable")
+    return HttpResponse(data, content_type=mime, headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
 
 
 @endpoint("GET", access="admin", response=list[Report])
 def list_reports(request):
     out = []
-    for d in [row(x) for x in ReportRow.objects.order_by("-created_at")[:500]]:
+    queue = ReportRow.objects.order_by(Case(When(status="open", then=0), default=1),
+                                       Case(When(status="open", then=F("created_at"))), "-created_at", "id")
+    for report in queue[:500]:
+        d = row(report)
         msg, group = _report_target(d)
         rep = User.objects.filter(user_id=d["reporter_id"]).values("email").first() or {}
         author = User.objects.filter(user_id=msg.get("user_id")).values("first_name", "email").first() if msg else None
         out.append(Report(**d, pod_name=group.get("name", ""), reporter_email=rep.get("email", ""),
-                          message_text=msg.get("text", "") or ("[media]" if msg.get("media_id") else ""),
+                          media_types=[mime for _, mime in _attachments(d, msg)],
+                          message_text=msg.get("text", "") if d["status"] == "open" else "",
                           message_author=first_name(author) if author else ""))
     return out
 
 
 @endpoint("POST", access="admin", body=ResolveIn, status=204, bare_204=True)
+@transaction.atomic
 def resolve_report(request, report_id: str):
     rep = _one(ReportRow, report_id)
     if not rep:
         raise ApiError(404, "Report not found")
-    if request.payload.action == "remove_message":
-        (PackMessage if rep.get("kind") == "pack_message" else PodMessage).objects.filter(id=rep["target_id"]).update(is_deleted=True)
-    ReportRow.objects.filter(id=report_id).update(status="removed" if request.payload.action == "remove_message" else "dismissed")
+    msg = target(rep["kind"], rep["pod_id"], rep["target_id"]).select_for_update().first()
+    pending = ReportRow.objects.select_for_update().filter(kind=rep["kind"], pod_id=rep["pod_id"],
+                                                            target_id=rep["target_id"], status="open")
+    remove = request.payload.action == "remove_message"
+    if not remove:
+        pending = pending.filter(id=report_id)
+    entries = list(pending.order_by("id").values_list("id", "reporter_id"))
+    if not any(rid == rep["id"] for rid, _ in entries):
+        raise ApiError(409, "This report has already been reviewed.")
+    if remove:
+        if not msg:
+            raise ApiError(409, "Message unavailable. You can dismiss this report.")
+        msg.is_deleted = True
+        msg.save(update_fields=["is_deleted"])
+    request._request.moderation_action = request.payload.action
+    pending.update(status="removed" if remove else "dismissed")
+    outcome = "removed the message" if remove else "closed it without removing the message"
+    for uid in {uid for _, uid in entries}:
+        notify(uid, f"We reviewed your report and {outcome}.")
 
 
 urlpatterns = [
@@ -133,5 +189,6 @@ urlpatterns = [
     api_path("admin/pods/<str:pod_id>/members", assign_member),
     api_path("admin/pods/<str:pod_id>/members/<str:user_id>", remove_member),
     api_path("admin/reports", list_reports),
+    api_path("admin/reports/<str:report_id>/media/<int:position>", reported_media),
     api_path("admin/reports/<str:report_id>/resolve", resolve_report),
 ]

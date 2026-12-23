@@ -271,7 +271,8 @@ def test_calendar_file_and_walk_photos(client):
     from django.core.files.uploadedfile import SimpleUploadedFile
 
     def img(n=1, kind="image/png"):
-        return [SimpleUploadedFile(f"p{i}.png", b"\x89PNG\r\n\x1a\n" + b"0" * 20, content_type=kind) for i in range(n)]
+        from apps.core.tests.photos import PNG
+        return [SimpleUploadedFile(f"p{i}.png", PNG, content_type=kind) for i in range(n)]
     purl = f"/api/packs/{pid}/photos"
     assert client.post(purl, {"files": img(5)}, **H("user_member")).json() == {"detail": "Share between 1 and 4 photos at a time"}
     assert client.post(purl, {"files": img(1, "image/gif")}, **H("user_member")).json() == {"detail": "Photos must be JPG, PNG, WebP or HEIC"}
@@ -286,6 +287,20 @@ def test_calendar_file_and_walk_photos(client):
     assert got.status_code == 200 and got["Content-Type"] == "image/png" and got.content.startswith(b"\x89PNG")
     assert client.get(f"{purl}/{msg['photo_ids'][0]}", **H("user_third")).json() == {"detail": "Pack not found"}
     assert client.get(f"{purl}/{msg['id']}", **H("user_other")).json() == {"detail": "Photo not found"}
+    signin(client, "user_admin")
+    report_url = f"/api/packs/{pid}/messages/{msg['id']}/report"
+    for who in ["user_other", "user_member"]:
+        assert client.post(report_url, {"reason": "photo privacy"}, content_type=J, **H(who)).status_code == 201
+    reports = client.get("/api/admin/reports", **H("user_admin")).json()
+    assert reports[0]["media_types"] == ["image/png", "image/png"]
+    review = "/api/admin/reports/" + reports[0]["id"]
+    assert client.get(review + "/media/1", **H("user_admin")).content.startswith(b"\x89PNG")
+    assert client.get(review + "/media/2", **H("user_admin")).status_code == 404
+    assert client.post(review + "/resolve", {"action": "remove_message"}, content_type=J, **H("user_admin")).status_code == 204
+    assert client.post(report_url, {"reason": "photo privacy"}, content_type=J, **H("user_other")).status_code == 404
+    assert client.get(f"{purl}/{msg['photo_ids'][0]}", **H("user_other")).status_code == 404
+    assert [r["status"] for r in client.get("/api/admin/reports", **H("user_admin")).json()] == ["removed", "removed"]
+
 
 
 # ---------- weather ----------

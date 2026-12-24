@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { ApiError, apiPost } from "@/lib/api";
 
 const AUTH_ERRORS: Record<string, string> = {
+  not_wildhound_member: "This email isn't registered with Wild Hound Club. Submit a registration request first.",
   email_not_registered: "This email isn't registered with Wild Hound Club. Submit a registration request first.",
   registration_not_approved: "Your registration is still awaiting admin approval.",
   account_needs_admin_help: "Please contact the club team to link your account.",

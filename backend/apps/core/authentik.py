@@ -198,7 +198,7 @@ def login_start(request):
             logger.error("Authentik membership check failed: %s", exc.__class__.__name__)
             return HttpResponseRedirect(_frontend_url("/sign-in", auth_error="unavailable"))
         if not registered:
-            return HttpResponseRedirect(_frontend_url("/sign-in", auth_error="email_not_registered"))
+            return HttpResponseRedirect(_frontend_url("/sign-in", auth_error="not_wildhound_member"))
     try:
         config, metadata = _discovery()
     except Exception as exc:

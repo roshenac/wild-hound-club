@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { ApiError, apiPost } from "@/lib/api";
 
 const AUTH_ERRORS: Record<string, string> = {
+  email_not_registered: "This email isn't registered with Wild Hound Club. Submit a registration request first.",
   registration_not_approved: "Your registration is still awaiting admin approval.",
   account_needs_admin_help: "Please contact the club team to link your account.",
   account_disabled: "This account is disabled. Please contact the club team.",
@@ -51,7 +52,7 @@ function AuthForm({ mode, closed = false }: { mode: "sign-in" | "sign-up"; close
       if (!signingUp) {
         const redirect = params.get("redirect_url");
         const safeRedirect = redirect?.startsWith("/") && !redirect.startsWith("//") ? redirect : "/";
-        window.location.assign(`/api/auth/login?redirect_url=${encodeURIComponent(safeRedirect)}`);
+        window.location.assign(`/api/auth/login?email=${encodeURIComponent(email)}&redirect_url=${encodeURIComponent(safeRedirect)}`);
         return;
       }
       if (signingUp) {
@@ -69,7 +70,7 @@ function AuthForm({ mode, closed = false }: { mode: "sign-in" | "sign-up"; close
     <h2 className="mb-5 font-heading text-2xl text-forest">{signingUp ? "Join the pack" : "Welcome back"}</h2>
     <form className="grid gap-4" onSubmit={submit}>
       {signingUp && <div className="grid grid-cols-2 gap-3"><div className="grid gap-1.5"><Label htmlFor="auth-first">First name</Label><Input id="auth-first" value={first} onChange={e => setFirst(e.target.value)} maxLength={60} required /></div><div className="grid gap-1.5"><Label htmlFor="auth-last">Last name</Label><Input id="auth-last" value={last} onChange={e => setLast(e.target.value)} maxLength={60} /></div></div>}
-      {signingUp && <div className="grid gap-1.5"><Label htmlFor="auth-email">Email</Label><Input id="auth-email" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required /></div>}
+      <div className="grid gap-1.5"><Label htmlFor="auth-email">Email</Label><Input id="auth-email" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required /></div>
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
       {!signingUp && params.get("auth_error") && <p className="text-sm text-destructive" role="alert">{AUTH_ERRORS[params.get("auth_error")!] || "Sign-in could not be completed. Please try again."}</p>}
       <Button type="submit" disabled={busy}>{busy ? "Please wait…" : signingUp ? "Send registration request" : "Continue with Authentik"}</Button>

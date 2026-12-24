@@ -156,6 +156,13 @@ def _frontend_url(path="/sign-in", **params):
 
 @require_GET
 def login_start(request):
+    email = request.GET.get("email", "").strip().lower()
+    admins = {value.strip().lower() for value in os.environ.get("ADMIN_EMAIL", "").split(",") if value.strip()}
+    registered = (email and (email in admins or
+                  RegistrationRequest.objects.filter(email__iexact=email, status="approved").exists() or
+                  User.objects.filter(email__iexact=email, access_state="active").exists()))
+    if not registered:
+        return HttpResponseRedirect(_frontend_url("/sign-in", auth_error="email_not_registered"))
     try:
         config, metadata = _discovery()
     except Exception as exc:

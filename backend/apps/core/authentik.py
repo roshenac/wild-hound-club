@@ -85,6 +85,21 @@ def add_existing_user_to_members_group(email: str) -> bool:
     return True
 
 
+def is_existing_user_in_members_group(email: str) -> bool:
+    group_id = os.environ.get("AUTHENTIK_MEMBERS_GROUP_ID", "9a0b62d8-38d1-444b-b0b5-7084d10bd3df").strip()
+    uuid.UUID(group_id)
+    base, headers = authentik_api()
+    response = httpx.get(base + "core/users/", params={"search": email}, headers=headers, timeout=15)
+    response.raise_for_status()
+    matches = [user for user in response.json().get("results", [])
+               if str(user.get("email", "")).strip().lower() == email.lower()]
+    if len(matches) != 1:
+        return False
+    response = httpx.get(base + f"core/groups/{group_id}/", headers=headers, timeout=15)
+    response.raise_for_status()
+    return int(matches[0]["pk"]) in {int(user_id) for user_id in response.json().get("users", [])}
+
+
 class InvitationAccessDenied(Exception):
     """A forbidden DELETE cannot distinguish a consumed invitation from a live one."""
 
@@ -177,10 +192,11 @@ def _frontend_url(path="/sign-in", **params):
 def login_start(request):
     if request.GET.get("reauth") != "1":
         email = request.GET.get("email", "").strip().lower()
-        admins = {value.strip().lower() for value in os.environ.get("ADMIN_EMAIL", "").split(",") if value.strip()}
-        registered = (email and (email in admins or
-                      RegistrationRequest.objects.filter(email__iexact=email, status="approved").exists() or
-                      User.objects.filter(email__iexact=email, access_state="active").exists()))
+        try:
+            registered = bool(email) and is_existing_user_in_members_group(email)
+        except Exception as exc:
+            logger.error("Authentik membership check failed: %s", exc.__class__.__name__)
+            return HttpResponseRedirect(_frontend_url("/sign-in", auth_error="unavailable"))
         if not registered:
             return HttpResponseRedirect(_frontend_url("/sign-in", auth_error="email_not_registered"))
     try:

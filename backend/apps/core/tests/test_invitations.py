@@ -45,6 +45,8 @@ def test_approval_adds_existing_authentik_user_to_group(client, signup, monkeypa
     monkeypatch.setattr(authentik, "add_existing_user_to_members_group", lambda email: added.append(email) or True)
     assert client.post(url+"approve", **H("user_admin")).status_code == 200
     assert added == [EMAIL]
+    assert not RegistrationRequest.objects.filter(email=EMAIL).exists()
+    assert User.objects.filter(email=EMAIL, role="member").exists()
     api.post.assert_not_called()
 
 

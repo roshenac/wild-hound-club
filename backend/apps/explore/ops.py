@@ -173,7 +173,7 @@ def _review_registration_request(request, request_id: str, status: str):
         record = RegistrationRequestRow.objects.select_for_update().filter(id=request_id).first()
         if not record:
             raise ApiError(404, "Registration request not found")
-        if status == "approved" and record.status != "approved" and User.objects.filter(email__iexact=record.email).exists():
+        if status == "approved" and User.objects.filter(email__iexact=record.email).exists():
             raise ApiError(409, "This person already has a Wild Hound account. Use password recovery instead.")
         if record.status == "approved" and status == "approved":
             pass  # Repeating approval resends the Authentik invitation.

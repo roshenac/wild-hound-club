@@ -297,10 +297,27 @@ def _member_session(claims):
 
         # Lock approval before checking for competing initial sign-ins.
         names = _registration_names(email)
-        member = User.objects.filter(email__iexact=email).first()
+        member = User.objects.select_for_update().filter(email__iexact=email).first()
         if member and member.access_state != "active":
             raise PermissionError("account_disabled")
-        if member or AuthUser.objects.filter(email__iexact=email).exists():
+        if member:
+            # Existing Authentik accounts approved into the club group are
+            # pre-provisioned locally by the admin approval flow. Link their
+            # verified OIDC subject on first sign-in, after rechecking group access.
+            if AuthUser.objects.filter(email__iexact=email).exists():
+                raise PermissionError("account_needs_admin_help")
+            if not is_existing_user_in_members_group(email):
+                raise PermissionError("registration_not_approved")
+            auth = AuthUser(username=member.user_id, email=email,
+                            first_name=member.first_name, last_name=member.last_name, is_active=True)
+            auth.set_unusable_password()
+            auth.save()
+            try:
+                AuthentikIdentity.objects.create(subject=subject, issuer=issuer, user=auth)
+            except IntegrityError:
+                raise PermissionError("account_needs_admin_help") from None
+            return auth, member.user_id, True
+        if AuthUser.objects.filter(email__iexact=email).exists():
             raise PermissionError("account_needs_admin_help")
         if email in admins and not bootstrap:
             raise PermissionError("account_needs_admin_help")

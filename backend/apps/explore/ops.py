@@ -1,6 +1,7 @@
 """Sign-ups and waiting list. Same contract as FastAPI's routers/waitlist.py:
 admins can close new sign-ups; while closed, people join an interest waiting list instead (public, no account)."""
 import logging
+import uuid
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -11,7 +12,7 @@ from django.db.models import Exists, OuterRef
 
 from apps.community.packs import km, postcode_point
 from apps.content.views import _is_uuid
-from apps.core.access import signups_open
+from apps.core.access import provision_user, signups_open
 from apps.core.api import ApiError, api_path, endpoint, row
 from apps.core.middleware import client_ip
 from apps.core import authentik
@@ -172,7 +173,7 @@ def _review_registration_request(request, request_id: str, status: str):
         record = RegistrationRequestRow.objects.select_for_update().filter(id=request_id).first()
         if not record:
             raise ApiError(404, "Registration request not found")
-        if status == "approved" and User.objects.filter(email__iexact=record.email).exists():
+        if status == "approved" and record.status != "approved" and User.objects.filter(email__iexact=record.email).exists():
             raise ApiError(409, "This person already has a Wild Hound account. Use password recovery instead.")
         if record.status == "approved" and status == "approved":
             pass  # Repeating approval resends the Authentik invitation.
@@ -202,6 +203,21 @@ def _review_registration_request(request, request_id: str, status: str):
                 else:
                     logger.error("Authentik invitation failed for registration %s: %s", record.id, exc.__class__.__name__)
                 raise ApiError(502, "Request approved, but the Authentik invitation could not be sent. Use Resend invitation to retry.")
+        else:
+            # Existing Authentik users become visible in Members immediately. Their
+            # verified OIDC subject is linked on first sign-in in authentik.py.
+            with transaction.atomic():
+                current = RegistrationRequestRow.objects.select_for_update().filter(pk=record.pk).first()
+                member = User.objects.filter(email__iexact=record.email).first()
+                if not member:
+                    provision_user(str(uuid.uuid4()), {
+                        "email": record.email.lower(),
+                        "first_name": record.first_name,
+                        "last_name": record.last_name,
+                        "role": "member",
+                    })
+                if current:
+                    current.delete()
     return RegistrationRequestDoc(**row(record))
 
 

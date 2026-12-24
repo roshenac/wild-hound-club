@@ -52,6 +52,7 @@ export function SignupAdmin() {
       apiPost<RegistrationRequest>(`/admin/registration-requests/${id}/${decision}`),
     onSuccess: async (request) => {
       await refresh();
+      await qc.invalidateQueries({ queryKey: ["admin-members"] });
       toast.success(request.status === "approved" ? "Request approved" : "Request denied");
     },
     onError: (error, { id }) => reviewError(error, id),

@@ -66,6 +66,25 @@ def _invitation_api():
     return base + "stages/invitation/invitations/", headers
 
 
+def add_existing_user_to_members_group(email: str) -> bool:
+    """Add an existing Authentik identity to the configured club group. Return False when absent."""
+    group_id = os.environ.get("AUTHENTIK_MEMBERS_GROUP_ID", "9a0b62d8-38d1-444b-b0b5-7084d10bd3df").strip()
+    uuid.UUID(group_id)
+    base, headers = authentik_api()
+    response = httpx.get(base + "core/users/", params={"search": email}, headers=headers, timeout=15)
+    response.raise_for_status()
+    matches = [user for user in response.json().get("results", [])
+               if str(user.get("email", "")).strip().lower() == email.lower()]
+    if not matches:
+        return False
+    if len(matches) != 1:
+        raise ValueError("More than one Authentik user has this email address")
+    response = httpx.post(base + f"core/groups/{group_id}/add_user/",
+                          json={"pk": matches[0]["pk"]}, headers=headers, timeout=15)
+    response.raise_for_status()
+    return True
+
+
 class InvitationAccessDenied(Exception):
     """A forbidden DELETE cannot distinguish a consumed invitation from a live one."""
 

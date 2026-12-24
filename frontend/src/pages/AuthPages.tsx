@@ -73,7 +73,7 @@ function AuthForm({ mode, closed = false }: { mode: "sign-in" | "sign-up"; close
       <div className="grid gap-1.5"><Label htmlFor="auth-email">Email</Label><Input id="auth-email" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required /></div>
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
       {!signingUp && params.get("auth_error") && <p className="text-sm text-destructive" role="alert">{AUTH_ERRORS[params.get("auth_error")!] || "Sign-in could not be completed. Please try again."}</p>}
-      <Button type="submit" disabled={busy}>{busy ? "Please wait…" : signingUp ? "Send registration request" : "Continue with Authentik"}</Button>
+      <Button type="submit" disabled={busy}>{busy ? "Please wait…" : signingUp ? "Send registration request" : "Log in"}</Button>
     </form>
     {!signingUp && <Link className="mt-4 block text-center text-sm text-forest underline" to="/forgot-password">Forgot your password? Authentik manages recovery.</Link>}
     <p className="mt-4 text-center text-sm text-sage">{signingUp ? "Already a member? " : "New to the club? "}<Link className="font-semibold text-forest underline" to={signingUp ? "/sign-in" : "/sign-up"}>{signingUp ? "Sign in" : "Create an account"}</Link></p>

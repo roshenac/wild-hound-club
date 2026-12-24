@@ -184,7 +184,8 @@ def _review_registration_request(request, request_id: str, status: str):
         record = RegistrationRequestRow.objects.get(id=request_id)
     if status == "approved":
         try:
-            authentik.send_registration_invitation(record)
+            if not authentik.add_existing_user_to_members_group(record.email):
+                authentik.send_registration_invitation(record)
         except authentik.InvitationAccessDenied as exc:
             raise _invitation_conflict(request, record, exc) from None
         except Exception as exc:

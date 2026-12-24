@@ -184,13 +184,24 @@ def _review_registration_request(request, request_id: str, status: str):
         record = RegistrationRequestRow.objects.get(id=request_id)
     if status == "approved":
         try:
-            if not authentik.add_existing_user_to_members_group(record.email):
-                authentik.send_registration_invitation(record)
-        except authentik.InvitationAccessDenied as exc:
-            raise _invitation_conflict(request, record, exc) from None
+            existing_user_added = authentik.add_existing_user_to_members_group(record.email)
         except Exception as exc:
-            logger.error("Authentik invitation failed for registration %s: %s", record.id, exc.__class__.__name__)
-            raise ApiError(502, "Request approved, but the Authentik invitation could not be sent. Use Resend invitation to retry.")
+            if isinstance(exc, httpx.HTTPStatusError):
+                logger.error("Authentik group add failed for registration %s: HTTP %s", record.id, exc.response.status_code)
+            else:
+                logger.error("Authentik group add failed for registration %s: %s", record.id, exc.__class__.__name__)
+            raise ApiError(502, "Request approved, but the existing Authentik account could not be added to Wild Hound members. Check the Authentik API permissions and retry.")
+        if not existing_user_added:
+            try:
+                authentik.send_registration_invitation(record)
+            except authentik.InvitationAccessDenied as exc:
+                raise _invitation_conflict(request, record, exc) from None
+            except Exception as exc:
+                if isinstance(exc, httpx.HTTPStatusError):
+                    logger.error("Authentik invitation failed for registration %s: HTTP %s", record.id, exc.response.status_code)
+                else:
+                    logger.error("Authentik invitation failed for registration %s: %s", record.id, exc.__class__.__name__)
+                raise ApiError(502, "Request approved, but the Authentik invitation could not be sent. Use Resend invitation to retry.")
     return RegistrationRequestDoc(**row(record))
 
 

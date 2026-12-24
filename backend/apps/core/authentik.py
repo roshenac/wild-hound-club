@@ -71,7 +71,7 @@ def add_existing_user_to_members_group(email: str) -> bool:
     group_id = os.environ.get("AUTHENTIK_MEMBERS_GROUP_ID", "9a0b62d8-38d1-444b-b0b5-7084d10bd3df").strip()
     uuid.UUID(group_id)
     base, headers = authentik_api()
-    response = httpx.get(base + "core/users/", params={"search": email}, headers=headers, timeout=15)
+    response = httpx.get(base + "core/users/", params={"email": email, "include_groups": "true"}, headers=headers, timeout=15)
     response.raise_for_status()
     matches = [user for user in response.json().get("results", [])
                if str(user.get("email", "")).strip().lower() == email.lower()]
@@ -89,7 +89,7 @@ def is_existing_user_in_members_group(email: str) -> bool:
     group_id = os.environ.get("AUTHENTIK_MEMBERS_GROUP_ID", "9a0b62d8-38d1-444b-b0b5-7084d10bd3df").strip()
     uuid.UUID(group_id)
     base, headers = authentik_api()
-    response = httpx.get(base + "core/users/", params={"search": email, "include_groups": "true"}, headers=headers, timeout=15)
+    response = httpx.get(base + "core/users/", params={"email": email, "include_groups": "true"}, headers=headers, timeout=15)
     response.raise_for_status()
     matches = [user for user in response.json().get("results", [])
                if str(user.get("email", "")).strip().lower() == email.lower()]

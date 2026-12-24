@@ -28,6 +28,7 @@ def signup(client, monkeypatch):
     monkeypatch.setenv("AUTHENTIK_ENROLLMENT_FLOW", flow)
     api = Mock()
     monkeypatch.setattr(authentik, "httpx", api)
+    monkeypatch.setattr(authentik, "add_existing_user_to_members_group", lambda email: False)
     api.HTTPStatusError = httpx.HTTPStatusError
     api.post.return_value.json.return_value = {"pk": INVITE}
     response = client.post("/api/auth/register", {"email": EMAIL, "first_name": "Trail", "last_name": "Dog"},
@@ -36,6 +37,15 @@ def signup(client, monkeypatch):
     record = RegistrationRequest.objects.get(email=EMAIL)
     assert record.status == "pending" and not api.mock_calls
     return api, flow, f"/api/admin/registration-requests/{record.id}/"
+
+
+def test_approval_adds_existing_authentik_user_to_group(client, signup, monkeypatch):
+    api, _, url = signup
+    added = []
+    monkeypatch.setattr(authentik, "add_existing_user_to_members_group", lambda email: added.append(email) or True)
+    assert client.post(url+"approve", **H("user_admin")).status_code == 200
+    assert added == [EMAIL]
+    api.post.assert_not_called()
 
 
 def test_approval(client, signup):

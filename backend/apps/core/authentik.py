@@ -181,6 +181,8 @@ def login_start(request):
         "redirect_uri": config["redirect_uri"], "state": state, "nonce": nonce,
         "code_challenge": challenge, "code_challenge_method": "S256",
     }
+    if request.GET.get("email"):
+        params["login_hint"] = email
     if request.GET.get("reauth") == "1" and request.user.is_authenticated:
         params.update(prompt="login", max_age="0")
         request.session["authentik_oidc"]["reauth_uid"] = request.user.username

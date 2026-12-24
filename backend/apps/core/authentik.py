@@ -89,15 +89,15 @@ def is_existing_user_in_members_group(email: str) -> bool:
     group_id = os.environ.get("AUTHENTIK_MEMBERS_GROUP_ID", "9a0b62d8-38d1-444b-b0b5-7084d10bd3df").strip()
     uuid.UUID(group_id)
     base, headers = authentik_api()
-    response = httpx.get(base + "core/users/", params={"search": email}, headers=headers, timeout=15)
+    response = httpx.get(base + "core/users/", params={"search": email, "include_groups": "true"}, headers=headers, timeout=15)
     response.raise_for_status()
     matches = [user for user in response.json().get("results", [])
                if str(user.get("email", "")).strip().lower() == email.lower()]
     if len(matches) != 1:
         return False
-    response = httpx.get(base + f"core/groups/{group_id}/", headers=headers, timeout=15)
-    response.raise_for_status()
-    return int(matches[0]["pk"]) in {int(user_id) for user_id in response.json().get("users", [])}
+    # The user list serializer returns group UUIDs in `groups`. Checking that
+    # field avoids relying on the group detail serializer's user ID format.
+    return group_id in {str(value) for value in matches[0].get("groups", [])}
 
 
 class InvitationAccessDenied(Exception):
@@ -195,14 +195,26 @@ def login_start(request):
         try:
             registered = bool(email) and is_existing_user_in_members_group(email)
         except Exception as exc:
-            logger.error("Authentik membership check failed: %s", exc.__class__.__name__)
+            if isinstance(exc, httpx.HTTPStatusError):
+                logger.error("Authentik membership check failed: HTTP %s", exc.response.status_code)
+            elif isinstance(exc, httpx.RequestError):
+                logger.error("Authentik membership check failed: network error (%s)", exc.__class__.__name__)
+            else:
+                logger.error("Authentik membership check failed: %s", exc.__class__.__name__)
             return HttpResponseRedirect(_frontend_url("/sign-in", auth_error="unavailable"))
         if not registered:
             return HttpResponseRedirect(_frontend_url("/sign-in", auth_error="not_wildhound_member"))
     try:
         config, metadata = _discovery()
     except Exception as exc:
-        logger.error("Authentik OIDC configuration/discovery failed: %s", exc.__class__.__name__)
+        if isinstance(exc, httpx.HTTPStatusError):
+            logger.error("Authentik OIDC discovery failed: HTTP %s", exc.response.status_code)
+        elif isinstance(exc, httpx.RequestError):
+            logger.error("Authentik OIDC discovery failed: network error (%s)", exc.__class__.__name__)
+        elif isinstance(exc, _OIDCFailure):
+            logger.error("Authentik OIDC discovery failed: %s", exc)
+        else:
+            logger.error("Authentik OIDC configuration/discovery failed: %s", exc.__class__.__name__)
         return HttpResponseRedirect(_frontend_url("/sign-in", auth_error="unavailable"))
     state, nonce = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     verifier = secrets.token_urlsafe(64)

@@ -22,37 +22,36 @@ function FitEvents({ points }: { points: [number, number][] }) {
   return null;
 }
 
-function FlyTo({ event }: { event?: WhcEvent }) {
+function ClearSelectionOnMapClick({ onClear }: { onClear: () => void }) {
   const map = useMap();
   useEffect(() => {
-    if (event?.lat == null || event.lng == null) return;
-    map.flyTo([event.lat, event.lng], Math.max(map.getZoom(), 11), { duration: 0.65 });
-  }, [event, map]);
+    map.on("click", onClear);
+    return () => { map.off("click", onClear); };
+  }, [map, onClear]);
   return null;
 }
 
 export default function EventMap({ events, selectedId, onSelect }: {
   events: WhcEvent[];
   selectedId: string | null;
-  onSelect: (id: string) => void;
+  onSelect: (id: string | null) => void;
 }) {
   const pinned = events.filter((event) => event.lat != null && event.lng != null);
   const signature = pinned.map((event) => `${event.id}:${event.lat}:${event.lng}`).join("|");
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const points = useMemo(() => pinned.map((event) => [event.lat!, event.lng!] as [number, number]), [signature]);
-  const selected = pinned.find((event) => event.id === selectedId);
   return (
     <div className="relative z-0 h-[min(68vh,620px)] min-h-[340px] overflow-hidden rounded-[24px] border border-tan shadow-sm" data-testid="booking-event-map">
       <MapContainer center={[54.4, -2.5]} zoom={6} scrollWheelZoom={false} className="h-full w-full">
         <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
         <FitEvents points={points} />
-        <FlyTo event={selected} />
+        <ClearSelectionOnMapClick onClear={() => onSelect(null)} />
         {pinned.map((event) => {
           const active = event.id === selectedId;
-          const color = event.kind === "assessment" ? "#C2410C" : "#1D3525";
+          const color = event.kind === "assessment" ? "#C2410C" : "#167D8D";
           return (
             <Marker key={event.id} position={[event.lat!, event.lng!]}
-              icon={makePin(color, active)} zIndexOffset={active ? 1000 : 0} eventHandlers={{ click: () => onSelect(event.id) }}>
+              icon={makePin(color, active)} zIndexOffset={active ? 1000 : 0} eventHandlers={{ click: (e) => { e.originalEvent.stopPropagation(); onSelect(event.id); } }}>
               <Popup>
                 <b>{event.title}</b>
                 {event.location && <div>{event.location}</div>}

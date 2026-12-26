@@ -183,7 +183,7 @@ export function Booking() {
   const upcoming = (bookings ?? []).filter((b) => b.status === "confirmed" && new Date(b.start_at) > now);
   const past = (bookings ?? []).filter((b) => !(b.status === "confirmed" && new Date(b.start_at) > now)).reverse();
   const shown = (events ?? []).filter((e) => kind === ALL || e.kind === kind);
-  const selected = shown.find((event) => event.id === selectedId) ?? shown[0] ?? null;
+  const selected = shown.find((event) => event.id === selectedId) ?? null;
   const detailEvent = shown.find((event) => event.id === detailsId) ?? null;
   return (
     <div>
@@ -232,7 +232,7 @@ export function Booking() {
                 </div>
               </article>
             )}
-            <div className="mt-3 flex flex-wrap gap-4 text-xs text-sage"><span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-forest" /> Hill walk</span><span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-[#C2410C]" /> Assessment</span></div>
+            <div className="mt-3 flex flex-wrap gap-4 text-xs text-sage"><span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-[#167D8D]" /> Hill walk</span><span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-[#C2410C]" /> Assessment</span></div>
           </div>
         )}
         {dogs.length > 0 && events && view === "list" && <div className="grid gap-4 sm:grid-cols-2">{shown.map((e) => <EventCard key={e.id} ev={e} memberActive={memberActive} onDetails={() => setDetailsId(e.id)} />)}</div>}

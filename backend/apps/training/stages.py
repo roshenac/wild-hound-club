@@ -4,7 +4,8 @@ unlocks. Same rules and answers as routers/training.py:
 - Members complete Levels 1-3 and the Stretch Goal by ticking every checklist item.
 - Level 4 (Mastery) goes to an admin for approval; approval passes the skill (Skill Master).
 - Points come only from points_ledger with a unique source_key, so each level pays out once."""
-from typing import Optional
+from typing import Literal, Optional
+from urllib.parse import urlsplit
 
 from django.db import IntegrityError, transaction
 from django.db.models import F
@@ -32,6 +33,8 @@ class StageState(BaseModel):
     status: str  # locked | available | in_progress | pending_approval | completed
     checked: list[int] = []
     checklist: list[str]
+    submission_method: str = ""
+    video_url: str = ""
     feedback: str = ""
     completed_at: Optional[UTCDateTime] = None
 
@@ -47,6 +50,11 @@ class ChecksIn(BaseModel):
     checked: list[int]
 
 
+class MasterySubmission(BaseModel):
+    method: Literal["in_person", "video"]
+    video_url: str = ""
+
+
 class Approval(BaseModel):
     id: str
     dog_id: str
@@ -57,6 +65,8 @@ class Approval(BaseModel):
     skill_name: str
     submitted_at: Optional[UTCDateTime] = None
     practice_logs: int
+    submission_method: str = ""
+    video_url: str = ""
 
 
 class DecisionIn(BaseModel):
@@ -151,7 +161,8 @@ def _progress(dog: dict, skill: dict) -> SkillProgress:
         if not accessible and status != "completed":
             status = "locked"
         states.append(StageState(number=n, accessible=accessible, status=status, checked=r.get("checked", []),
-                                 checklist=_checklist(st), feedback=r.get("feedback", ""),
+                                 checklist=_checklist(st), submission_method=r.get("submission_method", ""),
+                                 video_url=r.get("video_url", ""), feedback=r.get("feedback", ""),
                                  completed_at=r.get("completed_at")))
         if n != STRETCH:
             prev_done = status == "completed"
@@ -197,15 +208,39 @@ def complete_stage(request, dog_id: str, slug: str, n: int):
         raise ApiError(409, "This level is already submitted")
     if len(s.checked) < len(s.checklist):
         raise ApiError(400, "Tick every item on the checklist first")
+    if n == MASTERY:
+        raise ApiError(400, "Choose an assessment method and submit Stage 4 for review")
     stage = next(x for x in skill["stages"] if x["number"] == n)
     now = timezone.now()
-    if n == MASTERY:
-        set_stage(dog_id, slug, n, status="pending_approval", submitted_at=now, feedback="")
-        return _progress(dog, skill)
     set_stage(dog_id, slug, n, status="completed", completed_at=now)
     _award(dog, f"stage:{dog_id}:{slug}:{n}", stage["points"], f"{skill['name']} – {stage['title']}")
     if n == STRETCH:
         achieve(dog["owner_id"], dog["id"], f"stretch:{dog_id}:{slug}", "stretch-star", "Stretch Star", skill["name"])
+    return _progress(dog, skill)
+
+
+@endpoint("POST", access="member", body=MasterySubmission, response=SkillProgress, path={"n": int})
+def submit_mastery(request, dog_id: str, slug: str, n: int):
+    if n != MASTERY:
+        raise ApiError(404, "Mastery submission not found")
+    dog, skill = own_dog(dog_id, _as_member(request)), _skill(slug)
+    s = _state(_progress(dog, skill), n)
+    if s.status in ("completed", "pending_approval"):
+        raise ApiError(409, "This level is already submitted")
+    if len(s.checked) < len(s.checklist):
+        raise ApiError(400, "Tick every item on the checklist first")
+
+    method = request.payload.method
+    video_url = request.payload.video_url.strip()
+    if method == "video":
+        parsed = urlsplit(video_url)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            raise ApiError(400, "Enter a public HTTPS link to your video")
+    else:
+        video_url = ""
+
+    set_stage(dog_id, slug, n, status="pending_approval", submitted_at=timezone.now(), feedback="",
+              submission_method=method, video_url=video_url)
     return _progress(dog, skill)
 
 
@@ -223,7 +258,8 @@ def undo_stage(request, dog_id: str, slug: str, n: int):
     if n != STRETCH and [x for x in p.stages if x.number > n and x.number != STRETCH
                          and x.status in ("completed", "pending_approval")]:
         raise ApiError(409, "Undo the later level first")
-    set_stage(dog_id, slug, n, status="in_progress", completed_at=None, submitted_at=None)
+    set_stage(dog_id, slug, n, status="in_progress", completed_at=None, submitted_at=None,
+              submission_method="", video_url="")
     PointsEntry.objects.filter(source_key=f"stage:{dog_id}:{slug}:{n}").delete()
     if n == STRETCH:
         Achievement.objects.filter(key=f"stretch:{dog_id}:{slug}").delete()
@@ -245,7 +281,8 @@ def approvals(request):
         out.append(Approval(id=r.id, dog_id=dog["id"], dog_name=dog["name"], owner_name=first_name(owner),
                             owner_email=owner.get("email", ""), skill_slug=r.skill_slug_id,
                             skill_name=skill.get("name", r.skill_slug_id), submitted_at=r.submitted_at,
-                            practice_logs=count_logs(dog["id"], r.skill_slug_id)))
+                            practice_logs=count_logs(dog["id"], r.skill_slug_id),
+                            submission_method=r.submission_method, video_url=r.video_url))
     return out
 
 
@@ -306,6 +343,7 @@ urlpatterns = [
     api_path("dogs/<str:dog_id>/skills/<str:slug>/progress", skill_progress),
     api_path("dogs/<str:dog_id>/skills/<str:slug>/stages/<str:n>/checks", set_checks),
     api_path("dogs/<str:dog_id>/skills/<str:slug>/stages/<str:n>/complete", complete_stage),
+    api_path("dogs/<str:dog_id>/skills/<str:slug>/stages/<str:n>/submit-mastery", submit_mastery),
     api_path("dogs/<str:dog_id>/skills/<str:slug>/stages/<str:n>/undo", undo_stage),
     api_path("admin/approvals", approvals),
     api_path("admin/approvals/<str:approval_id>", decide),

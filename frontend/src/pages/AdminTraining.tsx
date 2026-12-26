@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ExternalLink } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,13 @@ export function AdminApprovals() {
             <span className="text-xs text-sage">
               {a.owner_name} ({a.owner_email}) · submitted {a.submitted_at ? ddmm(a.submitted_at) : "—"} · {a.practice_logs} practice logs
             </span>
+          </div>
+          <div className="mt-2 text-sm text-forest" data-testid={`admin-approval-method-${a.id}`}>
+            {a.submission_method === "video" ? (
+              <a href={a.video_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline underline-offset-2">
+                Review submitted video <ExternalLink className="size-3.5" />
+              </a>
+            ) : <span>In-person assessment requested</span>}
           </div>
           <Textarea className="mt-3" placeholder="Feedback for the owner (optional)" maxLength={1000} value={feedback[a.id] ?? ""} onChange={(e) => setFeedback({ ...feedback, [a.id]: e.target.value })} data-testid={`admin-approval-feedback-${a.id}`} />
           <div className="mt-3 flex gap-2">

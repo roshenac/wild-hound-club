@@ -1,13 +1,13 @@
-import { useState } from "react";
-import { EventCalendar } from "@/components/EventCalendar";
+import { lazy, Suspense, useState } from "react";
 import { AdminFreeButton } from "@/components/AdminShortcut";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Backpack, CalendarDays, Clock, MapPin, Users } from "lucide-react";
+import { Backpack, CalendarDays, Clock, List, MapPin, MapPinned, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
 import { apiGet, apiPost, errorMessage } from "@/lib/api";
 import { gbp, useActiveDog, useConfig, useMe } from "@/lib/hooks";
@@ -19,8 +19,9 @@ import { TERMS_VERSION } from "@/pages/Legal";
 
 const KIND: Record<EventKind, string> = { walk: "Hill walk", assessment: "Assessment day" };
 const ALL = "__all__";
+const EventMap = lazy(() => import("@/components/EventMap"));
 
-function EventCard({ ev, memberActive }: { ev: WhcEvent; memberActive: boolean }) {
+function EventCard({ ev, memberActive, onDetails }: { ev: WhcEvent; memberActive: boolean; onDetails?: () => void }) {
   const qc = useQueryClient();
   const { dogs, activeDog } = useActiveDog();
   const [dogId, setDogId] = useState(activeDog?.id ?? "");
@@ -60,12 +61,14 @@ function EventCard({ ev, memberActive }: { ev: WhcEvent; memberActive: boolean }
         <li className={cn("flex items-center gap-1.5", ev.spots_left <= 2 && "text-brick")} data-testid={`event-spots-${ev.id}`}>
           <Users className="size-3.5" /> {ev.spots_left === 0 ? "Full" : `${ev.spots_left} place${ev.spots_left === 1 ? "" : "s"} left`}
         </li>
+        <li className="flex items-center gap-1.5"><Users className="size-3.5" /> {ev.capacity - ev.spots_left} dogs booked</li>
       </ul>
       <WeatherChip at={ev.start_at} place={ev.location} testId={`event-weather-${ev.id}`} />
       {ev.skill_name && <p className="mt-2 text-sm text-forest">Unlocks <b>{ev.skill_name}</b> for your dog.</p>}
       {ev.description && <p className="mt-2 text-sm text-sage">{ev.description}</p>}
       {ev.kind === "walk" && !memberActive && <p className="mt-2 text-xs text-sage">Free for members. {gbp(ev.price_gbp)} per dog otherwise.</p>}
       <div className="mt-auto flex flex-wrap items-center gap-2 pt-4">
+        {onDetails && <Button variant="outline" onClick={onDetails} data-testid={`event-card-details-${ev.id}`}>Details</Button>}
         {dogs.length > 1 && (
           <Select value={dogId} onValueChange={(v: string) => setDogId(v)}>
             <SelectTrigger size="sm" className="w-36" data-testid={`event-dog-select-${ev.id}`}>
@@ -86,6 +89,33 @@ function EventCard({ ev, memberActive }: { ev: WhcEvent; memberActive: boolean }
         )}
       </div>
     </article>
+  );
+}
+
+function EventDetails({ ev, open, onClose, memberActive }: { ev: WhcEvent | null; open: boolean; onClose: () => void; memberActive: boolean }) {
+  return (
+    <Sheet open={open && !!ev} onOpenChange={(value) => !value && onClose()}>
+      <SheetContent className="overflow-y-auto bg-canvas sm:max-w-xl" data-testid="booking-event-details">
+        <SheetHeader className="border-b border-tan px-5 pb-5">
+          <span className="w-fit rounded-full border border-brick/50 px-3 py-1 text-xs font-semibold text-brick">{ev ? KIND[ev.kind] : "Event"}</span>
+          <SheetTitle className="font-heading text-3xl text-brick">{ev?.title}</SheetTitle>
+          <SheetDescription>Event details and booking</SheetDescription>
+        </SheetHeader>
+        {ev && (
+          <div className="grid gap-5 p-5">
+            <dl className="grid gap-4 sm:grid-cols-2">
+              <div><dt className="font-heading text-base text-brick">When</dt><dd className="mt-1 text-forest">{format(new Date(ev.start_at), "EEE d MMM · HH:mm")} – {format(new Date(new Date(ev.start_at).getTime() + ev.duration_min * 60_000), "HH:mm")}</dd></div>
+              <div><dt className="font-heading text-base text-brick">Location</dt><dd className="mt-1 text-forest">{ev.location || "Location to be confirmed"}</dd></div>
+              <div><dt className="font-heading text-base text-brick">Host</dt><dd className="mt-1 text-forest">Wild Hound Club</dd></div>
+              <div><dt className="font-heading text-base text-brick">Cost</dt><dd className="mt-1 text-forest">{ev.member_free && memberActive ? "Free for members" : gbp(ev.price_gbp)}</dd></div>
+              <div><dt className="font-heading text-base text-brick">Attendees</dt><dd className="mt-1 text-forest">{ev.capacity - ev.spots_left} dogs booked · {ev.spots_left} places left</dd></div>
+            </dl>
+            {ev.description && <section><h3 className="font-heading text-base text-brick">About</h3><p className="mt-1 whitespace-pre-line text-forest">{ev.description}</p></section>}
+            <EventCard ev={ev} memberActive={memberActive} />
+          </div>
+        )}
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -143,7 +173,9 @@ export function Booking() {
   const { data: me } = useMe();
   const { dogs } = useActiveDog();
   const [kind, setKind] = useState<string>(ALL);
-  const [view, setView] = useState<"list" | "calendar">("list");
+  const [view, setView] = useState<"map" | "list">("map");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [detailsId, setDetailsId] = useState<string | null>(null);
   const { data: events, isError, isLoading } = useQuery({ queryKey: ["events"], queryFn: () => apiGet<WhcEvent[]>("/events") });
   const { data: bookings } = useQuery({ queryKey: ["bookings"], queryFn: () => apiGet<BookingRow[]>("/bookings") });
   const memberActive = me?.membership_status === "active";
@@ -151,6 +183,8 @@ export function Booking() {
   const upcoming = (bookings ?? []).filter((b) => b.status === "confirmed" && new Date(b.start_at) > now);
   const past = (bookings ?? []).filter((b) => !(b.status === "confirmed" && new Date(b.start_at) > now)).reverse();
   const shown = (events ?? []).filter((e) => kind === ALL || e.kind === kind);
+  const selected = shown.find((event) => event.id === selectedId) ?? shown[0] ?? null;
+  const detailEvent = shown.find((event) => event.id === detailsId) ?? null;
   return (
     <div>
       <PageHeader
@@ -162,39 +196,50 @@ export function Booking() {
           </p>
         }
       />
-      <Panel title="Your Upcoming Bookings" testId="booking-upcoming">
-        {upcoming.length === 0 ? <EmptyState>You are not booked into any upcoming events yet.</EmptyState> : <ul className="grid gap-2">{upcoming.map((b) => <BookingItem key={b.id} b={b} />)}</ul>}
-      </Panel>
-      <Panel className="mt-5" testId="booking-available">
+      <section className="mb-5" data-testid="booking-available">
         <div className="mb-3 flex flex-wrap items-center gap-3">
-          <h2 className="text-lg font-semibold text-forest">Available to Book</h2>
-          <div className="ml-auto flex rounded-lg bg-cream p-1" role="group" aria-label="View">
-            {(["list", "calendar"] as const).map((v) => (
-              <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v}
-                className={`rounded-md px-3 py-1 text-xs font-semibold capitalize transition-colors ${view === v ? "bg-white text-forest shadow-sm" : "text-sage hover:text-forest"}`}
-                data-testid={`booking-view-${v}`}>{v}</button>
+          <h2 className="font-heading text-2xl text-forest">Find a walk or assessment</h2>
+          <div className="ml-auto flex rounded-full border border-tan bg-white p-1" role="group" aria-label="Event view">
+            <button type="button" onClick={() => setView("map")} aria-pressed={view === "map"} className={cn("flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold", view === "map" ? "bg-forest text-cream" : "text-sage hover:text-forest")} data-testid="booking-view-map"><MapPinned className="size-4" /> Map</button>
+            <button type="button" onClick={() => setView("list")} aria-pressed={view === "list"} className={cn("flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold", view === "list" ? "bg-forest text-cream" : "text-sage hover:text-forest")} data-testid="booking-view-list"><List className="size-4" /> List view</button>
+          </div>
+          <div className="flex w-full flex-wrap gap-2">
+            {([[ALL, "All events"], ["walk", "Hill walks"], ["assessment", "Assessments"]] as const).map(([value, label]) => (
+              <button key={value} type="button" aria-pressed={kind === value} onClick={() => { setKind(value); setSelectedId(null); }} className={cn("rounded-full border px-3 py-1.5 text-sm font-semibold transition-colors", kind === value ? "border-brick bg-brick text-white" : "border-tan bg-white text-forest hover:bg-cream")} data-testid={`booking-filter-${value}`}>{label}</button>
             ))}
           </div>
-          <Select value={kind} onValueChange={(v: string) => setKind(v)}>
-            <SelectTrigger size="sm" className="w-44" data-testid="booking-filter-select">
-              <SelectValue>{(v) => (v === ALL ? "All events" : KIND[v as EventKind])}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>All events</SelectItem>
-              <SelectItem value="walk">Hill walks</SelectItem>
-              <SelectItem value="assessment">Assessment days</SelectItem>
-            </SelectContent>
-          </Select>
         </div>
         {dogs.length === 0 && <EmptyState>Add a dog to book walks and assessments.</EmptyState>}
         {isLoading && <div className="h-40 animate-pulse rounded-xl bg-cream" />}
         {isError && <EmptyState>Events couldn't load. Please try again shortly.</EmptyState>}
         {events && shown.length === 0 && <EmptyState testId="booking-none">No upcoming events available for booking yet.</EmptyState>}
-        {dogs.length > 0 && events && view === "calendar" && (
-          <EventCalendar events={shown} bookedIds={new Set(upcoming.map((b) => b.event_id))}
-            renderDay={(evs) => <div className="grid gap-4 sm:grid-cols-2">{evs.map((e) => <EventCard key={e.id} ev={e} memberActive={memberActive} />)}</div>} />
+        {dogs.length > 0 && events && shown.length > 0 && view === "map" && (
+          <div className="relative">
+            <Suspense fallback={<div className="h-[min(68vh,620px)] min-h-[340px] animate-pulse rounded-[24px] bg-cream" />}>
+              <EventMap events={shown} selectedId={selected?.id ?? null} onSelect={setSelectedId} />
+            </Suspense>
+            {selected && (
+              <article className="relative z-10 mx-3 -mt-24 mb-2 grid gap-3 rounded-2xl border border-tan bg-canvas p-4 shadow-lg sm:absolute sm:right-5 sm:bottom-5 sm:mx-0 sm:mt-0 sm:mb-0 sm:w-[min(540px,calc(100%-2.5rem))] sm:grid-cols-[1fr_auto]" data-testid={`event-map-card-${selected.id}`}>
+                <div className="min-w-0">
+                  <span className="text-xs font-semibold tracking-wide text-brick uppercase">{KIND[selected.kind]}</span>
+                  <h3 className="font-heading text-xl text-forest">{selected.title}</h3>
+                  <p className="mt-1 text-sm text-brick">{format(new Date(selected.start_at), "EEE d MMM · HH:mm")} · {selected.location || "Location to be confirmed"}</p>
+                  <p className="mt-1 text-sm text-sage">{selected.capacity - selected.spots_left} dogs booked · {selected.spots_left === 0 ? "Full" : `${selected.spots_left} places left`}</p>
+                </div>
+                <div className="flex items-center gap-2 sm:flex-col sm:items-end sm:justify-between">
+                  <span className="font-heading text-lg text-forest">{selected.member_free && memberActive ? "Free" : gbp(selected.price_gbp)}</span>
+                  <Button size="sm" onClick={() => setDetailsId(selected.id)} data-testid={`event-details-${selected.id}`}>View event</Button>
+                </div>
+              </article>
+            )}
+            <div className="mt-3 flex flex-wrap gap-4 text-xs text-sage"><span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-forest" /> Hill walk</span><span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-[#C2410C]" /> Assessment</span></div>
+          </div>
         )}
-        {dogs.length > 0 && view === "list" && <div className="grid gap-4 sm:grid-cols-2">{shown.map((e) => <EventCard key={e.id} ev={e} memberActive={memberActive} />)}</div>}
+        {dogs.length > 0 && events && view === "list" && <div className="grid gap-4 sm:grid-cols-2">{shown.map((e) => <EventCard key={e.id} ev={e} memberActive={memberActive} onDetails={() => setDetailsId(e.id)} />)}</div>}
+        <EventDetails ev={detailEvent} open={!!detailEvent} memberActive={memberActive} onClose={() => setDetailsId(null)} />
+      </section>
+      <Panel title="Your Upcoming Bookings" testId="booking-upcoming">
+        {upcoming.length === 0 ? <EmptyState>You are not booked into any upcoming events yet.</EmptyState> : <ul className="grid gap-2">{upcoming.map((b) => <BookingItem key={b.id} b={b} />)}</ul>}
       </Panel>
       <Panel className="mt-5" title="Past & Completed" testId="booking-past">
         {past.length === 0 ? <EmptyState>Your past walks and assessments will appear here.</EmptyState> : <ul className="grid gap-2">{past.map((b) => <BookingItem key={b.id} b={b} />)}</ul>}

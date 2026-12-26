@@ -37,14 +37,14 @@ export const SECTIONS = [
     tabs: [{ to: "/booking", label: "Walks & Assessments", short: "Walks" }, { to: "/explore", label: "Adventures", end: true }, { to: "/explore/packing", label: "Packing List", short: "Packing" }],
   },
   {
-    key: "shop", label: "Shop", icon: ShoppingBag, to: "/shop",
-    match: (p: string) => p.startsWith("/shop"),
-    tabs: [{ to: "/shop", label: "Shop", end: true }, { to: "/shop/orders", label: "My orders" }],
-  },
-  {
     key: "progress", label: "Progress", icon: Award, to: "/rewards",
     match: (p: string) => p.startsWith("/rewards") || p.startsWith("/progress"),
     tabs: [{ to: "/rewards", label: "Points & Rewards" }, { to: "/progress/passport", label: "Adventure Passport" }],
+  },
+  {
+    key: "shop", label: "Shop", icon: ShoppingBag, to: "/shop",
+    match: (p: string) => p.startsWith("/shop"),
+    tabs: [{ to: "/shop", label: "Shop", end: true }, { to: "/shop/orders", label: "My orders" }],
   },
   { key: "about", label: "About", icon: Info, to: "/about", match: (p: string) => p.startsWith("/about"), tabs: [] },
 ];

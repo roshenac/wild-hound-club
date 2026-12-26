@@ -15,6 +15,8 @@ class EventIn(BaseModel):
     title: str = Field(min_length=1, max_length=120)
     description: str = Field("", max_length=2000)
     location: str = Field("", max_length=200)
+    lat: Optional[float] = Field(default=None, ge=-90, le=90)
+    lng: Optional[float] = Field(default=None, ge=-180, le=180)
     start_at: UTCDateTime
     duration_min: int = Field(120, ge=15, le=720)
     capacity: int = Field(10, ge=1, le=200)
@@ -32,6 +34,8 @@ class Event(BaseModel):
     title: str
     description: str = ""
     location: str = ""
+    lat: Optional[float] = None
+    lng: Optional[float] = None
     start_at: UTCDateTime
     duration_min: int
     capacity: int

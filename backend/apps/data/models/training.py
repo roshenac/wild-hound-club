@@ -88,6 +88,8 @@ class StageProgress(models.Model):
     stage = models.SmallIntegerField()
     status = models.TextField(default='available', db_default=DbSQL("'available'"), blank=True)
     checked = ArrayField(models.SmallIntegerField(), db_default=DbSQL("'{}'"), blank=True)
+    submission_method = models.TextField(default='', db_default=DbSQL("''"), blank=True)
+    video_url = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     feedback = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     submitted_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)

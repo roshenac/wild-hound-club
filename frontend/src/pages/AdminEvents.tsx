@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Plus } from "lucide-react";
+import { LocateFixed, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -22,9 +22,10 @@ function EventDialog({ ev, onClose }: { ev: WhcEvent | "new"; onClose: () => voi
   const editing = ev !== "new" ? ev : null;
   const [f, setF] = useState<EventIn>(
     editing
-      ? { kind: editing.kind, title: editing.title, description: editing.description, location: editing.location, start_at: toLocal(editing.start_at), duration_min: editing.duration_min, capacity: editing.capacity, skill_slug: editing.skill_slug }
-      : { kind: "walk", title: "", description: "", location: "", start_at: "", duration_min: 120, capacity: 10, skill_slug: null },
+      ? { kind: editing.kind, title: editing.title, description: editing.description, location: editing.location, lat: editing.lat, lng: editing.lng, start_at: toLocal(editing.start_at), duration_min: editing.duration_min, capacity: editing.capacity, skill_slug: editing.skill_slug }
+      : { kind: "walk", title: "", description: "", location: "", lat: null, lng: null, start_at: "", duration_min: 120, capacity: 10, skill_slug: null },
   );
+  const [lookingUp, setLookingUp] = useState(false);
   const { data: skills } = useQuery({ queryKey: ["skills"], queryFn: () => apiGet<SkillRef[]>("/skills") });
   const save = useMutation({
     mutationFn: () => {
@@ -40,6 +41,22 @@ function EventDialog({ ev, onClose }: { ev: WhcEvent | "new"; onClose: () => voi
     onError: (e) => toast.error(errorMessage(e)),
   });
   const names = Object.fromEntries((skills ?? []).map((s) => [s.slug, s.name]));
+  const findMapPin = async () => {
+    if (!f.location.trim()) return;
+    setLookingUp(true);
+    try {
+      const place = await apiGet<{ name: string; lat: number; lng: number } | null>(`/admin/geocode?q=${encodeURIComponent(f.location)}`);
+      if (!place) toast.error("Couldn't find that place. Add a more specific location.");
+      else {
+        setF({ ...f, lat: place.lat, lng: place.lng });
+        toast.success(`Map pin set for ${place.name}`);
+      }
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setLookingUp(false);
+    }
+  };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto" data-testid="admin-event-dialog">
@@ -71,7 +88,13 @@ function EventDialog({ ev, onClose }: { ev: WhcEvent | "new"; onClose: () => voi
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="ev-loc">Meeting point</Label>
-            <Input id="ev-loc" maxLength={200} value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} data-testid="admin-event-location-input" />
+            <div className="flex gap-2">
+              <Input id="ev-loc" maxLength={200} value={f.location} onChange={(e) => setF({ ...f, location: e.target.value, lat: null, lng: null })} data-testid="admin-event-location-input" />
+              <Button type="button" variant="outline" disabled={!f.location.trim() || lookingUp} onClick={() => void findMapPin()} data-testid="admin-event-geocode-button">
+                <LocateFixed className="size-4" /> {lookingUp ? "Finding…" : f.lat != null && f.lng != null ? "Update pin" : "Set map pin"}
+              </Button>
+            </div>
+            <span className="text-xs text-sage">{f.lat != null && f.lng != null ? `Map pin set (${f.lat.toFixed(4)}, ${f.lng.toFixed(4)})` : "Set a map pin so members can find this event."}</span>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5">

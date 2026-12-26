@@ -248,6 +248,8 @@ export interface StageState {
   status: StageStatus;
   checked: number[];
   checklist: string[];
+  submission_method: "" | "in_person" | "video";
+  video_url: string;
   feedback: string;
   completed_at: string | null;
 }
@@ -269,6 +271,8 @@ export interface Approval {
   skill_name: string;
   submitted_at: string | null;
   practice_logs: number;
+  submission_method: "" | "in_person" | "video";
+  video_url: string;
 }
 
 export interface StageEdit {
@@ -618,6 +622,8 @@ export interface EventIn {
   title: string;
   description: string;
   location: string;
+  lat: number | null;
+  lng: number | null;
   start_at: string;
   duration_min: number;
   capacity: number;

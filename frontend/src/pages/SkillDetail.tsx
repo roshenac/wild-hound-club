@@ -2,7 +2,7 @@ import { useState } from "react";
 import { skillBadgeSrc } from "@/components/SkillBadges";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, Clock, Download, Lock, NotebookPen, Share2, Undo2 } from "lucide-react";
+import { ArrowLeft, Check, Clock, Download, ExternalLink, Lock, MapPin, NotebookPen, Share2, Undo2, Video } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -29,6 +29,8 @@ export default function SkillDetail() {
   const { data: me } = useMe();
   const { activeDog } = useActiveDog();
   const [logFor, setLogFor] = useState<number | null>(null);
+  const [assessmentMethod, setAssessmentMethod] = useState<"in_person" | "video" | null>(null);
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const key = ["skill-progress", activeDog?.id, slug];
   const { data: p, isError, isLoading } = useQuery({
     queryKey: key,
@@ -61,6 +63,15 @@ export default function SkillDetail() {
       after(data);
       const st = data.skill.stages.find((s) => s.number === n);
       toast.success(n === 4 ? "Sent to your trainer for Mastery approval" : `${st?.title} complete! +${st?.points} pts`);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const submitMastery = useMutation({
+    mutationFn: ({ method, url }: { method: "in_person" | "video"; url: string }) =>
+      apiPost<SkillProgress>(`/dogs/${activeDog!.id}/skills/${slug}/stages/4/submit-mastery`, { method, video_url: url }),
+    onSuccess: (data) => {
+      after(data);
+      toast.success("Sent to your trainer for Mastery approval");
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -111,6 +122,8 @@ export default function SkillDetail() {
           const canUndo = (s.status === "pending_approval" || (done && st.number !== 4)) && (st.number === 5 || !laterDone);
           const hidden = !s.accessible && !done && s.status !== "pending_approval";
           const prev = p.skill.stages.find((x) => x.number === (st.number === 5 ? 4 : st.number - 1));
+          const selectedMethod = assessmentMethod ?? (s.submission_method || null);
+          const currentVideoUrl = videoUrl ?? s.video_url;
           return (
             <li key={st.number} className="relative" data-testid={`skill-stage-${st.number}`}>
               <span className={cn("absolute top-5 -left-[29px] flex size-4 items-center justify-center rounded-full border-2", done ? "border-forest bg-forest text-cream" : "border-tan bg-white")}>
@@ -160,6 +173,39 @@ export default function SkillDetail() {
                     <b>Trainer feedback:</b> {s.feedback}
                   </p>
                 )}
+                {st.number === 4 && !hidden && (
+                  <section className="mt-4 rounded-xl border border-tan bg-cream/40 p-4" aria-labelledby="mastery-assessment-title" data-testid="stage-4-assessment-options">
+                    <h4 id="mastery-assessment-title" className="font-heading text-lg text-forest">Show your dog’s skills to a Wild Hound evaluator</h4>
+                    <p className="mt-1 text-sm text-sage">Choose an in-person assessment or send a link to a video for the trainer to review.</p>
+                    {s.status === "pending_approval" ? (
+                      <div className="mt-3 text-sm text-forest" data-testid="stage-4-submission-summary">
+                        {s.submission_method === "video" ? (
+                          <a className="inline-flex items-center gap-1.5 underline underline-offset-2" href={s.video_url} target="_blank" rel="noopener noreferrer">
+                            <Video className="size-4" /> View submitted video <ExternalLink className="size-3.5" />
+                          </a>
+                        ) : <span className="inline-flex items-center gap-1.5"><MapPin className="size-4" /> In-person assessment requested</span>}
+                      </div>
+                    ) : editable ? (
+                      <>
+                        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                          <Button type="button" variant={selectedMethod === "in_person" ? "default" : "outline"} aria-pressed={selectedMethod === "in_person"} onClick={() => setAssessmentMethod("in_person")} data-testid="stage-4-in-person-option">
+                            <MapPin className="size-4" /> In-person assessment
+                          </Button>
+                          <Button type="button" variant={selectedMethod === "video" ? "default" : "outline"} aria-pressed={selectedMethod === "video"} onClick={() => setAssessmentMethod("video")} data-testid="stage-4-video-option">
+                            <Video className="size-4" /> Submit a video link
+                          </Button>
+                        </div>
+                        {selectedMethod === "video" && (
+                          <label className="mt-3 grid gap-1.5 text-sm font-medium text-forest" htmlFor="stage-4-video-url">
+                            External video link
+                            <input id="stage-4-video-url" type="url" inputMode="url" placeholder="https://…" value={currentVideoUrl} onChange={(e) => setVideoUrl(e.target.value)} className="h-10 w-full rounded-lg border border-tan bg-white px-3 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-forest" data-testid="stage-4-video-url" />
+                            <span className="text-xs font-normal text-sage">Set the video sharing permission so a Wild Hound trainer can watch it.</span>
+                          </label>
+                        )}
+                      </>
+                    ) : null}
+                  </section>
+                )}
                 <div className="mt-3 grid gap-2">
                   <div className="text-[11px] tracking-[0.08em] text-sage uppercase">Exercises</div>
                   {s.checklist.map((item, i) => (
@@ -179,9 +225,15 @@ export default function SkillDetail() {
                 </>)}
                 <div className="mt-4 flex flex-wrap gap-2">
                   {editable && (
-                    <Button disabled={!allTicked || complete.isPending} onClick={() => complete.mutate(st.number)} data-testid={`skill-stage-${st.number}-complete-button`}>
-                      {st.number === 4 ? "Submit for Mastery approval" : `Complete ${st.optional ? "Stretch Goal" : "level"}`}
-                    </Button>
+                    st.number === 4 ? (
+                        <Button disabled={!allTicked || !selectedMethod || (selectedMethod === "video" && !currentVideoUrl.trim()) || submitMastery.isPending} onClick={() => selectedMethod && submitMastery.mutate({ method: selectedMethod, url: currentVideoUrl })} data-testid="skill-stage-4-complete-button">
+                          {selectedMethod === "video" ? "Submit video for review" : "Request in-person assessment"}
+                        </Button>
+                      ) : (
+                        <Button disabled={!allTicked || complete.isPending} onClick={() => complete.mutate(st.number)} data-testid={`skill-stage-${st.number}-complete-button`}>
+                          {`Complete ${st.optional ? "Stretch Goal" : "level"}`}
+                        </Button>
+                    )
                   )}
                   {canUndo && (
                     <Button variant="ghost" disabled={undo.isPending}

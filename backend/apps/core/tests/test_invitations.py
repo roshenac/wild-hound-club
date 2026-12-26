@@ -85,9 +85,9 @@ def test_resend(client, signup):
     assert client.post(url+"approve", **H("user_admin")).status_code == 502
     record = RegistrationRequest.objects.get(email=EMAIL)
     assert record.status == "approved"
-    api.post.side_effect = None
     assert str(record.authentik_invitation_id) == INVITE
     replacement = str(uuid.uuid4())
+    api.post.side_effect = None
     api.post.return_value.json.return_value = {"pk": replacement}
     response = client.post(url+"approve", **H("user_admin"))
     assert response.status_code == 200 and replacement not in response.content.decode()

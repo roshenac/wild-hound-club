@@ -66,6 +66,8 @@ class Event(models.Model):
     title = models.TextField()
     description = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     location = models.TextField(default='', db_default=DbSQL("''"), blank=True)
+    lat = models.FloatField(null=True, blank=True)
+    lng = models.FloatField(null=True, blank=True)
     start_at = models.DateTimeField()
     duration_min = models.IntegerField()
     capacity = models.IntegerField()

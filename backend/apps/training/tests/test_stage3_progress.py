@@ -18,6 +18,10 @@ def stage_url(dog, n, action, slug=SLUG):
 def tick_and_complete(client, dog, n, user="user_member"):
     size = len(client.get(f"/api/dogs/{dog['id']}/skills/{SLUG}/progress", **H(user)).json()["stages"][n - 1]["checklist"])
     assert client.put(stage_url(dog, n, "checks"), {"checked": list(range(size))}, content_type=J, **H(user)).status_code == 200
+    if n == 4:
+        return client.post(stage_url(dog, n, "submit-mastery"),
+                           {"method": "video", "video_url": "https://video.example/watch/loose-lead"},
+                           content_type=J, **H(user))
     return client.post(stage_url(dog, n, "complete"), **H(user))
 
 
@@ -65,7 +69,9 @@ def test_mastery_approval_stretch_and_unlocks(client):
     p = client.get(f"/api/dogs/{dog['id']}/skills/{SLUG}/progress", **H("user_member")).json()
     assert (p["stages"][3]["status"], p["stages"][3]["feedback"]) == ("in_progress", "more loose lead")
     assert client.post(url, {"approve": True}, content_type=J, **H("user_admin")).json() == {"detail": "Nothing waiting for approval"}
-    client.post(stage_url(dog, 4, "complete"), **H("user_member"))
+    resubmitted = tick_and_complete(client, dog, 4)
+    assert resubmitted.json()["stages"][3]["submission_method"] == "video"
+    assert resubmitted.json()["stages"][3]["video_url"] == "https://video.example/watch/loose-lead"
     r = client.post(url, {"approve": True}, content_type=J, **H("user_admin"))
     assert (r.status_code, r.content, r.has_header("Content-Type")) == (204, b"", False)
     assert SkillPass.objects.filter(dog_id=dog["id"], skill_slug_id=SLUG).exists()

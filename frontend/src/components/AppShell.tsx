@@ -1,6 +1,6 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { MyAvatar } from "@/components/MyAvatar";
-import { Compass, Info, ShoppingBag, Mountain, Plus, Settings, Shield, LogOut, Dog as DogIcon, ChevronDown, Users, Award } from "lucide-react";
+import { Compass, Info, Mountain, Plus, Settings, Shield, LogOut, Dog as DogIcon, ChevronDown, Users, Award } from "lucide-react";
 import { NotificationBell } from "@/components/NotificationBell";
 import { DeletionPending, OfflineSync } from "@/components/OfflineSync";
 import { BrandMark } from "@/components/BrandMark";
@@ -41,11 +41,6 @@ export const SECTIONS = [
     match: (p: string) => p.startsWith("/rewards") || p.startsWith("/progress"),
     tabs: [{ to: "/rewards", label: "Points & Rewards" }, { to: "/progress/passport", label: "Adventure Passport" }],
   },
-  {
-    key: "shop", label: "Shop", icon: ShoppingBag, to: "/shop",
-    match: (p: string) => p.startsWith("/shop"),
-    tabs: [{ to: "/shop", label: "Shop", end: true }, { to: "/shop/orders", label: "My orders" }],
-  },
   { key: "about", label: "About", icon: Info, to: "/about", match: (p: string) => p.startsWith("/about"), tabs: [] },
 ];
 
@@ -54,7 +49,7 @@ function SectionTabs() {
   const section = SECTIONS.find((s) => s.match(pathname));
   if (!section || section.tabs.length === 0 || pathname.split("/").length > 3) return null;
   return (
-    <div className="-mx-4 mb-5 overflow-x-auto px-4 md:mx-0 md:px-0" data-testid={`section-tabs-${section.key}`}>
+    <div className="-mx-3 mb-4 overflow-x-auto px-3 sm:-mx-4 sm:mb-5 sm:px-4 md:mx-0 md:px-0" data-testid={`section-tabs-${section.key}`}>
       <div className="flex w-max gap-1 rounded-full border border-tan bg-white p-1">
         {section.tabs.map((t) => (
           <NavLink
@@ -84,7 +79,7 @@ function DogSwitcher() {
         className="flex items-center gap-2 rounded-full border border-tan bg-white py-1 pr-3 pl-1 text-sm font-medium text-forest transition-colors hover:bg-cream focus-visible:ring-2 focus-visible:ring-forest"
       >
         <DogAvatar dog={activeDog} className="size-7" />
-        <span className="max-w-[7rem] truncate">{activeDog?.name ?? "Add a dog"}</span>
+        <span className="max-w-[5.5rem] truncate sm:max-w-[7rem]">{activeDog?.name ?? "Add a dog"}</span>
         <ChevronDown className="size-3.5 text-sage" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
@@ -149,7 +144,7 @@ export default function AppShell() {
   return (
     <div className="min-h-dvh bg-canvas">
       <header className="sticky top-0 z-30 border-b border-tan/80 bg-canvas/85 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1120px] items-center gap-4 px-4 md:px-6">
+        <div className="mx-auto flex h-14 max-w-[1120px] items-center gap-2 px-3 sm:h-16 sm:gap-4 sm:px-4 md:px-6">
           <Link to="/" className="flex items-center gap-2.5" data-testid="brand-home-link">
             <BrandMark />
             <span className="hidden font-heading text-lg whitespace-nowrap text-forest min-[440px]:inline md:text-xl">Wild Hound Club</span>
@@ -169,7 +164,7 @@ export default function AppShell() {
               </Link>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
             <DogSwitcher />
             <NotificationBell />
             <AccountMenu />
@@ -177,7 +172,7 @@ export default function AppShell() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1120px] px-4 pt-6 pb-28 md:px-6 lg:pb-16">
+      <main className="mx-auto min-w-0 max-w-[1120px] px-3 pt-4 pb-24 sm:px-4 sm:pt-5 md:px-6 md:pt-6 lg:pb-16">
         <OfflineSync />
         {hidden && me ? (
           <DeletionPending me={me} />
@@ -187,7 +182,7 @@ export default function AppShell() {
             <Outlet />
           </>
         )}
-        <footer className="mt-12 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-tan/70 pt-4 pb-20 text-xs text-sage lg:pb-4" data-testid="app-footer">
+        <footer className="mt-8 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-tan/70 pt-4 pb-16 text-xs text-sage sm:mt-12 lg:pb-4" data-testid="app-footer">
           <span>© {new Date().getFullYear()} Wild Hound Club</span>
           <LegalLinks className="ml-auto" />
         </footer>
@@ -197,7 +192,7 @@ export default function AppShell() {
         aria-label="Main"
         className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-tan bg-white/95 backdrop-blur-md lg:hidden"
       >
-        <ul className="mx-auto grid max-w-xl grid-cols-6">
+        <ul className="mx-auto grid max-w-xl grid-cols-5">
           {SECTIONS.map((n) => {
             const isActive = n.match(pathname);
             return (
@@ -205,9 +200,9 @@ export default function AppShell() {
                 <Link
                   to={n.to}
                   data-testid={`nav-mobile-${n.key}`}
-                  className={cn("flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium text-sage transition-colors", isActive && "text-forest")}
+                  className={cn("flex flex-col items-center gap-0.5 py-2 text-[10px] font-medium text-sage transition-colors sm:gap-1 sm:py-2.5 sm:text-[11px]", isActive && "text-forest")}
                 >
-                  <span className={cn("flex h-7 w-11 items-center justify-center rounded-full transition-colors", isActive && "bg-cream")}>
+                  <span className={cn("flex h-7 w-10 items-center justify-center rounded-full transition-colors sm:w-11", isActive && "bg-cream")}>
                     <n.icon className="size-[18px]" strokeWidth={isActive ? 2.2 : 1.7} aria-hidden />
                   </span>
                   {n.label}

@@ -6,7 +6,7 @@ export function Chip({ children, className, testId }: { children: React.ReactNod
     <span
       data-testid={testId}
       className={cn(
-        "inline-flex items-center gap-1 rounded-full border border-[#CDBB8A] bg-white px-3 py-1 text-xs font-semibold text-forest",
+        "inline-flex items-center gap-1 rounded-full border border-[#CDBB8A] bg-white px-2.5 py-1 text-[11px] font-semibold text-forest sm:px-3 sm:text-xs",
         className,
       )}
     >
@@ -20,18 +20,18 @@ export function PageHeader({ title, intro }: { title: string; intro?: React.Reac
   const { data, isError } = useOverview(activeDog?.id);
   const ov = isError ? undefined : data;
   return (
-    <header className="mb-6 animate-rise">
-      <h1 className="text-3xl font-semibold tracking-tight text-forest md:text-4xl" data-testid="page-title">
+    <header className="mb-4 animate-rise sm:mb-6">
+      <h1 className="text-2xl font-semibold tracking-tight text-forest sm:text-3xl md:text-4xl" data-testid="page-title">
         {title}
       </h1>
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-2 flex flex-wrap gap-1.5 sm:mt-3 sm:gap-2">
         <Chip testId="header-rank-chip">
           Rank: <span className="text-sage">○</span> {ov?.rank.title ?? "No Rank Yet"}
         </Chip>
         <Chip testId="header-points-chip">Points: {ov?.points ?? 0}</Chip>
         {activeDog && <Chip className="border-tan bg-cream/60">{activeDog.name}</Chip>}
       </div>
-      {intro && <div className="mt-4 max-w-2xl text-sm leading-relaxed text-sage">{intro}</div>}
+      {intro && <div className="mt-3 max-w-2xl text-sm leading-relaxed text-sage sm:mt-4">{intro}</div>}
     </header>
   );
 }
@@ -48,7 +48,7 @@ export function Panel({
   testId?: string;
 }) {
   return (
-    <section data-testid={testId} className={cn("rounded-[14px] border border-tan bg-white p-4 md:p-5", className)}>
+    <section data-testid={testId} className={cn("min-w-0 rounded-[14px] border border-tan bg-white p-3 sm:p-4 md:p-5", className)}>
       {title && <h2 className="mb-3 text-lg font-semibold text-forest">{title}</h2>}
       {children}
     </section>

@@ -22,7 +22,6 @@ import { AdminApprovals, AdminSkills, UnlockSkill } from "@/pages/AdminTraining"
 import { AdminRewards } from "@/pages/AdminRewards";
 import { AdminContent } from "@/pages/AdminContent";
 import { AdminInsights } from "@/pages/AdminInsights";
-import { AdminShop } from "@/pages/AdminShop";
 import { AdminEvents } from "@/pages/AdminEvents";
 import { AdminCommunity } from "@/pages/AdminCommunity";
 import { apiGet, apiPatch, apiPut, errorMessage } from "@/lib/api";
@@ -132,15 +131,15 @@ export default function Admin() {
   return (
     <div className="min-h-dvh bg-canvas">
       <header className="border-b border-tan bg-forest text-cream">
-        <div className="mx-auto flex h-16 max-w-[1120px] items-center gap-3 px-4 md:px-6">
+        <div className="mx-auto flex h-14 max-w-[1120px] items-center gap-2 px-3 sm:h-16 sm:gap-3 sm:px-4 md:px-6">
           <BrandMark className="bg-cream text-forest" />
-          <span className="font-heading text-lg">Wild Hound Club · Admin</span>
-          <Link to="/" className="ml-auto inline-flex items-center gap-1.5 text-sm text-cream/80 hover:text-cream" data-testid="admin-back-to-app-link">
+          <span className="min-w-0 truncate font-heading text-base sm:text-lg">Wild Hound Club · Admin</span>
+          <Link to="/" className="ml-auto inline-flex shrink-0 items-center gap-1 text-xs text-cream/80 hover:text-cream sm:gap-1.5 sm:text-sm" data-testid="admin-back-to-app-link">
             <ArrowLeft className="size-4" /> Back to app
           </Link>
         </div>
       </header>
-      <main className="mx-auto grid max-w-[1120px] grid-cols-[minmax(0,1fr)] gap-5 px-4 py-6 md:px-6">
+      <main className="mx-auto grid max-w-[1120px] grid-cols-[minmax(0,1fr)] gap-4 px-3 py-4 sm:gap-5 sm:px-4 sm:py-5 md:px-6 md:py-6">
         <div className="grid gap-3 sm:grid-cols-3">
           <Panel>
             <div className="text-[11px] tracking-[0.08em] text-sage uppercase">Registered members</div>
@@ -164,7 +163,7 @@ export default function Admin() {
 
         <StuckPayments />
         <Tabs defaultValue="members" className="min-w-0">
-          <div className="-mx-4 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:px-0">
+          <div className="-mx-3 overflow-x-auto px-3 pb-1 [scrollbar-width:none] sm:-mx-4 sm:px-4 lg:mx-0 lg:px-0">
           <TabsList className="h-auto w-max flex-nowrap lg:w-auto lg:flex-wrap" data-testid="admin-tabs">
             <TabsTrigger value="members" data-testid="admin-tab-members">Members</TabsTrigger>
             <TabsTrigger value="pods" data-testid="admin-tab-pods">Training Pods</TabsTrigger>
@@ -175,14 +174,12 @@ export default function Admin() {
             <TabsTrigger value="rewards" data-testid="admin-tab-rewards">Rewards</TabsTrigger>
             <TabsTrigger value="events" data-testid="admin-tab-events">Walks &amp; assessments</TabsTrigger>
             <TabsTrigger value="community" data-testid="admin-tab-community">Packs &amp; adventures</TabsTrigger>
-            <TabsTrigger value="shop" data-testid="admin-tab-shop">Shop</TabsTrigger>
             <TabsTrigger value="content" data-testid="admin-tab-content">Content &amp; files</TabsTrigger>
           </TabsList>
           </div>
           <TabsContent value="pods" className="mt-4"><AdminPods /></TabsContent>
           <TabsContent value="insights" className="mt-4"><AdminInsights /></TabsContent>
           <TabsContent value="content" className="mt-4"><AdminContent /></TabsContent>
-          <TabsContent value="shop" className="mt-4"><AdminShop /></TabsContent>
           <TabsContent value="events" className="mt-4"><AdminEvents /></TabsContent>
           <TabsContent value="community" className="mt-4"><AdminCommunity /></TabsContent>
           <TabsContent value="reports" className="mt-4"><AdminReports /></TabsContent>

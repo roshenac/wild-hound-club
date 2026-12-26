@@ -420,7 +420,7 @@ export default function PodDetail() {
               <span className="text-[11px] font-semibold tracking-[0.12em] text-cream/70 uppercase">{pod.category}</span>
               <PodStatusPill status={pod.status} />
             </div>
-            <h1 className="mt-2 text-3xl font-semibold md:text-4xl" data-testid="pod-name">
+            <h1 className="mt-2 text-2xl font-semibold sm:text-3xl md:text-4xl" data-testid="pod-name">
               {pod.name}
             </h1>
             <p className="mt-2 max-w-2xl text-cream/80">{pod.objective}</p>

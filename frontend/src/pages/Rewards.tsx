@@ -100,7 +100,7 @@ export default function Rewards() {
       <PageHeader title="Points & Rewards" />
       <Panel className="border-[#CDBB8A]" testId="rewards-journey">
         <div className="text-[11px] font-semibold tracking-[0.1em] text-[#8C6A38] uppercase">Trail Reward Journey</div>
-        <div className="mt-1 font-serif-num text-4xl text-forest" data-testid="rewards-points">
+        <div className="mt-1 font-serif-num text-3xl text-forest sm:text-4xl" data-testid="rewards-points">
           {points} pts
         </div>
         <p className="text-xs text-sage">{ov?.next_rank ? `${ov.next_rank.points_to_go} pts to reach ${ov.next_rank.title}` : ov ? "Top rank reached" : "75 pts to reach Trail Dog Starter"}</p>

@@ -51,7 +51,7 @@ class ChecksIn(BaseModel):
 
 
 class MasterySubmission(BaseModel):
-    method: Literal["in_person", "video"]
+    method: Literal["video"]
     video_url: str = ""
 
 
@@ -127,6 +127,22 @@ def add_pass(dog_id: str, slug: str, source: str) -> bool:
         return True
     except IntegrityError:
         return False
+
+
+def approve_in_person_assessment(dog: dict, slug: str, approved_by: str) -> None:
+    """Complete Stage 4 and award its normal rewards after a booked assessment passes."""
+    skill = _skill(slug)
+    StageProgress.objects.update_or_create(
+        dog_id=dog["id"], skill_slug_id=slug, stage=MASTERY,
+        defaults={
+            "owner_id": dog["owner_id"], "status": "completed", "completed_at": timezone.now(),
+            "approved_by_id": approved_by, "feedback": "", "submission_method": "in_person", "video_url": "",
+        },
+    )
+    stage = next(x for x in skill["stages"] if x["number"] == MASTERY)
+    _award(dog, f"stage:{dog['id']}:{slug}:{MASTERY}", stage["points"], f"{skill['name']} – {stage['title']}")
+    add_pass(dog["id"], slug, "in_person_assessment")
+    achieve(dog["owner_id"], dog["id"], f"skill-master:{dog['id']}:{slug}", "skill-master", "Skill Master", skill["name"])
 
 
 def count_logs(dog_id: str, skill_slug: str) -> int:
@@ -232,12 +248,9 @@ def submit_mastery(request, dog_id: str, slug: str, n: int):
 
     method = request.payload.method
     video_url = request.payload.video_url.strip()
-    if method == "video":
-        parsed = urlsplit(video_url)
-        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
-            raise ApiError(400, "Enter a public HTTPS link to your video")
-    else:
-        video_url = ""
+    parsed = urlsplit(video_url)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+        raise ApiError(400, "Enter a public HTTPS link to your video")
 
     set_stage(dog_id, slug, n, status="pending_approval", submitted_at=timezone.now(), feedback="",
               submission_method=method, video_url=video_url)

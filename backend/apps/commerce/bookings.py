@@ -17,11 +17,12 @@ from apps.commerce.payments import (acceptance, award, check_origin, create_sess
                                     stripe_ready, tx_create)
 from apps.core.api import ApiError, api_path, endpoint, row
 from apps.core.notify import notify
-from apps.data.models import Event as EventRow, EventBooking, PointsEntry, User
+from apps.data.models import AssessmentWaitlistEntry, Event as EventRow, EventBooking, PointsEntry, Skill, User
 from apps.training.catalogue import get_config, get_skill
 from apps.training.progress import award as raw_award, unlock
-from apps.training.stages import achieve
-from models.bookings import AttendanceIn, BookIn, BookOut, Booking, CancelOut, Event, EventIn
+from apps.training.stages import achieve, approve_in_person_assessment
+from models.bookings import (AssessmentWaitlistRow, AssessmentWaitlistStatus, AttendanceIn, BookIn, BookOut, Booking,
+                             CancelOut, Event, EventIn)
 
 logger = logging.getLogger(__name__)
 KINDS = ("walk", "assessment")
@@ -240,8 +241,74 @@ def cancel_booking(request, kind: str, booking_id: str):
 
 # ---------- admin ----------
 def check_skill(body: EventIn) -> None:
-    if body.kind == "walk" and body.skill_slug and not get_skill(body.skill_slug, active_only=True):
+    if body.kind == "assessment" and not body.skill_slug:
+        raise ApiError(422, "Choose the skill this assessment is for")
+    if body.skill_slug and not get_skill(body.skill_slug, active_only=True):
         raise ApiError(422, "Choose a valid skill")
+
+
+def check_assessment_slot(body: EventIn, event_id: Optional[str] = None) -> None:
+    if body.kind != "assessment" or not body.skill_slug or body.start_at <= now():
+        return
+    qs = EventRow.objects.filter(kind="assessment", skill_slug_id=body.skill_slug, cancelled=False, start_at__gt=now())
+    if event_id:
+        qs = qs.exclude(id=event_id)
+    if qs.exists():
+        skill = get_skill(body.skill_slug) or {"name": "this skill"}
+        raise ApiError(409, f"An upcoming assessment for {skill['name']} already exists. Edit that event or wait until it has passed.")
+
+
+def notify_assessment_waitlist(skill_slug: Optional[str]) -> None:
+    if not skill_slug:
+        return
+    skill = get_skill(skill_slug) or {"name": skill_slug}
+    entries = list(AssessmentWaitlistEntry.objects.filter(skill_slug_id=skill_slug).order_by("created_at"))
+    for entry in entries:
+        dog = m.get_dog(entry.dog_id)
+        dog_name = dog["name"] if dog else "your dog"
+        notify(entry.owner_id, f"An in-person assessment date for {skill['name']} is now available for {dog_name}.",
+               f"/booking?kind=assessment&skill={skill_slug}")
+    if entries:
+        AssessmentWaitlistEntry.objects.filter(id__in=[entry.id for entry in entries]).delete()
+
+
+@endpoint("GET", access="member", response=AssessmentWaitlistStatus)
+def assessment_waitlist_status(request, dog_id: str, slug: str):
+    dog = m.get_dog(dog_id, owner_id=request.member["user_id"])
+    if not dog:
+        raise ApiError(404, "Dog not found")
+    if not get_skill(slug, active_only=True):
+        raise ApiError(404, "Skill not found")
+    event_available = EventRow.objects.filter(kind="assessment", skill_slug_id=slug, cancelled=False, start_at__gt=now()).exists()
+    joined = AssessmentWaitlistEntry.objects.filter(dog_id=dog_id, owner_id=request.member["user_id"], skill_slug_id=slug).exists()
+    return AssessmentWaitlistStatus(joined=joined, event_available=event_available)
+
+
+@endpoint("POST", access="member", response=AssessmentWaitlistStatus, status=201)
+def join_assessment_waitlist(request, dog_id: str, slug: str):
+    dog = m.get_dog(dog_id, owner_id=request.member["user_id"])
+    if not dog:
+        raise ApiError(404, "Dog not found")
+    if not get_skill(slug, active_only=True):
+        raise ApiError(404, "Skill not found")
+    if EventRow.objects.filter(kind="assessment", skill_slug_id=slug, cancelled=False, start_at__gt=now()).exists():
+        raise ApiError(409, "An assessment date is already available. Please choose that event instead.")
+    AssessmentWaitlistEntry.objects.get_or_create(dog_id=dog_id, owner_id=request.member["user_id"], skill_slug_id=slug)
+    return AssessmentWaitlistStatus(joined=True)
+
+
+@endpoint("GET", access="admin", response=list[AssessmentWaitlistRow])
+def admin_assessment_waitlist(request):
+    out = []
+    for entry in AssessmentWaitlistEntry.objects.select_related("dog", "owner").order_by("skill_slug_id", "created_at")[:1000]:
+        dog, owner = m.get_dog(entry.dog_id), User.objects.filter(user_id=entry.owner_id).values("first_name", "last_name", "email").first() or {}
+        skill = get_skill(entry.skill_slug_id) or {}
+        if dog:
+            out.append(AssessmentWaitlistRow(id=entry.id, dog_id=entry.dog_id, dog_name=dog["name"],
+                owner_name=" ".join(filter(None, [owner.get("first_name"), owner.get("last_name")])),
+                owner_email=owner.get("email", ""), skill_slug=entry.skill_slug_id,
+                skill_name=skill.get("name", entry.skill_slug_id), created_at=entry.created_at))
+    return out
 
 
 @endpoint("GET", access="admin", response=list[Event])
@@ -253,9 +320,15 @@ def admin_events(request):
 def create_event(request):
     body = request.payload
     check_skill(body)
-    doc = {"id": str(uuid.uuid4()), **body.model_dump(), "skill_slug": body.skill_slug if body.kind == "walk" else None,
-           "cancelled": False, "created_by": request.member["user_id"], "created_at": now()}
-    EventRow.objects.create(**{EVENT_COLS[k]: v for k, v in doc.items() if k in EVENT_COLS})
+    with transaction.atomic():
+        if body.kind == "assessment" and body.skill_slug:
+            Skill.objects.select_for_update().filter(slug=body.skill_slug).first()
+        check_assessment_slot(body)
+        doc = {"id": str(uuid.uuid4()), **body.model_dump(), "skill_slug": body.skill_slug,
+               "cancelled": False, "created_by": request.member["user_id"], "created_at": now()}
+        EventRow.objects.create(**{EVENT_COLS[k]: v for k, v in doc.items() if k in EVENT_COLS})
+    if body.kind == "assessment":
+        notify_assessment_waitlist(body.skill_slug)
     return event_out(doc)
 
 
@@ -268,8 +341,14 @@ def update_event(request, event_id: str):
         raise ApiError(422, "An event's type can't be changed")
     if body.capacity < taken(ev["id"]):
         raise ApiError(409, "Capacity can't be lower than the places already booked")
-    changes = {**body.model_dump(), "skill_slug": body.skill_slug if body.kind == "walk" else None}
-    EventRow.objects.filter(id=event_id).update(**{EVENT_COLS[k]: v for k, v in changes.items() if k in EVENT_COLS})
+    with transaction.atomic():
+        if body.kind == "assessment" and body.skill_slug:
+            Skill.objects.select_for_update().filter(slug=body.skill_slug).first()
+        check_assessment_slot(body, event_id)
+        changes = {**body.model_dump(), "skill_slug": body.skill_slug}
+        EventRow.objects.filter(id=event_id).update(**{EVENT_COLS[k]: v for k, v in changes.items() if k in EVENT_COLS})
+    if body.kind == "assessment" and body.start_at > now() and not ev.get("cancelled"):
+        notify_assessment_waitlist(body.skill_slug)
     return event_out({**ev, **changes})
 
 
@@ -311,21 +390,30 @@ def mark_attendance(request, kind: str, booking_id: str):
         achieve(dog["owner_id"], dog["id"], f"hill-hound:{dog['id']}", "hill-hound", "Hill Hound", "First hill walk")
         if n >= 3:
             achieve(dog["owner_id"], dog["id"], f"trail-regular:{dog['id']}", "trail-regular", "Trail Regular", "Three hill walks attended")
-    if dog and kind == "assessment" and body.result == "passed":
+    if dog and kind == "assessment" and body.attended and body.result == "passed":
         achieve(dog["owner_id"], dog["id"], f"assessment-ace:{dog['id']}", "assessment-ace", "Assessment Ace", "Passed an assessment day")
+        ev = get_event(b["event_id"]) or {}
+        if ev.get("skill_slug"):
+            approve_in_person_assessment(dog, ev["skill_slug"], request.member["user_id"])
     if kind == "assessment" and body.result and body.result != b.get("result"):
         ev = get_event(b["event_id"]) or {}
         text = "passed" if body.result == "passed" else "has feedback ready — not quite there yet"
-        notify(b["owner_id"], f"Assessment result for “{ev.get('title', 'your assessment')}”: {text}.", "/booking")
+        skill = get_skill(ev["skill_slug"]) if ev.get("skill_slug") else None
+        passed_skill = bool(dog and body.attended and body.result == "passed" and skill)
+        suffix = f" {dog['name']} has passed {skill['name']} and earned Skill Master." if passed_skill else ""
+        notify(b["owner_id"], f"Assessment result for “{ev.get('title', 'your assessment')}”: {text}.{suffix}",
+               f"/skills/{ev['skill_slug']}" if passed_skill else "/booking")
     return booking_out(kind, {**b, **changes}, admin=True)
 
 
 urlpatterns = [
     api_path("events", upcoming),
+    api_path("dogs/<str:dog_id>/skills/<str:slug>/assessment-waitlist", assessment_waitlist_status, join_assessment_waitlist),
     api_path("events/<str:event_id>/book", book),
     api_path("bookings", my_bookings),
     api_path("bookings/<str:kind>/<str:booking_id>/cancel", cancel_booking),
     api_path("admin/events", admin_events, create_event),
+    api_path("admin/assessment-waitlist", admin_assessment_waitlist),
     api_path("admin/events/<str:event_id>", update_event),
     api_path("admin/events/<str:event_id>/cancel", cancel_event),
     api_path("admin/events/<str:event_id>/bookings", event_bookings),

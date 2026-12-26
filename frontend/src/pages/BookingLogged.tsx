@@ -3,7 +3,7 @@ import { AdminFreeButton } from "@/components/AdminShortcut";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Backpack, CalendarDays, Clock, List, MapPin, MapPinned, Users } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -11,7 +11,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
 import { apiGet, apiPost, errorMessage } from "@/lib/api";
 import { gbp, useActiveDog, useConfig, useMe } from "@/lib/hooks";
-import type { BookOut, Booking as BookingRow, CancelOut, EventKind, WhcEvent } from "@/lib/types";
+import type { BookOut, Booking as BookingRow, CancelOut, EventKind, SkillRef, WhcEvent } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { WeatherChip } from "@/components/WeatherChip";
 import { confirmTerms } from "@/components/TermsDialog";
@@ -20,6 +20,46 @@ import { TERMS_VERSION } from "@/pages/Legal";
 const KIND: Record<EventKind, string> = { walk: "Hill walk", assessment: "Assessment day" };
 const ALL = "__all__";
 const EventMap = lazy(() => import("@/components/EventMap"));
+
+interface AssessmentWaitlistStatus { joined: boolean; event_available: boolean }
+
+function AssessmentWaitlistSignup({ skillSlug, skillName, dogs }: { skillSlug: string; skillName: string; dogs: { id: string; name: string }[] }) {
+  const qc = useQueryClient();
+  const [dogId, setDogId] = useState("");
+  const selectedDogId = dogId || dogs[0]?.id || "";
+  const key = ["assessment-waitlist", selectedDogId, skillSlug];
+  const { data, isLoading, isError } = useQuery({
+    queryKey: key,
+    queryFn: () => apiGet<AssessmentWaitlistStatus>(`/dogs/${selectedDogId}/skills/${skillSlug}/assessment-waitlist`),
+    enabled: !!selectedDogId,
+  });
+  const join = useMutation({
+    mutationFn: () => apiPost<AssessmentWaitlistStatus>(`/dogs/${selectedDogId}/skills/${skillSlug}/assessment-waitlist`),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: key });
+      toast.success(`${dogs.find((dog) => dog.id === selectedDogId)?.name ?? "Your dog"} added to the ${skillName} assessment waiting list.`);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <Panel className="border-tan" testId="assessment-waitlist">
+      <h3 className="font-heading text-xl text-forest">No {skillName} assessment date yet</h3>
+      <p className="mt-1 text-sm text-sage">Join the waiting list and we’ll add an in-app notification when a date is available.</p>
+      {dogs.length > 1 && (
+        <Select value={selectedDogId} onValueChange={(v: string) => setDogId(v)}>
+          <SelectTrigger className="mt-3 w-full max-w-xs" data-testid="assessment-waitlist-dog-select"><SelectValue>{(v) => dogs.find((dog) => dog.id === v)?.name ?? "Choose dog"}</SelectValue></SelectTrigger>
+          <SelectContent>{dogs.map((dog) => <SelectItem key={dog.id} value={dog.id}>{dog.name}</SelectItem>)}</SelectContent>
+        </Select>
+      )}
+      {isError && <p className="mt-3 text-sm text-brick">Waiting list status couldn’t load. Please try again.</p>}
+      {isLoading ? <div className="mt-3 h-10 w-48 animate-pulse rounded-full bg-cream" /> : data?.joined ? (
+        <p className="mt-3 rounded-lg bg-moss-soft p-3 text-sm font-medium text-forest" data-testid="assessment-waitlist-joined">{dogs.find((dog) => dog.id === selectedDogId)?.name ?? "Your dog"} is on the waiting list for {skillName}.</p>
+      ) : (
+        <Button className="mt-3" disabled={!selectedDogId || join.isPending} onClick={() => join.mutate()} data-testid="assessment-waitlist-join">{join.isPending ? "Joining…" : "Join waiting list"}</Button>
+      )}
+    </Panel>
+  );
+}
 
 function EventCard({ ev, memberActive, onDetails }: { ev: WhcEvent; memberActive: boolean; onDetails?: () => void }) {
   const qc = useQueryClient();
@@ -64,7 +104,7 @@ function EventCard({ ev, memberActive, onDetails }: { ev: WhcEvent; memberActive
         <li className="flex items-center gap-1.5"><Users className="size-3.5" /> {ev.capacity - ev.spots_left} dogs booked</li>
       </ul>
       <WeatherChip at={ev.start_at} place={ev.location} testId={`event-weather-${ev.id}`} />
-      {ev.skill_name && <p className="mt-2 text-sm text-forest">Unlocks <b>{ev.skill_name}</b> for your dog.</p>}
+      {ev.skill_name && <p className="mt-2 text-sm text-forest">{ev.kind === "walk" ? <>Unlocks <b>{ev.skill_name}</b> for your dog.</> : <>Assessment for <b>{ev.skill_name}</b>.</>}</p>}
       {ev.description && <p className="mt-2 text-sm text-sage">{ev.description}</p>}
       {ev.kind === "walk" && !memberActive && <p className="mt-2 text-xs text-sage">Free for members. {gbp(ev.price_gbp)} per dog otherwise.</p>}
       <div className="mt-auto flex flex-wrap items-center gap-2 pt-4">
@@ -172,17 +212,22 @@ export function Booking() {
   const { data: cfg } = useConfig();
   const { data: me } = useMe();
   const { dogs } = useActiveDog();
-  const [kind, setKind] = useState<string>(ALL);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedKind = searchParams.get("kind");
+  const kind = requestedKind === "walk" || requestedKind === "assessment" ? requestedKind : ALL;
+  const skillFilter = kind === "assessment" ? searchParams.get("skill") : null;
   const [view, setView] = useState<"map" | "list">("map");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detailsId, setDetailsId] = useState<string | null>(null);
   const { data: events, isError, isLoading } = useQuery({ queryKey: ["events"], queryFn: () => apiGet<WhcEvent[]>("/events") });
+  const { data: skills } = useQuery({ queryKey: ["skills"], queryFn: () => apiGet<SkillRef[]>("/skills"), enabled: !!skillFilter });
   const { data: bookings } = useQuery({ queryKey: ["bookings"], queryFn: () => apiGet<BookingRow[]>("/bookings") });
   const memberActive = me?.membership_status === "active";
   const now = new Date();
   const upcoming = (bookings ?? []).filter((b) => b.status === "confirmed" && new Date(b.start_at) > now);
   const past = (bookings ?? []).filter((b) => !(b.status === "confirmed" && new Date(b.start_at) > now)).reverse();
-  const shown = (events ?? []).filter((e) => kind === ALL || e.kind === kind);
+  const shown = (events ?? []).filter((e) => (kind === ALL || e.kind === kind) && (!skillFilter || e.skill_slug === skillFilter));
+  const requestedSkill = skills?.find((skill) => skill.slug === skillFilter);
   const selected = shown.find((event) => event.id === selectedId) ?? null;
   const detailEvent = shown.find((event) => event.id === detailsId) ?? null;
   return (
@@ -205,14 +250,16 @@ export function Booking() {
           </div>
           <div className="flex w-full flex-wrap gap-2">
             {([[ALL, "All events"], ["walk", "Hill walks"], ["assessment", "Assessments"]] as const).map(([value, label]) => (
-              <button key={value} type="button" aria-pressed={kind === value} onClick={() => { setKind(value); setSelectedId(null); }} className={cn("rounded-full border px-3 py-1.5 text-sm font-semibold transition-colors", kind === value ? "border-brick bg-brick text-white" : "border-tan bg-white text-forest hover:bg-cream")} data-testid={`booking-filter-${value}`}>{label}</button>
+              <button key={value} type="button" aria-pressed={kind === value} onClick={() => { setSearchParams(value === ALL ? {} : { kind: value }); setSelectedId(null); }} className={cn("rounded-full border px-3 py-1.5 text-sm font-semibold transition-colors", kind === value ? "border-brick bg-brick text-white" : "border-tan bg-white text-forest hover:bg-cream")} data-testid={`booking-filter-${value}`}>{label}</button>
             ))}
           </div>
         </div>
         {dogs.length === 0 && <EmptyState>Add a dog to book walks and assessments.</EmptyState>}
         {isLoading && <div className="h-40 animate-pulse rounded-xl bg-cream" />}
         {isError && <EmptyState>Events couldn't load. Please try again shortly.</EmptyState>}
-        {events && shown.length === 0 && <EmptyState testId="booking-none">No upcoming events available for booking yet.</EmptyState>}
+        {events && shown.length === 0 && skillFilter && requestedSkill && dogs.length > 0 && <AssessmentWaitlistSignup skillSlug={skillFilter} skillName={requestedSkill.name} dogs={dogs} />}
+        {events && skills && skillFilter && !requestedSkill && <EmptyState testId="booking-skill-not-found">That skill couldn’t be found.</EmptyState>}
+        {events && shown.length === 0 && !skillFilter && <EmptyState testId="booking-none">No upcoming events available for booking yet.</EmptyState>}
         {dogs.length > 0 && events && shown.length > 0 && view === "map" && (
           <div className="relative">
             <Suspense fallback={<div className="h-[min(68vh,620px)] min-h-[340px] animate-pulse rounded-[24px] bg-cream" />}>

@@ -125,6 +125,19 @@ class EventBooking(models.Model):
         ]
 
 
+class AssessmentWaitlistEntry(models.Model):
+    id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
+    dog = models.ForeignKey('data.Dog', on_delete=DB_CASCADE, db_column='dog_id', related_name='+', db_index=False)
+    owner = models.ForeignKey('data.User', on_delete=DB_CASCADE, db_column='owner_id', related_name='+', db_index=False)
+    skill_slug = CascadeUpdateForeignKey('data.Skill', on_delete=DB_CASCADE, db_column='skill_slug', related_name='+', db_index=False)
+    created_at = models.DateTimeField(default=timezone.now, db_default=DbSQL('now()'), blank=True)
+
+    class Meta:
+        db_table = 'assessment_waitlist_entries'
+        constraints = [models.UniqueConstraint(fields=['dog', 'skill_slug'], name='uq_assess_waitlist_dog_skill')]
+        indexes = [models.Index(fields=['skill_slug', 'created_at'], name='ix_assess_waitlist_skill_at')]
+
+
 class ShopProduct(models.Model):
     id = models.TextField(primary_key=True)
     name = models.TextField()

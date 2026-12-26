@@ -17,6 +17,17 @@ import type { AssessmentResult, Booking, CancelOut, EventIn, SkillRef, WhcEvent 
 const NONE = "__none__";
 const toLocal = (iso: string) => format(new Date(iso), "yyyy-MM-dd'T'HH:mm");
 
+interface AssessmentWaitlistRow {
+  id: string;
+  dog_id: string;
+  dog_name: string;
+  owner_name: string;
+  owner_email: string;
+  skill_slug: string;
+  skill_name: string;
+  created_at: string;
+}
+
 function EventDialog({ ev, onClose }: { ev: WhcEvent | "new"; onClose: () => void }) {
   const qc = useQueryClient();
   const editing = ev !== "new" ? ev : null;
@@ -106,15 +117,15 @@ function EventDialog({ ev, onClose }: { ev: WhcEvent | "new"; onClose: () => voi
               <Input id="ev-cap" type="number" min={1} max={200} value={f.capacity} onChange={(e) => setF({ ...f, capacity: Number(e.target.value) })} data-testid="admin-event-capacity-input" />
             </div>
           </div>
-          {f.kind === "walk" && (
+          {(f.kind === "walk" || f.kind === "assessment") && (
             <div className="grid gap-1.5">
-              <Label>Skill this walk unlocks</Label>
+              <Label>{f.kind === "walk" ? "Skill this walk unlocks" : "Skill this assessment is for"}</Label>
               <Select value={f.skill_slug ?? NONE} onValueChange={(v: string) => setF({ ...f, skill_slug: v === NONE ? null : v })}>
                 <SelectTrigger className="w-full" data-testid="admin-event-skill-select">
-                  <SelectValue>{(v) => (v === NONE ? "None" : names[v as string])}</SelectValue>
+                  <SelectValue>{(v) => (v === NONE ? (f.kind === "walk" ? "None" : "Choose a skill") : names[v as string])}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NONE}>None</SelectItem>
+                  <SelectItem value={NONE}>{f.kind === "walk" ? "None" : "Choose a skill"}</SelectItem>
                   {skills?.map((s) => <SelectItem key={s.slug} value={s.slug}>{s.name}</SelectItem>)}
                 </SelectContent>
               </Select>
@@ -126,7 +137,7 @@ function EventDialog({ ev, onClose }: { ev: WhcEvent | "new"; onClose: () => voi
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} data-testid="admin-event-cancel-button">Close</Button>
-            <Button type="submit" disabled={save.isPending || !f.title.trim() || !f.start_at} data-testid="admin-event-save-button">{save.isPending ? "Saving…" : "Save event"}</Button>
+            <Button type="submit" disabled={save.isPending || !f.title.trim() || !f.start_at || (f.kind === "assessment" && !f.skill_slug)} data-testid="admin-event-save-button">{save.isPending ? "Saving…" : "Save event"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -186,6 +197,7 @@ export function AdminEvents() {
   const [editing, setEditing] = useState<WhcEvent | "new" | null>(null);
   const [viewing, setViewing] = useState<WhcEvent | null>(null);
   const { data: events, isError } = useQuery({ queryKey: ["admin-events"], queryFn: () => apiGet<WhcEvent[]>("/admin/events") });
+  const { data: waitlist } = useQuery({ queryKey: ["admin-assessment-waitlist"], queryFn: () => apiGet<AssessmentWaitlistRow[]>("/admin/assessment-waitlist") });
   const cancel = useMutation({
     mutationFn: (id: string) => apiPost<CancelOut>(`/admin/events/${id}/cancel`),
     onSuccess: async (r) => {
@@ -211,7 +223,7 @@ export function AdminEvents() {
             <div className="min-w-0 flex-1">
               <div className="font-medium text-forest">{e.title} {e.cancelled && <span className="text-xs text-brick">(cancelled)</span>}</div>
               <div className="text-xs text-sage">
-                {e.kind === "walk" ? "Hill walk" : "Assessment"} · {format(new Date(e.start_at), "dd/MM/yyyy HH:mm")} · {e.capacity - e.spots_left}/{e.capacity} booked{e.skill_name ? ` · unlocks ${e.skill_name}` : ""}
+                {e.kind === "walk" ? "Hill walk" : "Assessment"} · {format(new Date(e.start_at), "dd/MM/yyyy HH:mm")} · {e.capacity - e.spots_left}/{e.capacity} booked{e.skill_name ? ` · ${e.kind === "walk" ? "unlocks" : "for"} ${e.skill_name}` : ""}
               </div>
             </div>
             <Button size="sm" variant="outline" onClick={() => setViewing(e)} data-testid={`admin-event-bookings-${e.id}`}>Bookings</Button>
@@ -226,6 +238,16 @@ export function AdminEvents() {
           </li>
         ))}
       </ul>
+      <section className="mt-5 border-t border-tan pt-4" data-testid="admin-assessment-waitlist">
+        <h3 className="mb-2 font-heading text-lg text-forest">Assessment waiting list</h3>
+        {!waitlist?.length ? <p className="text-sm text-sage">No one is waiting for an assessment date.</p> : (
+          <ul className="grid gap-2">
+            {waitlist.map((entry) => <li key={entry.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-cream/60 px-3 py-2 text-sm" data-testid={`admin-assessment-waitlist-${entry.id}`}>
+              <b className="text-forest">{entry.skill_name}</b><span className="text-sage">· {entry.dog_name} · {entry.owner_name || entry.owner_email} · joined {format(new Date(entry.created_at), "dd/MM/yyyy")}</span>
+            </li>)}
+          </ul>
+        )}
+      </section>
       {editing && <EventDialog key={editing === "new" ? "new" : editing.id} ev={editing} onClose={() => setEditing(null)} />}
       <Attendees ev={viewing} onClose={() => setViewing(null)} />
     </Panel>

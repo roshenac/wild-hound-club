@@ -20,7 +20,7 @@ class EventIn(BaseModel):
     start_at: UTCDateTime
     duration_min: int = Field(120, ge=15, le=720)
     capacity: int = Field(10, ge=1, le=200)
-    skill_slug: Optional[str] = None  # walks: the skill this walk unlocks
+    skill_slug: Optional[str] = None  # walks unlock a skill; assessments evaluate one skill
 
     @field_validator("title", "description", "location")
     @classmethod
@@ -90,3 +90,19 @@ class CancelOut(BaseModel):
 class AttendanceIn(BaseModel):
     attended: Optional[bool] = None
     result: Optional[AssessmentResult] = None
+
+
+class AssessmentWaitlistStatus(BaseModel):
+    joined: bool
+    event_available: bool = False
+
+
+class AssessmentWaitlistRow(BaseModel):
+    id: str
+    dog_id: str
+    dog_name: str
+    owner_name: str
+    owner_email: str
+    skill_slug: str
+    skill_name: str
+    created_at: UTCDateTime

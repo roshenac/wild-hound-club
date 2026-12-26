@@ -29,7 +29,6 @@ export default function SkillDetail() {
   const { data: me } = useMe();
   const { activeDog } = useActiveDog();
   const [logFor, setLogFor] = useState<number | null>(null);
-  const [assessmentMethod, setAssessmentMethod] = useState<"in_person" | "video" | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const key = ["skill-progress", activeDog?.id, slug];
   const { data: p, isError, isLoading } = useQuery({
@@ -67,8 +66,8 @@ export default function SkillDetail() {
     onError: (e) => toast.error(errorMessage(e)),
   });
   const submitMastery = useMutation({
-    mutationFn: ({ method, url }: { method: "in_person" | "video"; url: string }) =>
-      apiPost<SkillProgress>(`/dogs/${activeDog!.id}/skills/${slug}/stages/4/submit-mastery`, { method, video_url: url }),
+    mutationFn: ({ url }: { url: string }) =>
+      apiPost<SkillProgress>(`/dogs/${activeDog!.id}/skills/${slug}/stages/4/submit-mastery`, { method: "video", video_url: url }),
     onSuccess: (data) => {
       after(data);
       toast.success("Sent to your trainer for Mastery approval");
@@ -122,7 +121,6 @@ export default function SkillDetail() {
           const canUndo = (s.status === "pending_approval" || (done && st.number !== 4)) && (st.number === 5 || !laterDone);
           const hidden = !s.accessible && !done && s.status !== "pending_approval";
           const prev = p.skill.stages.find((x) => x.number === (st.number === 5 ? 4 : st.number - 1));
-          const selectedMethod = assessmentMethod ?? (s.submission_method || null);
           const currentVideoUrl = videoUrl ?? s.video_url;
           return (
             <li key={st.number} className="relative" data-testid={`skill-stage-${st.number}`}>
@@ -176,7 +174,7 @@ export default function SkillDetail() {
                 {st.number === 4 && !hidden && (
                   <section className="mt-4 rounded-xl border border-tan bg-cream/40 p-4" aria-labelledby="mastery-assessment-title" data-testid="stage-4-assessment-options">
                     <h4 id="mastery-assessment-title" className="font-heading text-lg text-forest">Show your dog’s skills to a Wild Hound evaluator</h4>
-                    <p className="mt-1 text-sm text-sage">Choose an in-person assessment or send a link to a video for the trainer to review.</p>
+                    <p className="mt-1 text-sm text-sage">Book an in-person assessment for this skill, or send a link to a video for the trainer to review.</p>
                     {s.status === "pending_approval" ? (
                       <div className="mt-3 text-sm text-forest" data-testid="stage-4-submission-summary">
                         {s.submission_method === "video" ? (
@@ -188,20 +186,16 @@ export default function SkillDetail() {
                     ) : editable ? (
                       <>
                         <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                          <Button type="button" variant={selectedMethod === "in_person" ? "default" : "outline"} aria-pressed={selectedMethod === "in_person"} onClick={() => setAssessmentMethod("in_person")} data-testid="stage-4-in-person-option">
-                            <MapPin className="size-4" /> In-person assessment
+                          <Button variant="outline" render={<Link to={`/booking?kind=assessment&skill=${encodeURIComponent(slug ?? "")}`} />} data-testid="stage-4-in-person-option">
+                            <MapPin className="size-4" /> Book an in-person assessment
                           </Button>
-                          <Button type="button" variant={selectedMethod === "video" ? "default" : "outline"} aria-pressed={selectedMethod === "video"} onClick={() => setAssessmentMethod("video")} data-testid="stage-4-video-option">
-                            <Video className="size-4" /> Submit a video link
-                          </Button>
+                          <div className="flex items-center gap-2 text-sm font-medium text-forest"><Video className="size-4" /> Submit a video link</div>
                         </div>
-                        {selectedMethod === "video" && (
-                          <label className="mt-3 grid gap-1.5 text-sm font-medium text-forest" htmlFor="stage-4-video-url">
+                        <label className="mt-3 grid gap-1.5 text-sm font-medium text-forest" htmlFor="stage-4-video-url">
                             External video link
                             <input id="stage-4-video-url" type="url" inputMode="url" placeholder="https://…" value={currentVideoUrl} onChange={(e) => setVideoUrl(e.target.value)} className="h-10 w-full rounded-lg border border-tan bg-white px-3 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-forest" data-testid="stage-4-video-url" />
                             <span className="text-xs font-normal text-sage">Set the video sharing permission so a Wild Hound trainer can watch it.</span>
-                          </label>
-                        )}
+                        </label>
                       </>
                     ) : null}
                   </section>
@@ -226,8 +220,8 @@ export default function SkillDetail() {
                 <div className="mt-4 flex flex-wrap gap-2">
                   {editable && (
                     st.number === 4 ? (
-                        <Button disabled={!allTicked || !selectedMethod || (selectedMethod === "video" && !currentVideoUrl.trim()) || submitMastery.isPending} onClick={() => selectedMethod && submitMastery.mutate({ method: selectedMethod, url: currentVideoUrl })} data-testid="skill-stage-4-complete-button">
-                          {selectedMethod === "video" ? "Submit video for review" : "Request in-person assessment"}
+                        <Button disabled={!allTicked || !currentVideoUrl.trim() || submitMastery.isPending} onClick={() => submitMastery.mutate({ url: currentVideoUrl })} data-testid="skill-stage-4-complete-button">
+                          Submit video for review
                         </Button>
                       ) : (
                         <Button disabled={!allTicked || complete.isPending} onClick={() => complete.mutate(st.number)} data-testid={`skill-stage-${st.number}-complete-button`}>

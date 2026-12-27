@@ -232,7 +232,10 @@ def login_start(request):
         params["login_hint"] = email
     # Avoid silently accepting an existing Authentik browser session for a different
     # account. Keep the submitted email as the login hint while requiring a fresh login.
-    params.update(prompt="login", max_age="0")
+    # `prompt=login` already requires a fresh authentication. Sending
+    # `max_age=0` as well is equivalent OIDC behavior and can make Authentik
+    # run the password prompt twice.
+    params["prompt"] = "login"
     if request.GET.get("reauth") == "1" and request.user.is_authenticated:
         request.session["authentik_oidc"]["reauth_uid"] = request.user.username
     return HttpResponseRedirect(f"{metadata['authorization_endpoint']}?{urlencode(params)}")

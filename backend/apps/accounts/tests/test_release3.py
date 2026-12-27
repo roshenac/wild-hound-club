@@ -110,7 +110,7 @@ def test_oidc_reverification(client, club, monkeypatch, proof):
         {"authorization_endpoint": "https://auth.example.org/authorize"}))
     login = client.get("/api/auth/login?reauth=1&redirect_url=/account")
     params = parse_qs(urlsplit(login.url).query)
-    assert params["prompt"] == ["login"] and params["max_age"] == ["0"]
+    assert params["prompt"] == ["login"] and "max_age" not in params
     claims = {"sub": "other" if proof == "other" else "club-id", "email": MEMBER}
     if proof != "missing":
         claims["auth_time"] = int(timezone.now().timestamp()) - (3600 if proof == "old" else 0)

@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EmptyState, PageHeader, Panel, ProgressBar } from "@/components/ui-kit";
-import { MembershipRequired } from "@/components/MembershipRequired";
 import { apiGet, apiPost, errorMessage } from "@/lib/api";
 import { useActiveDog, useMe } from "@/lib/hooks";
 import type { PodSummary } from "@/lib/types";
@@ -152,11 +151,10 @@ export default function Connect() {
   const { dogs } = useActiveDog();
   const { data: me } = useMe();
   const canJoin = me?.membership_status === "active";
-  const { data, isLoading, isError } = useQuery({ queryKey: ["pods"], queryFn: () => apiGet<PodSummary[]>("/pods"), enabled: !!me && canJoin });
+  const { data, isLoading, isError } = useQuery({ queryKey: ["pods"], queryFn: () => apiGet<PodSummary[]>("/pods"), enabled: !!me });
   const [joining, setJoining] = useState<PodSummary | null>(null);
   const mine = (data ?? []).filter((p) => p.is_member);
   const open = (data ?? []).filter((p) => !p.is_member);
-  if (me && !canJoin) return <div><PageHeader title="Training Pods" /><MembershipRequired feature="Training Pods" /></div>;
   return (
     <div>
       <PageHeader

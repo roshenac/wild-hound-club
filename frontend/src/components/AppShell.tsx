@@ -115,8 +115,7 @@ export default function AppShell() {
   const { pathname } = useLocation();
   const { data: me } = useMe();
   const { data: cfg } = useConfig();
-  const membershipActive = me?.membership_status === "active";
-  const coreSections = SECTIONS.filter((section) => membershipActive || section.key !== "connect").map((section) => {
+  const coreSections = SECTIONS.map((section) => {
     if (section.key === "explore" && !cfg?.adventures_visible)
       return { ...section, tabs: section.tabs.filter((tab) => tab.to !== "/explore") };
     if (section.key === "progress" && !cfg?.rewards_visible)

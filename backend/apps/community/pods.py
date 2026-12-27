@@ -188,9 +188,8 @@ def pod_categories(request):
 
 @endpoint("GET", access="member", response=list[PodSummary])
 def list_pods(request):
-    """Inactive members retain pod records but lose access to pod content."""
+    """Existing pods remain visible to their members; active memberships can also browse open pods."""
     me = request.member
-    require_active_membership(me)
     can_join = me.get("membership_status") == "active"
     my_ids = list(PodMember.objects.filter(status="active", user_id=me["user_id"]).values_list("pod_id", flat=True))
     visible = Q(id__in=my_ids)
@@ -211,7 +210,6 @@ def list_pods(request):
 @endpoint("GET", access="member", response=PodDetail)
 def get_pod_detail(request, pod_id: str):
     me = request.member
-    require_active_membership(me)
     pod, members = pod_for_member(pod_id, me)
     s = summary(pod, me, members)
     users = users_by_id(x["user_id"] for x in members)
@@ -250,14 +248,12 @@ def join_pod(request, pod_id: str):
 
 @endpoint("POST", access="member", status=204, bare_204=True)
 def leave_pod(request, pod_id: str):
-    require_active_membership(request.member)
     if not set_membership(pod_id, request.member["user_id"], status="left", left_at=datetime.now(timezone.utc)):
         raise ApiError(404, "You are not in this pod")
 
 
 @endpoint("PATCH", access="member", body=ShareIn, status=204, bare_204=True)
 def set_share(request, pod_id: str):
-    require_active_membership(request.member)
     if not set_membership(pod_id, request.member["user_id"], share_progress=request.payload.share_progress):
         raise ApiError(404, "You are not in this pod")
 
@@ -265,7 +261,6 @@ def set_share(request, pod_id: str):
 @endpoint("POST", access="member", body=CheckInIn, response=CheckIn, status=201)
 def check_in(request, pod_id: str):
     me = request.member
-    require_active_membership(me)
     pod, mine = _require_my_membership(pod_id, me)
     status, week, _ = timing(pod)
     if status != "active":
@@ -289,7 +284,6 @@ def check_in(request, pod_id: str):
 @endpoint("GET", access="member", response=list[TrainingLog])
 def pod_sessions(request, pod_id: str):
     me = request.member
-    require_active_membership(me)
     _, members = pod_for_member(pod_id, me)
     visible = [x["user_id"] for x in members
                if x["user_id"] == me["user_id"] or x.get("share_progress", True) or me["role"] == "admin"]
@@ -300,7 +294,6 @@ def pod_sessions(request, pod_id: str):
 @endpoint("POST", access="member", body=TrainingLogIn, response=TrainingLog, status=201)
 def log_pod_session(request, pod_id: str):
     me = request.member
-    require_active_membership(me)
     pod, mine = _require_my_membership(pod_id, me)
     if timing(pod)[0] != "active":
         raise ApiError(400, "Sessions can be logged once the challenge has started")
@@ -324,7 +317,6 @@ def log_pod_session(request, pod_id: str):
 def pod_certificate(request, pod_id: str):
     """Graduation certificate for the caller's own completed membership of this pod."""
     me = request.member
-    require_active_membership(me)
     pod = get_pod(pod_id, include_deleted=True)
     mine = get_membership(pod_id, me["user_id"], active_only=False)
     if not pod or not mine:

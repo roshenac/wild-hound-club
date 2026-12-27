@@ -11,7 +11,6 @@ import httpx
 from django.utils import timezone as djtz
 
 from apps.accounts import members as m
-from apps.community.access import require_active_membership
 from apps.community.moderation import submit_report
 from apps.core.api import ApiError, api_path, endpoint, row
 from apps.data.models import (Adventure, Dog, GeoCache, Pack as PackRow, PackMember as PackMemberRow,
@@ -168,7 +167,6 @@ def pack_out(pack: dict, viewer: dict) -> Pack:
 
 
 def member_pack(pack_id: str, me: dict) -> dict:
-    require_active_membership(me)
     p = get_pack(pack_id, status="approved", member=me["user_id"])
     if not p:
         raise ApiError(404, "Pack not found")
@@ -178,7 +176,6 @@ def member_pack(pack_id: str, me: dict) -> dict:
 # ---------- endpoints ----------
 @endpoint("GET", access="member", response=PackProfile)
 def get_profile(request):
-    require_active_membership(request.member)
     x = ProfileRow.objects.filter(user_id=request.member["user_id"]).first()
     return PackProfile(**row(x)) if x else PackProfile()
 
@@ -186,7 +183,6 @@ def get_profile(request):
 @endpoint("PUT", access="member", body=PackProfileIn, response=PackProfile)
 def save_profile(request):
     body, me = request.payload, request.member
-    require_active_membership(me)
     existing = ProfileRow.objects.filter(user_id=me["user_id"]).first()
     can_join_new = me.get("membership_status") == "active"
     if body.opted_in and not can_join_new and not (existing and existing.opted_in):
@@ -214,7 +210,6 @@ def save_profile(request):
 @endpoint("GET", access="member", response=list[Pack])
 def my_packs(request):
     me = request.member
-    require_active_membership(me)
     qs = PackRow.objects.filter(status__in=["approved"], id__in=PackMemberRow.objects.filter(user_id=me["user_id"])
                                 .values("pack_id")).order_by("-created_at")[:24]
     return [pack_out(p, me) for p in with_members(qs)]
@@ -223,7 +218,6 @@ def my_packs(request):
 @endpoint("GET", access="member", response=list[PackMessage])
 def pack_messages(request, pack_id: str):
     me = request.member
-    require_active_membership(me)
     member_pack(pack_id, me)
     newest = MessageRow.objects.filter(pack_id=pack_id, is_deleted=False).order_by("-created_at")[:200]
     docs = list(reversed(with_photos(newest)))
@@ -236,7 +230,6 @@ def pack_messages(request, pack_id: str):
 @endpoint("POST", access="member", body=PackMessageIn, response=PackMessage, status=201)
 def post_pack_message(request, pack_id: str):
     me = request.member
-    require_active_membership(me)
     member_pack(pack_id, me)
     doc = {"id": str(uuid.uuid4()), "pack_id": pack_id, "user_id": me["user_id"], "text": request.payload.text.strip(),
            "is_deleted": False, "created_at": now()}
@@ -247,7 +240,6 @@ def post_pack_message(request, pack_id: str):
 @endpoint("POST", access="member", body=ReportIn, status=201)
 def report_pack_message(request, pack_id: str, message_id: str):
     me = request.member
-    require_active_membership(me)
     member_pack(pack_id, me)
     return submit_report(request, "pack_message", pack_id, message_id)
 

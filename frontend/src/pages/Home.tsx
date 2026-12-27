@@ -6,6 +6,15 @@ import { DogFormDialog } from "@/components/DogFormDialog";
 import { EmptyState, PageHeader, Panel, ProgressBar, StatTile } from "@/components/ui-kit";
 import { useActiveDog, useMe, useOverview } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
+import type { MembershipStatus } from "@/lib/types";
+
+const MEMBERSHIP_STATUS: Record<MembershipStatus, string> = {
+  none: "Not active",
+  active: "Active",
+  past_due: "Payment overdue",
+  cancelled: "Cancelled",
+  expired: "Expired",
+};
 
 function NoDogs() {
   const [open, setOpen] = useState(false);
@@ -60,6 +69,16 @@ export default function Home() {
             label="Skills Unlocked"
             value={<span className="font-serif-num">{o ? `${o.skills_unlocked} / ${o.skills_total}` : "— / 14"}</span>}
             testId="home-skills-unlocked-value"
+          />
+          <StatTile
+            label="Membership"
+            value={MEMBERSHIP_STATUS[me?.membership_status ?? "none"]}
+            testId="home-membership-status"
+            action={
+              <Link to="/account" className={buttonVariants({ variant: "outline", size: "sm" })} data-testid="home-membership-link">
+                View
+              </Link>
+            }
           />
         </div>
         <div className="mt-4 flex items-center justify-between text-xs text-sage">

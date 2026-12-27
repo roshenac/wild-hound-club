@@ -93,6 +93,7 @@ export interface AppConfig {
   walk_booking_points: number;
   monthly_skill_slug: string | null;
   reward_delivery_note: string;
+  shop_visible: boolean;
 }
 
 export interface SkillRef {

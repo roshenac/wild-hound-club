@@ -1,7 +1,7 @@
 """Catalogue endpoints (ported from routers/catalog.py; same paths, access rules, responses and errors)."""
 from apps.core.api import ApiError, api_path, endpoint
 from apps.training import catalogue
-from models.core import AppConfig, Milestone, MonthlySkillIn, SkillDetail, SkillRef
+from models.core import AppConfig, Milestone, MonthlySkillIn, ShopVisibilityIn, SkillDetail, SkillRef
 
 
 @endpoint("GET", response=AppConfig)
@@ -39,10 +39,17 @@ def set_monthly_skill(request):
     return AppConfig(**catalogue.get_config())
 
 
+@endpoint("PUT", access="admin", body=ShopVisibilityIn, response=AppConfig)
+def set_shop_visibility(request):
+    catalogue.set_config(shop_visible=request.payload.visible)
+    return AppConfig(**catalogue.get_config())
+
+
 urlpatterns = [
     api_path("config", get_config),
     api_path("milestones", list_milestones),
     api_path("skills", list_skills),
     api_path("skills/<str:slug>", get_skill),
     api_path("admin/config/monthly-skill", set_monthly_skill),
+    api_path("admin/config/shop-visibility", set_shop_visibility),
 ]

@@ -1,14 +1,13 @@
 import { Link } from "react-router-dom";
-import { MembershipPerks } from "@/components/MembershipPerks";
 import { AdminFreeButton } from "@/components/AdminShortcut";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Lock, Star } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
+import { EmptyState, PageHeader } from "@/components/ui-kit";
 import { apiGet, apiPut, errorMessage } from "@/lib/api";
-import { openBillingPortal, startCheckout } from "@/lib/payments";
-import { gbp, useActiveDog, useConfig, useMe } from "@/lib/hooks";
+import { startCheckout } from "@/lib/payments";
+import { gbp, useActiveDog, useConfig } from "@/lib/hooks";
 import type { SkillCard } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -22,20 +21,16 @@ const STATUS_LABEL: Record<SkillCard["status"], string> = {
 export default function Skills() {
   const { activeDog } = useActiveDog();
   const { data: cfg } = useConfig();
-  const { data: me } = useMe();
   const { data: skills, isError } = useQuery({
     queryKey: ["dog-skills", activeDog?.id],
     queryFn: () => apiGet<SkillCard[]>(`/dogs/${activeDog!.id}/skills`),
     enabled: !!activeDog,
   });
-  const membershipActive = me?.membership_status === "active";
-  const hasMembership = !!me && me.membership_status !== "none";
   const pay = useMutation({
-    mutationFn: (v: ({ kind: "membership" } | { kind: "skill_unlock"; skill_slug: string }) & { admin_free?: boolean }) =>
-      startCheckout(v.kind === "membership" ? v : { ...v, dog_id: activeDog?.id }),
+    mutationFn: (v: { kind: "skill_unlock"; skill_slug: string; admin_free?: boolean }) =>
+      startCheckout({ ...v, dog_id: activeDog?.id }),
     onError: (e) => toast.error(errorMessage(e)),
   });
-  const portal = useMutation({ mutationFn: openBillingPortal, onError: (e) => toast.error(errorMessage(e)) });
   const qc = useQueryClient();
   const key = ["dog-skills", activeDog?.id];
   const fav = useMutation({
@@ -50,41 +45,7 @@ export default function Skills() {
 
   return (
     <div>
-      <PageHeader
-        title="Skills Overview"
-        intro={
-          <>
-            <p>14 Wild Hound skills arranged by progression.</p>
-            <p className="mt-2" data-testid="skills-pricing-line">
-              <b className="text-forest">Pricing:</b> Skill unlock {gbp(cfg?.skill_unlock_price_gbp)} (or free via related hill walk), assessment day{" "}
-              {gbp(cfg?.assessment_price_gbp)}, membership {gbp(cfg?.membership_price_gbp)}/month.
-            </p>
-          </>
-        }
-      />
-
-      <Panel title="Membership" className="border-[#CDBB8A]" testId="skills-membership-panel">
-        <p className="text-sm text-sage">Membership is {gbp(cfg?.membership_price_gbp)}/month and includes:</p>
-        <MembershipPerks className="mt-3" compact={membershipActive} />
-        <p className="mt-1 text-sm text-sage" data-testid="skills-membership-status">
-          Status: {membershipActive ? "Active" : "Not active"}
-        </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {hasMembership && me?.membership_status !== "cancelled" && me?.membership_status !== "expired" ? (
-            <Button variant="outline" disabled={portal.isPending} onClick={() => portal.mutate()} data-testid="skills-manage-membership-button">
-              {portal.isPending ? "Opening…" : "Manage membership"}
-            </Button>
-          ) : (
-            <Button disabled={pay.isPending} onClick={() => pay.mutate({ kind: "membership" })} data-testid="skills-buy-membership-button">
-              {pay.isPending && pay.variables?.kind === "membership" ? "Opening secure checkout…" : `Buy Membership (+${cfg?.membership_points ?? 20} pts)`}
-            </Button>
-          )}
-          {!membershipActive && (
-            <AdminFreeButton label="activate membership free" pending={pay.isPending && pay.variables?.kind === "membership" && pay.variables.admin_free}
-              onClick={() => pay.mutate({ kind: "membership", admin_free: true })} testId="skills-admin-free-membership" />
-          )}
-        </div>
-      </Panel>
+      <PageHeader title="Skills Overview" intro="14 Wild Hound skills arranged by progression." />
 
       <div className="mt-5 grid gap-4 sm:grid-cols-2" data-testid="skills-grid">
         {!activeDog && <EmptyState testId="skills-no-dog">Add a dog to see which skills are unlocked for them.</EmptyState>}

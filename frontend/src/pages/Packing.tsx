@@ -11,6 +11,7 @@ import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
 import { apiBlob, apiGet, apiPut, errorMessage } from "@/lib/api";
 import { useActiveDog, useMe } from "@/lib/hooks";
@@ -152,6 +153,47 @@ function Checklist() {
   const done = new Set(data.checked);
   const hot = new Set(suggested);
   const toggle = (id: string) => save.mutate(done.has(id) ? data.checked.filter((x) => x !== id) : [...data.checked, id]);
+  const renderSection = (s: PackingChecklist["sections"][number]) => {
+    const ids = s.groups.flatMap((g) => g.items.map((i) => i.id));
+    const n = ids.filter((i) => done.has(i)).length;
+    return (
+      <Panel key={s.key} testId={`packing-section-${s.key}`}>
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="font-heading text-xl text-forest">{s.title}</h2>
+          <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", n === ids.length ? "bg-forest text-cream" : "bg-cream text-sage")} data-testid={`packing-count-${s.key}`}>
+            {n === ids.length && <Check className="mr-1 inline size-3" />}{n}/{ids.length}
+          </span>
+        </div>
+        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-cream">
+          <div className="h-full rounded-full bg-forest transition-[width] duration-300" style={{ width: `${(n / ids.length) * 100}%` }} />
+        </div>
+        <div className="mt-4 grid gap-4">
+          {s.groups.map((g) => (
+            <div key={g.title}>
+              <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-sage uppercase">{g.title}</h3>
+              <ul className="grid gap-1">
+                {g.items.map((i) => (
+                  <li key={i.id}>
+                    <label className={cn("flex cursor-pointer items-start gap-2.5 rounded-lg px-1.5 py-1 text-sm transition-colors",
+                      hot.has(i.id) && !done.has(i.id) ? "bg-[#FBEFC6] ring-1 ring-[#E3C56B] hover:bg-[#F8E7B0]" : "hover:bg-cream/60")}
+                      data-suggested={hot.has(i.id)} data-testid={`packing-row-${i.id}`}>
+                      <Checkbox className="mt-0.5" checked={done.has(i.id)} onCheckedChange={() => toggle(i.id)} data-testid={`packing-item-${i.id}`} />
+                      <span className={cn("transition-colors", done.has(i.id) ? "text-sage" : "text-forest")}>{i.label}</span>
+                      {hot.has(i.id) && (
+                        <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-[#F6E3A8] px-1.5 py-0.5 text-[10px] font-bold text-[#7A5A12]" data-testid={`packing-suggested-${i.id}`}>
+                          <Sparkles className="size-3" /> Forecast
+                        </span>
+                      )}
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </Panel>
+    );
+  };
   return (
     <div className="grid gap-5">
       <PrintSheet data={data} />
@@ -166,48 +208,16 @@ function Checklist() {
           <RotateCcw className="size-4" /> Start a fresh walk
         </Button>
       </div>
-      <div className="grid items-start gap-5 lg:grid-cols-3">
-        {data.sections.map((s) => {
-          const ids = s.groups.flatMap((g) => g.items.map((i) => i.id));
-          const n = ids.filter((i) => done.has(i)).length;
-          return (
-            <Panel key={s.key} testId={`packing-section-${s.key}`}>
-              <div className="flex items-baseline justify-between gap-2">
-                <h2 className="font-heading text-xl text-forest">{s.title}</h2>
-                <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", n === ids.length ? "bg-forest text-cream" : "bg-cream text-sage")} data-testid={`packing-count-${s.key}`}>
-                  {n === ids.length && <Check className="mr-1 inline size-3" />}{n}/{ids.length}
-                </span>
-              </div>
-              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-cream">
-                <div className="h-full rounded-full bg-forest transition-[width] duration-300" style={{ width: `${(n / ids.length) * 100}%` }} />
-              </div>
-              <div className="mt-4 grid gap-4">
-                {s.groups.map((g) => (
-                  <div key={g.title}>
-                    <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-sage uppercase">{g.title}</h3>
-                    <ul className="grid gap-1">
-                      {g.items.map((i) => (
-                        <li key={i.id}>
-                          <label className={cn("flex cursor-pointer items-start gap-2.5 rounded-lg px-1.5 py-1 text-sm transition-colors",
-                            hot.has(i.id) && !done.has(i.id) ? "bg-[#FBEFC6] ring-1 ring-[#E3C56B] hover:bg-[#F8E7B0]" : "hover:bg-cream/60")}
-                            data-suggested={hot.has(i.id)} data-testid={`packing-row-${i.id}`}>
-                            <Checkbox className="mt-0.5" checked={done.has(i.id)} onCheckedChange={() => toggle(i.id)} data-testid={`packing-item-${i.id}`} />
-                            <span className={cn("transition-colors", done.has(i.id) ? "text-sage" : "text-forest")}>{i.label}</span>
-                            {hot.has(i.id) && (
-                              <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-[#F6E3A8] px-1.5 py-0.5 text-[10px] font-bold text-[#7A5A12]" data-testid={`packing-suggested-${i.id}`}>
-                                <Sparkles className="size-3" /> Forecast
-                              </span>
-                            )}
-                          </label>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-              </div>
-            </Panel>
-          );
-        })}
+      <div className="hidden items-start gap-5 lg:grid lg:grid-cols-3" data-testid="packing-sections-desktop">
+        {data.sections.map(renderSection)}
+      </div>
+      <div className="lg:hidden" data-testid="packing-sections-mobile">
+        <Tabs defaultValue={data.sections[0]?.key ?? "dog"}>
+          <TabsList className="grid h-auto w-full grid-cols-3 rounded-full border border-tan bg-white p-1" aria-label="Packing checklist sections">
+            {data.sections.map((s) => <TabsTrigger key={s.key} value={s.key} className="min-w-0 whitespace-normal rounded-full px-1 py-2 text-[11px] leading-tight text-sage data-active:bg-forest data-active:text-cream" data-testid={`packing-tab-${s.key}`}>{s.title === "Dog kit" ? "Dog" : s.title === "Human kit" ? "Human" : "Pre-walk checks"}</TabsTrigger>)}
+          </TabsList>
+          {data.sections.map((s) => <TabsContent key={s.key} value={s.key} className="mt-3">{renderSection(s)}</TabsContent>)}
+        </Tabs>
       </div>
     </div>
   );

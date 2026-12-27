@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
 import { apiGet, apiPost, errorMessage } from "@/lib/api";
-import { gbp, useActiveDog, useConfig, useMe } from "@/lib/hooks";
+import { gbp, useActiveDog, useMe } from "@/lib/hooks";
 import type { BookOut, Booking as BookingRow, CancelOut, EventKind, SkillRef, WhcEvent } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { WeatherChip } from "@/components/WeatherChip";
@@ -18,7 +18,6 @@ import { confirmTerms } from "@/components/TermsDialog";
 import { TERMS_VERSION } from "@/pages/Legal";
 
 const KIND: Record<EventKind, string> = { walk: "Hill walk", assessment: "Assessment day" };
-const ALL = "__all__";
 const EventMap = lazy(() => import("@/components/EventMap"));
 
 interface AssessmentWaitlistStatus { joined: boolean; event_available: boolean }
@@ -61,7 +60,7 @@ function AssessmentWaitlistSignup({ skillSlug, skillName, dogs }: { skillSlug: s
   );
 }
 
-function EventCard({ ev, memberActive, onDetails }: { ev: WhcEvent; memberActive: boolean; onDetails?: () => void }) {
+function EventCard({ ev, memberActive }: { ev: WhcEvent; memberActive: boolean }) {
   const qc = useQueryClient();
   const { dogs, activeDog } = useActiveDog();
   const [dogId, setDogId] = useState(activeDog?.id ?? "");
@@ -86,13 +85,12 @@ function EventCard({ ev, memberActive, onDetails }: { ev: WhcEvent; memberActive
   const already = ev.booked_dog_ids.includes(dogId);
   const names = Object.fromEntries(dogs.map((d) => [d.id, d.name]));
   return (
-    <article className="flex flex-col rounded-[14px] border border-tan bg-white p-4" data-testid={`event-card-${ev.id}`}>
+    <article className="flex flex-col rounded-[14px] border border-tan bg-white p-4" data-testid={`event-booking-card-${ev.id}`}>
       <div className="flex items-start justify-between gap-2">
         <div>
           <span className="text-[11px] font-semibold tracking-[0.1em] text-sage uppercase">{KIND[ev.kind]}</span>
           <h3 className="text-lg font-semibold text-forest">{ev.title}</h3>
         </div>
-        <span className="font-serif-num text-lg text-forest" data-testid={`event-price-${ev.id}`}>{free ? "Free" : gbp(ev.price_gbp)}</span>
       </div>
       <ul className="mt-2 grid gap-1 text-sm text-sage">
         <li className="flex items-center gap-1.5"><CalendarDays className="size-3.5" /> {format(new Date(ev.start_at), "EEE d MMM yyyy, HH:mm")}</li>
@@ -106,9 +104,7 @@ function EventCard({ ev, memberActive, onDetails }: { ev: WhcEvent; memberActive
       <WeatherChip at={ev.start_at} place={ev.location} testId={`event-weather-${ev.id}`} />
       {ev.skill_name && <p className="mt-2 text-sm text-forest">{ev.kind === "walk" ? <>Unlocks <b>{ev.skill_name}</b> for your dog.</> : <>Assessment for <b>{ev.skill_name}</b>.</>}</p>}
       {ev.description && <p className="mt-2 text-sm text-sage">{ev.description}</p>}
-      {ev.kind === "walk" && !memberActive && <p className="mt-2 text-xs text-sage">Free for members. {gbp(ev.price_gbp)} per dog otherwise.</p>}
       <div className="mt-auto flex flex-wrap items-center gap-2 pt-4">
-        {onDetails && <Button variant="outline" onClick={onDetails} data-testid={`event-card-details-${ev.id}`}>Details</Button>}
         {dogs.length > 1 && (
           <Select value={dogId} onValueChange={(v: string) => setDogId(v)}>
             <SelectTrigger size="sm" className="w-36" data-testid={`event-dog-select-${ev.id}`}>
@@ -132,25 +128,36 @@ function EventCard({ ev, memberActive, onDetails }: { ev: WhcEvent; memberActive
   );
 }
 
+function EventListItem({ ev, onClick }: { ev: WhcEvent; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="grid w-full gap-1 rounded-xl border border-tan bg-white px-3 py-2.5 text-left transition-colors hover:bg-cream/50 focus-visible:outline-2 focus-visible:outline-forest" data-testid={`event-list-item-${ev.id}`}>
+      <span className="font-heading text-lg font-semibold text-forest">{ev.title}</span>
+      <span className="text-sm text-brick">{format(new Date(ev.start_at), "EEE d MMM · HH:mm")}</span>
+      <span className="truncate text-sm text-sage">{ev.location || "Location to be confirmed"}</span>
+      <span className="text-xs text-sage">{ev.spots_left === 0 ? "Fully booked" : `${ev.spots_left} places left`}</span>
+    </button>
+  );
+}
+
 function EventDetails({ ev, open, onClose, memberActive }: { ev: WhcEvent | null; open: boolean; onClose: () => void; memberActive: boolean }) {
   return (
     <Sheet open={open && !!ev} onOpenChange={(value) => !value && onClose()}>
-      <SheetContent className="overflow-y-auto bg-canvas sm:max-w-xl" data-testid="booking-event-details">
-        <SheetHeader className="border-b border-tan px-5 pb-5">
+      <SheetContent side="bottom" className="!top-0 !bottom-auto !h-dvh !max-h-dvh !w-full !max-w-none !rounded-none !border-0 overflow-y-auto bg-canvas p-0" data-testid="booking-event-details">
+        <SheetHeader className="border-b border-tan px-5 pt-7 pb-5 sm:px-8 sm:pt-10">
           <span className="w-fit rounded-full border border-brick/50 px-3 py-1 text-xs font-semibold text-brick">{ev ? KIND[ev.kind] : "Event"}</span>
-          <SheetTitle className="font-heading text-3xl text-brick">{ev?.title}</SheetTitle>
+          <SheetTitle className="pr-10 font-heading text-3xl text-brick sm:text-4xl">{ev?.title}</SheetTitle>
           <SheetDescription>Event details and booking</SheetDescription>
         </SheetHeader>
         {ev && (
-          <div className="grid gap-5 p-5">
-            <dl className="grid gap-4 sm:grid-cols-2">
-              <div><dt className="font-heading text-base text-brick">When</dt><dd className="mt-1 text-forest">{format(new Date(ev.start_at), "EEE d MMM · HH:mm")} – {format(new Date(new Date(ev.start_at).getTime() + ev.duration_min * 60_000), "HH:mm")}</dd></div>
-              <div><dt className="font-heading text-base text-brick">Location</dt><dd className="mt-1 text-forest">{ev.location || "Location to be confirmed"}</dd></div>
-              <div><dt className="font-heading text-base text-brick">Host</dt><dd className="mt-1 text-forest">Wild Hound Club</dd></div>
-              <div><dt className="font-heading text-base text-brick">Cost</dt><dd className="mt-1 text-forest">{ev.member_free && memberActive ? "Free for members" : gbp(ev.price_gbp)}</dd></div>
-              <div><dt className="font-heading text-base text-brick">Attendees</dt><dd className="mt-1 text-forest">{ev.capacity - ev.spots_left} dogs booked · {ev.spots_left} places left</dd></div>
+          <div className="mx-auto grid w-full max-w-3xl gap-5 p-5 sm:p-8">
+            <dl className="grid gap-5">
+              <div><dt className="font-heading text-lg text-brick">When</dt><dd className="mt-1 text-lg text-forest">{format(new Date(ev.start_at), "EEE d MMM · HH:mm")} – {format(new Date(new Date(ev.start_at).getTime() + ev.duration_min * 60_000), "HH:mm")}</dd></div>
+              <div><dt className="font-heading text-lg text-brick">Location</dt><dd className="mt-1 text-lg text-forest">{ev.location || "Location to be confirmed"}</dd></div>
+              {ev.description && <div><dt className="font-heading text-lg text-brick">About</dt><dd className="mt-1 whitespace-pre-line text-forest">{ev.description}</dd></div>}
+              <div><dt className="font-heading text-lg text-brick">Host</dt><dd className="mt-1 text-forest">Wild Hound Club</dd></div>
+              <div><dt className="font-heading text-lg text-brick">Cost</dt><dd className="mt-1 text-forest">{ev.member_free && memberActive ? "Free for members" : gbp(ev.price_gbp)}</dd></div>
+              <div><dt className="font-heading text-lg text-brick">Attendees</dt><dd className="mt-1 text-forest">{ev.capacity - ev.spots_left} dogs booked · {ev.spots_left === 0 ? "Fully booked" : `${ev.spots_left} places left`}</dd></div>
             </dl>
-            {ev.description && <section><h3 className="font-heading text-base text-brick">About</h3><p className="mt-1 whitespace-pre-line text-forest">{ev.description}</p></section>}
             <EventCard ev={ev} memberActive={memberActive} />
           </div>
         )}
@@ -209,12 +216,11 @@ function BookingItem({ b }: { b: BookingRow }) {
 }
 
 export function Booking() {
-  const { data: cfg } = useConfig();
   const { data: me } = useMe();
   const { dogs } = useActiveDog();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const requestedKind = searchParams.get("kind");
-  const kind = requestedKind === "walk" || requestedKind === "assessment" ? requestedKind : ALL;
+  const kind: EventKind = requestedKind === "assessment" ? "assessment" : "walk";
   const skillFilter = kind === "assessment" ? searchParams.get("skill") : null;
   const [view, setView] = useState<"map" | "list">("map");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -226,64 +232,40 @@ export function Booking() {
   const now = new Date();
   const upcoming = (bookings ?? []).filter((b) => b.status === "confirmed" && new Date(b.start_at) > now);
   const past = (bookings ?? []).filter((b) => !(b.status === "confirmed" && new Date(b.start_at) > now)).reverse();
-  const shown = (events ?? []).filter((e) => (kind === ALL || e.kind === kind) && (!skillFilter || e.skill_slug === skillFilter));
+  const shown = (events ?? []).filter((e) => e.kind === kind && (!skillFilter || e.skill_slug === skillFilter));
   const requestedSkill = skills?.find((skill) => skill.slug === skillFilter);
   const selected = shown.find((event) => event.id === selectedId) ?? null;
   const detailEvent = shown.find((event) => event.id === detailsId) ?? null;
   return (
     <div>
-      <PageHeader
-        title="Assessments & Monthly Walks"
-        intro={
-          <p data-testid="booking-pricing-line">
-            <b className="text-forest">Pricing:</b> Monthly hill walk {gbp(cfg?.walk_price_gbp)} per dog — free for members — and it unlocks that walk's
-            skill. Assessment day {gbp(cfg?.assessment_price_gbp)}. Cancel 48 hours or more before the start for a full refund.
-          </p>
-        }
-      />
+      <PageHeader title={kind === "assessment" ? `${requestedSkill?.name ?? "Skill"} assessment` : "Walks"} />
       <section className="mb-5" data-testid="booking-available">
         <div className="mb-3 flex flex-wrap items-center gap-3">
-          <h2 className="font-heading text-2xl text-forest">Find a walk or assessment</h2>
+          <h2 className="font-heading text-xl text-forest sm:text-2xl">{kind === "assessment" ? "In-person assessment" : "Upcoming walks"}</h2>
           <div className="ml-auto flex rounded-full border border-tan bg-white p-1" role="group" aria-label="Event view">
             <button type="button" onClick={() => setView("map")} aria-pressed={view === "map"} className={cn("flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold", view === "map" ? "bg-forest text-cream" : "text-sage hover:text-forest")} data-testid="booking-view-map"><MapPinned className="size-4" /> Map</button>
             <button type="button" onClick={() => setView("list")} aria-pressed={view === "list"} className={cn("flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold", view === "list" ? "bg-forest text-cream" : "text-sage hover:text-forest")} data-testid="booking-view-list"><List className="size-4" /> List view</button>
           </div>
-          <div className="flex w-full flex-wrap gap-2">
-            {([[ALL, "All events"], ["walk", "Hill walks"], ["assessment", "Assessments"]] as const).map(([value, label]) => (
-              <button key={value} type="button" aria-pressed={kind === value} onClick={() => { setSearchParams(value === ALL ? {} : { kind: value }); setSelectedId(null); }} className={cn("rounded-full border px-3 py-1.5 text-sm font-semibold transition-colors", kind === value ? "border-brick bg-brick text-white" : "border-tan bg-white text-forest hover:bg-cream")} data-testid={`booking-filter-${value}`}>{label}</button>
-            ))}
-          </div>
         </div>
-        {dogs.length === 0 && <EmptyState>Add a dog to book walks and assessments.</EmptyState>}
+        {dogs.length === 0 && <EmptyState>Add a dog to book a walk.</EmptyState>}
         {isLoading && <div className="h-40 animate-pulse rounded-xl bg-cream" />}
         {isError && <EmptyState>Events couldn't load. Please try again shortly.</EmptyState>}
         {events && shown.length === 0 && skillFilter && requestedSkill && dogs.length > 0 && <AssessmentWaitlistSignup skillSlug={skillFilter} skillName={requestedSkill.name} dogs={dogs} />}
         {events && skills && skillFilter && !requestedSkill && <EmptyState testId="booking-skill-not-found">That skill couldn’t be found.</EmptyState>}
-        {events && shown.length === 0 && !skillFilter && <EmptyState testId="booking-none">No upcoming events available for booking yet.</EmptyState>}
+        {events && shown.length === 0 && !skillFilter && <EmptyState testId="booking-none">No upcoming {kind === "walk" ? "walks" : "assessments"} available right now.</EmptyState>}
         {dogs.length > 0 && events && shown.length > 0 && view === "map" && (
           <div className="relative">
             <Suspense fallback={<div className="h-[min(68vh,620px)] min-h-[340px] animate-pulse rounded-[24px] bg-cream" />}>
-              <EventMap events={shown} selectedId={selected?.id ?? null} onSelect={setSelectedId} />
+              <EventMap events={shown} selectedId={selected?.id ?? null} onSelect={(id) => { setSelectedId(id); setDetailsId(id); }} />
             </Suspense>
-            {selected && (
-              <article className="relative z-10 mx-3 -mt-24 mb-2 grid gap-3 rounded-2xl border border-tan bg-canvas p-4 shadow-lg sm:absolute sm:right-5 sm:bottom-5 sm:mx-0 sm:mt-0 sm:mb-0 sm:w-[min(540px,calc(100%-2.5rem))] sm:grid-cols-[1fr_auto]" data-testid={`event-map-card-${selected.id}`}>
-                <div className="min-w-0">
-                  <span className="text-xs font-semibold tracking-wide text-brick uppercase">{KIND[selected.kind]}</span>
-                  <h3 className="font-heading text-xl text-forest">{selected.title}</h3>
-                  <p className="mt-1 text-sm text-brick">{format(new Date(selected.start_at), "EEE d MMM · HH:mm")} · {selected.location || "Location to be confirmed"}</p>
-                  <p className="mt-1 text-sm text-sage">{selected.capacity - selected.spots_left} dogs booked · {selected.spots_left === 0 ? "Full" : `${selected.spots_left} places left`}</p>
-                </div>
-                <div className="flex items-center gap-2 sm:flex-col sm:items-end sm:justify-between">
-                  <span className="font-heading text-lg text-forest">{selected.member_free && memberActive ? "Free" : gbp(selected.price_gbp)}</span>
-                  <Button size="sm" onClick={() => setDetailsId(selected.id)} data-testid={`event-details-${selected.id}`}>View event</Button>
-                </div>
-              </article>
-            )}
-            <div className="mt-3 flex flex-wrap gap-4 text-xs text-sage"><span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-[#167D8D]" /> Hill walk</span><span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-[#C2410C]" /> Assessment</span></div>
+            {view === "list" && <div className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 mx-auto grid max-h-[38dvh] max-w-[680px] gap-2 overflow-y-auto rounded-2xl border border-tan bg-canvas/95 p-3 shadow-xl backdrop-blur-sm md:bottom-6" data-testid="booking-event-list">
+              <h3 className="px-1 font-heading text-lg text-forest">{kind === "walk" ? "Upcoming walks" : "Assessment dates"}</h3>
+              {shown.map((event) => <EventListItem key={event.id} ev={event} onClick={() => setDetailsId(event.id)} />)}
+            </div>}
+            <div className="mt-3 flex flex-wrap gap-4 text-xs text-sage"><span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-[#167D8D]" /> {kind === "walk" ? "Walk" : "Assessment"}</span></div>
           </div>
         )}
-        {dogs.length > 0 && events && view === "list" && <div className="grid gap-4 sm:grid-cols-2">{shown.map((e) => <EventCard key={e.id} ev={e} memberActive={memberActive} onDetails={() => setDetailsId(e.id)} />)}</div>}
-        <EventDetails ev={detailEvent} open={!!detailEvent} memberActive={memberActive} onClose={() => setDetailsId(null)} />
+        <EventDetails ev={detailEvent} open={!!detailEvent} memberActive={memberActive} onClose={() => { setDetailsId(null); setSelectedId(null); }} />
       </section>
       <Panel title="Your Upcoming Bookings" testId="booking-upcoming">
         {upcoming.length === 0 ? <EmptyState>You are not booked into any upcoming events yet.</EmptyState> : <ul className="grid gap-2">{upcoming.map((b) => <BookingItem key={b.id} b={b} />)}</ul>}

@@ -135,6 +135,11 @@ class AppConfig(BaseModel):
     walk_booking_points: int
     monthly_skill_slug: Optional[str] = None
     reward_delivery_note: str = ""
+    shop_visible: bool = False
+
+
+class ShopVisibilityIn(BaseModel):
+    visible: bool
 
 
 # ---------- Overview ----------

@@ -24,6 +24,7 @@ import { AdminContent } from "@/pages/AdminContent";
 import { AdminInsights } from "@/pages/AdminInsights";
 import { AdminEvents } from "@/pages/AdminEvents";
 import { AdminCommunity } from "@/pages/AdminCommunity";
+import { AdminShop } from "@/pages/AdminShop";
 import { apiGet, apiPatch, apiPut, errorMessage } from "@/lib/api";
 import { dogAge, useConfig, useMe } from "@/lib/hooks";
 import type { AppConfig, Dog, MemberRow, MembersResponse, SkillRef } from "@/lib/types";
@@ -99,6 +100,30 @@ function MonthlySkill({ cfg }: { cfg: AppConfig | undefined }) {
   );
 }
 
+function ShopVisibility({ cfg }: { cfg: AppConfig | undefined }) {
+  const qc = useQueryClient();
+  const update = useMutation({
+    mutationFn: (visible: boolean) => apiPut<AppConfig>("/admin/config/shop-visibility", { visible }),
+    onSuccess: (next) => {
+      qc.setQueryData(["config"], next);
+      toast.success(next.shop_visible ? "Shop is now visible to members" : "Shop is hidden from members");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const visible = cfg?.shop_visible ?? false;
+  return (
+    <Panel className="flex flex-wrap items-center gap-3" testId="admin-shop-visibility">
+      <div className="min-w-0 flex-1">
+        <h2 className="text-lg font-semibold text-forest">Member shop</h2>
+        <p className="mt-1 text-sm text-sage">{visible ? "Members can see the Shop tab." : "The Shop tab is hidden from members."}</p>
+      </div>
+      <Button variant={visible ? "outline" : "default"} disabled={update.isPending || !cfg} onClick={() => update.mutate(!visible)} data-testid="admin-shop-visibility-toggle">
+        {update.isPending ? "Saving…" : visible ? "Hide shop" : "Show shop"}
+      </Button>
+    </Panel>
+  );
+}
+
 export default function Admin() {
   const { data: me, isLoading: meLoading } = useMe();
   const { data: cfg } = useConfig();
@@ -162,6 +187,7 @@ export default function Admin() {
         </div>
 
         <StuckPayments />
+        <ShopVisibility cfg={cfg} />
         <Tabs defaultValue="members" className="min-w-0">
           <div className="-mx-3 overflow-x-auto px-3 pb-1 [scrollbar-width:none] sm:-mx-4 sm:px-4 lg:mx-0 lg:px-0">
           <TabsList className="h-auto w-max flex-nowrap lg:w-auto lg:flex-wrap" data-testid="admin-tabs">
@@ -174,6 +200,7 @@ export default function Admin() {
             <TabsTrigger value="rewards" data-testid="admin-tab-rewards">Rewards</TabsTrigger>
             <TabsTrigger value="events" data-testid="admin-tab-events">Walks &amp; assessments</TabsTrigger>
             <TabsTrigger value="community" data-testid="admin-tab-community">Packs &amp; adventures</TabsTrigger>
+            <TabsTrigger value="shop" data-testid="admin-tab-shop">Shop</TabsTrigger>
             <TabsTrigger value="content" data-testid="admin-tab-content">Content &amp; files</TabsTrigger>
           </TabsList>
           </div>
@@ -182,6 +209,7 @@ export default function Admin() {
           <TabsContent value="content" className="mt-4"><AdminContent /></TabsContent>
           <TabsContent value="events" className="mt-4"><AdminEvents /></TabsContent>
           <TabsContent value="community" className="mt-4"><AdminCommunity /></TabsContent>
+          <TabsContent value="shop" className="mt-4"><AdminShop /></TabsContent>
           <TabsContent value="reports" className="mt-4"><AdminReports /></TabsContent>
           <TabsContent value="approvals" className="mt-4"><AdminApprovals /></TabsContent>
           <TabsContent value="rewards" className="mt-4"><AdminRewards /></TabsContent>

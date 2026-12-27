@@ -1,9 +1,8 @@
 import { useEffect, useMemo } from "react";
-import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
+import { MapContainer, Marker, TileLayer, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { WhcEvent } from "@/lib/types";
-import { directionsUrl } from "@/lib/geo";
 
 const makePin = (color: string, active = false) => L.divIcon({
   className: "",
@@ -51,13 +50,7 @@ export default function EventMap({ events, selectedId, onSelect }: {
           const color = event.kind === "assessment" ? "#C2410C" : "#167D8D";
           return (
             <Marker key={event.id} position={[event.lat!, event.lng!]}
-              icon={makePin(color, active)} zIndexOffset={active ? 1000 : 0} eventHandlers={{ click: (e) => { e.originalEvent.stopPropagation(); onSelect(event.id); } }}>
-              <Popup>
-                <b>{event.title}</b>
-                {event.location && <div>{event.location}</div>}
-                <a href={directionsUrl(event.lat!, event.lng!)} target="_blank" rel="noreferrer" data-testid={`event-directions-${event.id}`}>Get directions</a>
-              </Popup>
-            </Marker>
+              icon={makePin(color, active)} zIndexOffset={active ? 1000 : 0} eventHandlers={{ click: (e) => { e.originalEvent.stopPropagation(); onSelect(event.id); } }} />
           );
         })}
       </MapContainer>

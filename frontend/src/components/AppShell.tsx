@@ -1,6 +1,6 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { MyAvatar } from "@/components/MyAvatar";
-import { Compass, Info, Mountain, Plus, Settings, Shield, LogOut, Dog as DogIcon, ChevronDown, Users, Award } from "lucide-react";
+import { Compass, Info, ShoppingBag, Mountain, Plus, Settings, Shield, LogOut, Dog as DogIcon, ChevronDown, Users, Award } from "lucide-react";
 import { NotificationBell } from "@/components/NotificationBell";
 import { DeletionPending, OfflineSync } from "@/components/OfflineSync";
 import { BrandMark } from "@/components/BrandMark";
@@ -15,7 +15,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useActiveDog, useMe } from "@/lib/hooks";
+import { useActiveDog, useConfig, useMe } from "@/lib/hooks";
 import { endSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
@@ -34,7 +34,7 @@ export const SECTIONS = [
   {
     key: "explore", label: "Explore", icon: Mountain, to: "/booking",
     match: (p: string) => p.startsWith("/booking") || p.startsWith("/explore"),
-    tabs: [{ to: "/booking", label: "Walks & Assessments", short: "Walks" }, { to: "/explore", label: "Adventures", end: true }, { to: "/explore/packing", label: "Packing List", short: "Packing" }],
+    tabs: [{ to: "/booking", label: "Walks", short: "Walks" }, { to: "/explore", label: "Adventures", end: true }, { to: "/explore/packing", label: "Packing List", short: "Packing" }],
   },
   {
     key: "progress", label: "Progress", icon: Award, to: "/rewards",
@@ -44,9 +44,16 @@ export const SECTIONS = [
   { key: "about", label: "About", icon: Info, to: "/about", match: (p: string) => p.startsWith("/about"), tabs: [] },
 ];
 
-function SectionTabs() {
+const SHOP_SECTION = {
+  key: "shop", label: "Shop", icon: ShoppingBag, to: "/shop",
+  match: (p: string) => p.startsWith("/shop"),
+  tabs: [{ to: "/shop", label: "Shop", end: true }, { to: "/shop/orders", label: "My orders" }],
+};
+type AppSection = (typeof SECTIONS)[number] | typeof SHOP_SECTION;
+
+function SectionTabs({ sections }: { sections: AppSection[] }) {
   const { pathname } = useLocation();
-  const section = SECTIONS.find((s) => s.match(pathname));
+  const section = sections.find((s) => s.match(pathname));
   if (!section || section.tabs.length === 0 || pathname.split("/").length > 3) return null;
   return (
     <div className="-mx-3 mb-4 overflow-x-auto px-3 sm:-mx-4 sm:mb-5 sm:px-4 md:mx-0 md:px-0" data-testid={`section-tabs-${section.key}`}>
@@ -140,6 +147,8 @@ function AccountMenu() {
 export default function AppShell() {
   const { pathname } = useLocation();
   const { data: me } = useMe();
+  const { data: cfg } = useConfig();
+  const sections: AppSection[] = cfg?.shop_visible ? [...SECTIONS, SHOP_SECTION] : SECTIONS;
   const hidden = !!me?.deletion_scheduled_for;
   return (
     <div className="min-h-dvh bg-canvas">
@@ -150,7 +159,7 @@ export default function AppShell() {
             <span className="hidden font-heading text-lg whitespace-nowrap text-forest min-[440px]:inline md:text-xl">Wild Hound Club</span>
           </Link>
           <nav className="ml-6 hidden items-center gap-1 lg:flex" aria-label="Main">
-            {SECTIONS.map((n) => (
+            {sections.map((n) => (
               <Link
                 key={n.key}
                 to={n.to}
@@ -178,7 +187,7 @@ export default function AppShell() {
           <DeletionPending me={me} />
         ) : (
           <>
-            <SectionTabs />
+            <SectionTabs sections={sections} />
             <Outlet />
           </>
         )}
@@ -193,7 +202,7 @@ export default function AppShell() {
         className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-tan bg-white/95 backdrop-blur-md lg:hidden"
       >
         <ul className="mx-auto grid max-w-xl grid-cols-5">
-          {SECTIONS.map((n) => {
+          {sections.map((n) => {
             const isActive = n.match(pathname);
             return (
               <li key={n.key}>

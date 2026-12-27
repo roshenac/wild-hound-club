@@ -86,9 +86,10 @@ def _directory_user(member, subject, *, require_membership=True, missing_ok=Fals
         and row.get("type") == "external" and row.get("is_superuser") is False
         and row.get("path") in {"users/external", "users/external/wildhound", "users/wildhound"}
         and row.get("email", "").casefold() == member.email.casefold()
+        and not roles
         and (not require_membership or "wildhound-members" in group_names)
     ):
-        raise ApiError(409, "Protected or mismatched Authentik account. Check the linked identity, external user type, Wild Hound folder and group.")
+        raise ApiError(409, "Protected or mismatched Authentik account. Check the linked identity, external user type, Wild Hound folder and group; accounts with Authentik roles are protected.")
     return f"core/users/{row['pk']}/", row["is_active"], row["pk"], group_names, roles
 
 

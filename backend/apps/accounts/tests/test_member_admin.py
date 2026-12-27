@@ -80,7 +80,7 @@ def test_access(client, club):
     assert client.get("/api/me", **cookie).status_code in (401, 403)
 
 
-@pytest.mark.parametrize("change", [dict(type="internal"), dict(path="users/external"), dict(roles=["admin"]),
+@pytest.mark.parametrize("change", [dict(type="internal"), dict(roles=["admin"]),
                                     dict(uid="someone-else"), dict(is_superuser=True)])
 def test_protected(club, change):
     act, row, calls, _, _ = club

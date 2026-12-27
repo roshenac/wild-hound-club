@@ -38,7 +38,7 @@ def club(client, monkeypatch):
         if failure:
             return httpx.Response(failure, request=req)
         if method == "GET":
-            return httpx.Response(200, json={"results": [row]}, request=req)
+            return httpx.Response(200, json={"results": [] if row.get("_deleted") else [row]}, request=req)
         if url.endswith("/add_user/"):
             row["groups_obj"].append({"name": "wildhound-members"})
         elif url.endswith("/remove_user/"):
@@ -130,3 +130,18 @@ def test_shared_authentik_account_keeps_other_groups(club):
     assert {g["name"] for g in row["groups_obj"]} == {"jellyfin-users"}
     assert act("reinstate").status_code == 204
     assert {g["name"] for g in row["groups_obj"]} == {"jellyfin-users", "wildhound-members"}
+
+
+def test_delete_pending_member_after_authentik_identity_was_deleted(club):
+    act, row, _, errors, _ = club
+    member = User.objects.get(pk="user_member")
+    errors[("POST", "remove_user")] = 403
+    assert act("suspend").status_code == 502
+    member.refresh_from_db()
+    assert member.access_state == "suspend_pending"
+
+    # The owner removed this account directly in Authentik after the failed sync.
+    row["_deleted"] = True
+    assert act("delete", confirmation="DELETE").status_code == 204
+    assert not User.objects.filter(pk="user_member").exists()
+    assert not get_user_model().objects.filter(username="user_member").exists()

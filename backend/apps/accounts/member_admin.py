@@ -62,9 +62,11 @@ def _members_group_id():
         raise ApiError(503, "AUTHENTIK_MEMBERS_GROUP_ID must be the Wild Hound members group UUID.") from None
 
 
-def _directory_user(member, subject, *, require_membership=True):
+def _directory_user(member, subject, *, require_membership=True, missing_ok=False):
     data = _request("GET", "core/users/", params={"email": member.email, "include_groups": "true"})
     rows = (data or {}).get("results") or []
+    if not rows and missing_ok:
+        return None
     if len(rows) != 1 or data.get("pagination", {}).get("next"):
         raise ApiError(409, "No unique visible Authentik account. Check the email and service account permissions.")
     row = rows[0]
@@ -109,8 +111,11 @@ def _authentik_created_by_wildhound(member):
 
 
 def remove_wildhound_authentik_access(member, subject):
-    """Remove club membership, deleting only a Wild Hound-created identity with no other groups."""
-    path, _, _, group_names = _directory_user(member, subject, require_membership=False)
+    """Remove club membership; return None when Authentik already has no linked user."""
+    directory_user = _directory_user(member, subject, require_membership=False, missing_ok=True)
+    if directory_user is None:
+        return None
+    path, _, _, group_names = directory_user
     if "wildhound-members" in group_names:
         _set_members_group(member, subject, add=False)
         _, _, _, group_names = _directory_user(member, subject, require_membership=False)
@@ -224,9 +229,9 @@ def manage_member(request, user_id: str):
             auth.save(update_fields=["is_active"])
             _state(member, "active")
         else:
-            if state not in ("suspended", "cleanup") or body.confirmation != "DELETE":
+            if state not in ("suspended", "suspend_pending", "cleanup") or body.confirmation != "DELETE":
                 raise ApiError(409, "Suspend the member first and type DELETE to confirm.")
-            if state == "suspended":
+            if state in ("suspended", "suspend_pending"):
                 require_settled(member)
                 authentik_identity_deleted = remove_wildhound_authentik_access(member, subject)
                 _state(member, "cleanup")
@@ -238,5 +243,7 @@ def manage_member(request, user_id: str):
         except ApiError as exc:
             raise ApiError(exc.status, f"Blocked in Wild Hound. Authentik sync pending. {exc.detail}") from None
     if action == "delete" and not purge_member(user_id, admin_cleanup=True):
-        detail = "Authentik account deleted." if authentik_identity_deleted else "Wild Hound group access removed; the Authentik account was kept."
+        detail = ("Authentik account deleted." if authentik_identity_deleted is True else
+                  "Authentik account was already absent." if authentik_identity_deleted is None else
+                  "Wild Hound group access removed; the Authentik account was kept.")
         raise ApiError(503, f"{detail} Retry local cleanup in Members.")

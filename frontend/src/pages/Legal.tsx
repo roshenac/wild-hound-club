@@ -50,7 +50,7 @@ const DOCS: Record<string, Doc> = {
     intro: `These terms apply when you use the ${BIZ} app, buy a membership, book an event or place an order in our shop.`,
     sections: [
       ["Business details", <>{BIZ}, {ADDRESS}. Email <a className="underline" href={`mailto:${EMAIL}`}>{EMAIL}</a>.</>],
-      ["Membership", <>Membership costs £35 per month and renews automatically until you cancel from My Account. It unlocks every training skill for all your dogs and free places on hill walks. Skills you unlock stay unlocked even if your membership later ends. Individual skill unlocks are a one-off £4.99 per dog.</>],
+      ["Membership", <>Membership costs £15 per month and renews automatically until you cancel from My Account. It unlocks every training skill for all your dogs and free places on hill walks. Skills you unlock stay unlocked even if your membership later ends. Individual skill unlocks are a one-off £4.99 per dog.</>],
       ["Cancelling membership", <>
         Use Manage or cancel membership in My Account to stop automatic renewal. You keep access until the end of the paid period.
         To exercise your cooling-off right, tell us within 14 days after agreeing to the membership. If you asked for immediate access,

@@ -31,21 +31,21 @@ DEFAULT_DELIVERY_PENCE = 395
 TAX_DIGITAL, TAX_PHYSICAL = "full", "calc_only"
 CATALOG = [
     {"catalog_id": "whc_membership", "name": "Wild Hound Club Membership", "tax_code": "txcd_10103001",
-     "prices": [{"lookup_key": "whc_membership_monthly", "amount": 3500, "currency": CURRENCY, "interval": "month"}]},
+     "prices": [{"lookup_key": "whc_membership_monthly", "amount": 1500, "currency": CURRENCY, "interval": "month"}]},
     {"catalog_id": "whc_skill_unlock", "name": "Wild Hound Skill Unlock", "tax_code": "txcd_10302000",
      "prices": [{"lookup_key": "whc_skill_unlock", "amount": 499, "currency": CURRENCY}]},
 ]
 LOOKUP = {"membership": "whc_membership_monthly", "skill_unlock": "whc_skill_unlock"}
-PRICE_PENCE = {"membership": 3500, "skill_unlock": 499}
+PRICE_PENCE = {"membership": 1500, "skill_unlock": 499}
 MEMBERSHIP_STATUS = {"active": "active", "trialing": "active", "past_due": "past_due", "unpaid": "past_due",
                      "canceled": "cancelled", "incomplete_expired": "expired", "paused": "cancelled"}
-TERMS_VERSION = "2026-12-23.1"
+TERMS_VERSION = "2026-12-27.1"
 IMMEDIATE = {
     "membership": "I request immediate membership access during the 14-day cancellation period. If I cancel during that period, I may owe a proportionate amount for services provided.",
     "skill_unlock": "I consent to immediate supply of this digital skill and acknowledge that I lose my 14-day right to cancel once supply begins.",
 }
 PURCHASE_TERMS = {
-    "membership": "Membership renews monthly at £35 until cancelled. Stop renewal in My Account. For cooling-off cancellation within 14 days of joining, contact the club.",
+    "membership": "Membership renews monthly at £15 until cancelled. Stop renewal in My Account. For cooling-off cancellation within 14 days of joining, contact the club.",
     "skill_unlock": "One-off skill unlock for one dog. Your statutory rights for faulty digital content are unaffected.",
     "shop": "For eligible returns, tell us within 14 days of delivery and return goods within 14 days after that. Statutory rights for faulty goods still apply.",
     "booking": "Cancel at least 48 hours before the start for a full refund. Statutory rights still apply.",

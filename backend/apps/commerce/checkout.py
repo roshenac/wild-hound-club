@@ -106,18 +106,27 @@ def _checkout(request, me):
     if body.kind in LOOKUP:
         amount = 0
         if not free:
-            prices = stripe.Price.list(lookup_keys=[LOOKUP[body.kind]], active=True, limit=1, expand=["data.product"]).data
-            expected_name = next(entry["name"] for entry in CATALOG
-                                 if any(p["lookup_key"] == LOOKUP[body.kind] for p in entry["prices"]))
-            if (not prices or prices[0].product.name != expected_name
-                    or prices[0].unit_amount != PRICE_PENCE[body.kind] or prices[0].currency != CURRENCY):
-                raise ApiError(503, "This product isn't available right now")
-            recurring = prices[0].recurring
-            if ((body.kind == "membership" and (not recurring or recurring.interval != "month" or recurring.interval_count != 1))
-                    or (body.kind == "skill_unlock" and recurring)):
-                raise ApiError(503, "This product isn't available right now")
-            kwargs["line_items"] = [{"price": prices[0].id, "quantity": 1}]
-            amount = prices[0].unit_amount or 0
+            if body.kind == "membership":
+                # Inline recurring pricing keeps live checkout aligned with the server price;
+                # production catalog sync is intentionally disabled for live Stripe accounts.
+                amount = PRICE_PENCE[body.kind]
+                kwargs["line_items"] = [{"price_data": {
+                    "currency": CURRENCY,
+                    "unit_amount": amount,
+                    "recurring": {"interval": "month"},
+                    "product_data": {"name": "Wild Hound Club Membership", "tax_code": "txcd_10103001"},
+                }, "quantity": 1}]
+            else:
+                prices = stripe.Price.list(lookup_keys=[LOOKUP[body.kind]], active=True, limit=1, expand=["data.product"]).data
+                expected_name = next(entry["name"] for entry in CATALOG
+                                     if any(p["lookup_key"] == LOOKUP[body.kind] for p in entry["prices"]))
+                if (not prices or prices[0].product.name != expected_name
+                        or prices[0].unit_amount != PRICE_PENCE[body.kind] or prices[0].currency != CURRENCY):
+                    raise ApiError(503, "This product isn't available right now")
+                if prices[0].recurring:
+                    raise ApiError(503, "This product isn't available right now")
+                kwargs["line_items"] = [{"price": prices[0].id, "quantity": 1}]
+                amount = prices[0].unit_amount or 0
         tax_mode = TAX_DIGITAL
         if body.kind == "membership":
             if me.get("membership_status") in ("active", "past_due"):

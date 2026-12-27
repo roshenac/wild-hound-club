@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 // Promise-based "accept the Terms" step shown before every checkout or booking.
 type Purchase = CheckoutKind | "booking";
 const descriptions: Record<Purchase, string> = {
-  membership: "Membership costs £35 a month and renews automatically. Stop renewal in My Account. To request a cooling-off refund, contact the club within 14 days of joining.",
+  membership: "Membership costs £15 a month and renews automatically. Stop renewal in My Account. To request a cooling-off refund, contact the club within 14 days of joining.",
   skill_unlock: "This is a one-off payment of £4.99 to unlock this skill for your selected dog.",
   shop: "You can review your order total, including delivery, before you pay.",
   booking: "Cancel at least 48 hours before the start for a full refund. Later cancellations are normally non-refundable. Your statutory rights still apply.",

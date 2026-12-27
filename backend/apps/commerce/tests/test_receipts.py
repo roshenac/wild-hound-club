@@ -31,7 +31,7 @@ def test_automatic_receipt(settings, monkeypatch, kind):
     assert receipts.deliver_batch()["sent"] == 0
     assert len(mail.outbox) == 1
     message = mail.outbox[0]
-    assert message.to == [MEMBER] and "£35.00" in message.body and "cs_private" not in message.body
+    assert message.to == [MEMBER] and "£15.00" in message.body and "cs_private" not in message.body
     assert payments.PURCHASE_TERMS[kind] in message.body
     if kind in payments.IMMEDIATE:
         assert payments.IMMEDIATE[kind] in message.body

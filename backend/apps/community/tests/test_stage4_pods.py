@@ -6,7 +6,7 @@ import pytest
 from apps.accounts.tests.test_stage2 import new_dog, signin
 from apps.core.tests.test_stage1 import H, fakes  # noqa: F401
 from apps.data.management.commands.seed import seed_all
-from apps.data.models import Achievement, Notification, Pod, PodMember, PointsEntry, User
+from apps.data.models import Achievement, Notification, Pod, PodMember, PointsEntry, SkillUnlock, User
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fakes")]
 J = "application/json"
@@ -31,6 +31,9 @@ def test_join_rules_privacy_and_leave(client):
     dog, other = new_dog(client, "user_member"), new_dog(client, "user_other")
     p = pod(start=dt.date.today() + dt.timedelta(days=3))
     url = f"/api/pods/{p.id}"
+    # Active memberships unlock skills for new dogs, so revoke one explicitly to test
+    # the pod's per-skill eligibility rule.
+    SkillUnlock.objects.filter(dog_id=dog["id"], skill_slug_id="muzzle-training").delete()
     locked = pod(skill="muzzle-training")
     assert client.post(f"/api/pods/{locked.id}/join", {"dog_id": dog["id"]}, content_type=J,
                        **H("user_member")).status_code == 403

@@ -230,8 +230,10 @@ def login_start(request):
     }
     if request.GET.get("email"):
         params["login_hint"] = email
+    # Avoid silently accepting an existing Authentik browser session for a different
+    # account. Keep the submitted email as the login hint while requiring a fresh login.
+    params.update(prompt="login", max_age="0")
     if request.GET.get("reauth") == "1" and request.user.is_authenticated:
-        params.update(prompt="login", max_age="0")
         request.session["authentik_oidc"]["reauth_uid"] = request.user.username
     return HttpResponseRedirect(f"{metadata['authorization_endpoint']}?{urlencode(params)}")
 

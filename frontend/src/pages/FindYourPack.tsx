@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 import { useActiveDog, useMe } from "@/lib/hooks";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
+import { CheckCircle2, Circle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
 import { apiGet, apiPut, errorMessage } from "@/lib/api";
 import type { Pack, PackProfile, Temperament } from "@/lib/types";
@@ -32,8 +34,6 @@ function Chips<T extends string>({ all, value, onChange, testId }: { all: Record
     </div>
   );
 }
-
-const EMPTY: PackProfile = { opted_in: false, postcode: "", included_dog_ids: [], availability: [], interests: [], temperament: "calm", good_with_dogs: true, behaviour_notes: "", share_behaviour: false, bio: "" };
 
 function ProfileForm() {
   const qc = useQueryClient();

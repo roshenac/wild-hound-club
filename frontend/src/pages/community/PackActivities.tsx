@@ -10,11 +10,13 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { apiBlob, apiGet, apiPost, apiUpload, errorMessage } from "@/lib/api";
-import type { Pack, PackMessage, PackWalk, PackWalkIn, WalkResponse } from "@/lib/types";
+import type { Adventure, Pack, PackMessage, PackWalk, PackWalkIn, WalkResponse } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { WeatherChip } from "@/components/WeatherChip";
 import { directionsUrl, km } from "@/lib/geo";
 import { TEMPER } from "./shared";
+
+const useAdventures = () => useQuery({ queryKey: ["adventures"], queryFn: () => apiGet<Adventure[]>("/adventures") });
 
 const REPLY: Record<WalkResponse, string> = { in: "I'm in", maybe: "Maybe", out: "Can't make it" };
 

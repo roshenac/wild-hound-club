@@ -190,8 +190,8 @@ def _frontend_url(path="/sign-in", **params):
 
 @require_GET
 def login_start(request):
+    email = request.GET.get("email", "").strip().lower()
     if request.GET.get("reauth") != "1":
-        email = request.GET.get("email", "").strip().lower()
         try:
             registered = bool(email) and is_existing_user_in_members_group(email)
         except Exception as exc:
@@ -228,7 +228,7 @@ def login_start(request):
         "redirect_uri": config["redirect_uri"], "state": state, "nonce": nonce,
         "code_challenge": challenge, "code_challenge_method": "S256",
     }
-    if request.GET.get("email"):
+    if email:
         params["login_hint"] = email
     # Avoid silently accepting an existing Authentik browser session for a different
     # account. Keep the submitted email as the login hint while requiring a fresh login.

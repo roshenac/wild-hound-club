@@ -14,9 +14,10 @@ from apps.data.models import SkillPass, User
 from apps.training.catalogue import list_skills
 from apps.training.progress import unlocked_slugs
 from models.payments import CheckoutIn, CheckoutOut, Pricing
+from apps.commerce import payments as payment_service
 from apps.commerce.payments import (
     CATALOG, CURRENCY, LOOKUP, PRICE_PENCE, TAX_DIGITAL, TAX_PHYSICAL,
-    acceptance, create_session, delivery_pence, fulfil, now,
+    acceptance, delivery_pence, fulfil, now,
     require_terms, stripe_ready, tx_create,
 )
 
@@ -187,7 +188,7 @@ def _checkout(request, me):
     tx["meta"] = {"acceptance": acceptance(body.kind)}
     kwargs["metadata"] = meta
     try:
-        session = create_session(kwargs, tax_mode)
+        session = payment_service.create_session(kwargs, tax_mode)
     except stripe.StripeError as e:
         logger.error("checkout failed: %s", type(e).__name__)
         raise ApiError(502, "Checkout couldn't start. Please try again.")

@@ -144,10 +144,13 @@ function Checklist({ dogId, dogs }: { dogId: string; dogs: Dog[] }) {
   const { data, isError, isLoading } = useQuery({ queryKey, queryFn: () => apiGet<PackingChecklist>(`/guide/checklist?dog_id=${encodeURIComponent(dogId)}`) });
   const { data: dogLists, isError: dogListsError } = useQuery({
     queryKey: dogListsKey,
-    queryFn: async () => Object.fromEntries(await Promise.all(dogs.map(async (dog) => [
-      dog.id,
-      await apiGet<PackingChecklist>(`/guide/checklist?dog_id=${encodeURIComponent(dog.id)}`),
-    ] as const)))) as Record<string, PackingChecklist>,
+    queryFn: async () => {
+      const entries = await Promise.all(dogs.map(async (dog) => {
+        const checklist = await apiGet<PackingChecklist>(`/guide/checklist?dog_id=${encodeURIComponent(dog.id)}`);
+        return [dog.id, checklist] as const;
+      }));
+      return Object.fromEntries(entries) as Record<string, PackingChecklist>;
+    },
     enabled: dogs.length > 1,
   });
   const save = useMutation({

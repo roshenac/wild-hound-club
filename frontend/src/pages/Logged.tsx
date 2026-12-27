@@ -88,12 +88,15 @@ export default function Logged() {
 
   return (
     <div>
-      <PageHeader title="Logged Skills" intro="Review all saved practice logs by skill." />
-      <div className="mb-4 flex justify-end">
-        <Button className="mt-1 shrink-0" onClick={() => setEditing("new")} disabled={dogs.length === 0} data-testid="logged-add-button">
-          <Plus className="size-4" /> Log session
-        </Button>
-      </div>
+      <PageHeader
+        title="Logged Skills"
+        intro="Review all saved practice logs by skill."
+        action={
+          <Button size="sm" className="shrink-0" aria-label="Log session" onClick={() => setEditing("new")} disabled={dogs.length === 0} data-testid="logged-add-button">
+            <Plus className="size-4" /><span className="sm:hidden">Log</span><span className="hidden sm:inline">Log session</span>
+          </Button>
+        }
+      />
 
       {pending.length > 0 && (
         <Panel title="Waiting to sync" className="mb-4" testId="logged-pending-panel">

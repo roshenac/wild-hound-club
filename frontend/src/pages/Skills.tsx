@@ -1,10 +1,12 @@
 import { Link } from "react-router-dom";
 import { AdminFreeButton } from "@/components/AdminShortcut";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Lock, Star } from "lucide-react";
+import { CheckCircle2, ChevronDown, Lock, Star } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { EmptyState, PageHeader } from "@/components/ui-kit";
+import { DogAvatar } from "@/components/DogAvatar";
 import { apiGet, apiPut, errorMessage } from "@/lib/api";
 import { startCheckout } from "@/lib/payments";
 import { gbp, useActiveDog, useConfig } from "@/lib/hooks";
@@ -19,7 +21,7 @@ const STATUS_LABEL: Record<SkillCard["status"], string> = {
 };
 
 export default function Skills() {
-  const { activeDog } = useActiveDog();
+  const { activeDog, dogs, setActiveDogId } = useActiveDog();
   const { data: cfg } = useConfig();
   const { data: skills, isError } = useQuery({
     queryKey: ["dog-skills", activeDog?.id],
@@ -46,6 +48,29 @@ export default function Skills() {
   return (
     <div>
       <PageHeader title="Skills Overview" intro="14 Wild Hound skills arranged by progression." />
+      {activeDog && dogs.length > 1 && (
+        <div className="mb-4 flex justify-end" data-testid="skills-dog-section">
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              className="flex items-center gap-2 rounded-full border border-tan bg-white py-1.5 pr-3 pl-1.5 text-base font-medium text-forest transition-colors hover:bg-cream focus-visible:ring-2 focus-visible:ring-forest sm:gap-3 sm:py-2 sm:pr-4 sm:text-lg"
+              data-testid="skills-dog-select"
+            >
+              <DogAvatar dog={activeDog} className="size-9 sm:size-10" />
+              <span className="max-w-32 truncate">{activeDog.name}</span>
+              <ChevronDown className="size-4 shrink-0 text-sage" aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuLabel>Choose a dog</DropdownMenuLabel>
+              {dogs.map((dog) => (
+                <DropdownMenuItem key={dog.id} onClick={() => setActiveDogId(dog.id)} data-testid={`skills-dog-option-${dog.id}`}>
+                  <DogAvatar dog={dog} className="size-6" />
+                  <span className={dog.id === activeDog.id ? "font-semibold" : ""}>{dog.name}</span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      )}
 
       <div className="mt-5 grid gap-4 sm:grid-cols-2" data-testid="skills-grid">
         {!activeDog && <EmptyState testId="skills-no-dog">Add a dog to see which skills are unlocked for them.</EmptyState>}

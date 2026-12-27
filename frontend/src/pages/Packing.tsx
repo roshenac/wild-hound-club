@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Backpack, Check, Download, Lock, Printer, RotateCcw } from "lucide-react";
+import { Backpack, Check, ChevronDown, Download, Lock, Printer, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { MedicalCardPanel } from "@/components/MedicalCardPanel";
@@ -60,6 +60,7 @@ function GuideCard({ member }: { member: boolean }) {
 
 function Checklist({ dogId, dogs }: { dogId: string; dogs: Dog[] }) {
   const qc = useQueryClient();
+  const [openDogItem, setOpenDogItem] = useState<string | null>(null);
   const queryKey = [...KEY, dogId];
   const dogIds = dogs.map((dog) => dog.id);
   const dogListsKey = [...KEY, "dogs", dogIds];
@@ -108,49 +109,83 @@ function Checklist({ dogId, dogs }: { dogId: string; dogs: Dog[] }) {
   const toggle = (id: string) => save.mutate(done.has(id) ? data.checked.filter((x) => x !== id) : [...data.checked, id]);
   const renderDogSection = (section: PackingChecklist["sections"][number]) => {
     const lists = dogs.map((dog) => ({ dog, checked: new Set(dogLists?.[dog.id]?.checked ?? (dog.id === dogId ? data.checked : [])) }));
+    const items = section.groups.flatMap((group) => group.items);
+    const packedItems = items.reduce((total, item) => total + lists.filter(({ checked }) => checked.has(item.id)).length, 0);
+    const totalItems = items.length * dogs.length;
     return (
       <Panel key={section.key} className="lg:col-span-2" testId={`packing-section-${section.key}`}>
-        <h2 className="font-heading text-xl text-forest">{section.title}</h2>
-        <p className="mt-1 text-xs text-sage">Each dog has their own checkboxes.</p>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-heading text-xl text-forest">{section.title}</h2>
+          <span className="text-xs text-sage" data-testid="dog-kit-total-count">{dogs.length} {dogs.length === 1 ? "dog" : "dogs"} · {packedItems} of {totalItems} packed</span>
+        </div>
         {dogListsError && <p className="mt-2 text-xs text-red-700">Dog checkboxes couldn’t load. Please refresh before changing them.</p>}
-        <div className="mt-4 overflow-x-auto">
-          <div className="min-w-max">
-            <div className="grid items-end gap-x-3 border-b border-tan pb-2" style={{ gridTemplateColumns: `minmax(12rem, 1fr) repeat(${dogs.length}, minmax(4.5rem, 5.5rem))` }}>
-              <span className="text-xs font-semibold uppercase tracking-wide text-sage">Dog kit item</span>
-              {lists.map(({ dog }) => (
-                <div key={dog.id} className="flex flex-col items-center gap-1 text-center text-xs font-semibold text-forest" data-testid={`dog-kit-column-${dog.id}`}>
-                  <DogAvatar dog={dog} className="size-8" />
-                  <span className="max-w-20 truncate">{dog.name}</span>
-                </div>
-              ))}
-            </div>
-            {section.groups.map((group) => (
-              <div key={group.title} className="mt-3">
-                <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-sage uppercase">{group.title}</h3>
-                {group.items.map((item) => (
-                  <div key={item.id} className="grid items-center gap-x-3 border-b border-tan/50 py-2" style={{ gridTemplateColumns: `minmax(12rem, 1fr) repeat(${dogs.length}, minmax(4.5rem, 5.5rem))` }} data-testid={`packing-row-${item.id}`}>
-                    <span className="text-sm text-forest">{item.label}</span>
-                    {lists.map(({ dog, checked }) => (
-                      <Checkbox
-                        key={dog.id}
-                        className="mx-auto"
-                        checked={checked.has(item.id)}
-                        disabled={saveDogItem.isPending || (dogs.length > 1 && !dogLists)}
-                        onCheckedChange={() => {
-                          const next = checked.has(item.id)
-                            ? [...checked].filter((id) => id !== item.id)
-                            : [...checked, item.id];
-                          saveDogItem.mutate({ id: dog.id, checked: next });
-                        }}
-                        data-testid={`packing-item-${item.id}-${dog.id}`}
-                        aria-label={`${item.label} for ${dog.name}`}
-                      />
-                    ))}
-                  </div>
-                ))}
+        <div className="mt-3 divide-y divide-tan/60">
+          {section.groups.map((group) => (
+            <div key={group.title} className="py-3 first:pt-0 last:pb-0">
+              <h3 className="mb-2 text-xs font-semibold tracking-wide text-sage uppercase">{group.title}</h3>
+              <div className="divide-y divide-tan/40">
+                {group.items.map((item) => {
+                  const packed = lists.filter(({ checked }) => checked.has(item.id)).length;
+                  const isOpen = openDogItem === item.id;
+                  const allPacked = packed === dogs.length;
+                  return (
+                    <div key={item.id} data-testid={`packing-row-${item.id}`}>
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        aria-controls={`dog-kit-item-${item.id}`}
+                        onClick={() => setOpenDogItem(isOpen ? null : item.id)}
+                        className="grid w-full grid-cols-[1.5rem_minmax(0,1fr)_auto_1.25rem] items-center gap-2 py-3 text-left sm:gap-3"
+                        data-testid={`dog-kit-expand-${item.id}`}
+                      >
+                        <span className={cn("size-3.5 rounded-full", allPacked ? "bg-forest" : "bg-tan")} aria-hidden />
+                        <span className="min-w-0 font-semibold text-forest">{item.label}</span>
+                        <span className="text-sm text-sage">{packed}/{dogs.length}</span>
+                        <ChevronDown className={cn("size-4 text-forest transition-transform", isOpen && "rotate-180")} aria-hidden />
+                        <span className="col-start-2 col-end-4 mt-0.5 h-1.5 overflow-hidden rounded-full bg-cream">
+                          <span className="block h-full rounded-full bg-forest transition-[width]" style={{ width: `${dogs.length ? (packed / dogs.length) * 100 : 0}%` }} />
+                        </span>
+                      </button>
+                      {isOpen && (
+                        <div id={`dog-kit-item-${item.id}`} className="mb-3 rounded-xl bg-cream/60 p-3 sm:p-4">
+                          <div className="grid gap-1 sm:grid-cols-2">
+                            {lists.map(({ dog, checked }) => (
+                              <label key={dog.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 hover:bg-white/70">
+                                <Checkbox
+                                  checked={checked.has(item.id)}
+                                  disabled={saveDogItem.isPending || (dogs.length > 1 && !dogLists)}
+                                  onCheckedChange={() => {
+                                    const next = checked.has(item.id)
+                                      ? [...checked].filter((id) => id !== item.id)
+                                      : [...checked, item.id];
+                                    saveDogItem.mutate({ id: dog.id, checked: next });
+                                  }}
+                                  data-testid={`packing-item-${item.id}-${dog.id}`}
+                                  aria-label={`${item.label} for ${dog.name}`}
+                                />
+                                <span className={cn("text-sm", checked.has(item.id) ? "text-sage line-through" : "text-forest")}>{dog.name}</span>
+                              </label>
+                            ))}
+                          </div>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="mt-3 w-full rounded-full"
+                            disabled={allPacked || saveDogItem.isPending || (dogs.length > 1 && !dogLists)}
+                            onClick={() => lists.filter(({ checked }) => !checked.has(item.id)).forEach(({ dog, checked }) =>
+                              saveDogItem.mutate({ id: dog.id, checked: [...checked, item.id] }))}
+                            data-testid={`dog-kit-mark-all-${item.id}`}
+                          >
+                            {allPacked ? "All dogs packed" : "Mark all dogs as packed"}
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-            ))}
-          </div>
+            </div>
+          ))}
         </div>
       </Panel>
     );

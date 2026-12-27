@@ -71,7 +71,7 @@ export default function Home() {
   const { data: me } = useMe();
   const { activeDog, dogs, isLoading } = useActiveDog();
   const { data: ov, isError } = useOverview(activeDog?.id);
-  const { data: skillCards } = useDogSkills(activeDog?.id);
+  const { data: skillCards, isPending: skillsLoading, isError: skillsError, refetch: refetchSkills } = useDogSkills(activeDog?.id);
   const passedSkills = new Set(skillCards?.filter((skill) => skill.status === "passed").map((skill) => skill.slug));
   const o = isError ? undefined : ov;
   const userName = [me?.first_name, me?.last_name].filter(Boolean).join(" ") || "User";
@@ -131,7 +131,14 @@ export default function Home() {
           <h2 className="text-lg font-semibold text-forest">Unlocked Skills</h2>
           <SkillsDogSelector />
         </div>
-        {o && o.unlocked_skills.length > 0 ? (
+        {skillsLoading && activeDog ? (
+          <div className="h-10 animate-pulse rounded-full bg-cream" role="status" aria-label="Loading unlocked skills" />
+        ) : skillsError && activeDog ? (
+          <div className="flex flex-wrap items-center gap-2 text-sm text-sage" data-testid="home-unlocked-skills-error">
+            <span>Skills couldn’t load. Please try again.</span>
+            <Button variant="outline" size="sm" onClick={() => void refetchSkills()} data-testid="home-unlocked-skills-retry">Retry</Button>
+          </div>
+        ) : o && o.unlocked_skills.length > 0 ? (
           <div className="flex flex-wrap gap-2">
             {o.unlocked_skills.map((s) => (
               <Link

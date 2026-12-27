@@ -15,7 +15,7 @@ export function Chip({ children, className, testId }: { children: React.ReactNod
   );
 }
 
-export function PageHeader({ title, intro }: { title: string; intro?: React.ReactNode }) {
+export function PageHeader({ title, intro, action }: { title: string; intro?: React.ReactNode; action?: React.ReactNode }) {
   const { activeDog } = useActiveDog();
   const { data, isError } = useOverview(activeDog?.id);
   const ov = isError ? undefined : data;
@@ -24,11 +24,14 @@ export function PageHeader({ title, intro }: { title: string; intro?: React.Reac
       <h1 className="text-2xl font-semibold tracking-tight text-forest sm:text-3xl md:text-4xl" data-testid="page-title">
         {title}
       </h1>
-      <div className="mt-2 flex flex-wrap gap-1.5 sm:mt-3 sm:gap-2">
-        <Chip testId="header-rank-chip">
-          Rank: <span className="text-sage">○</span> {ov?.rank.title ?? "No Rank Yet"}
-        </Chip>
-        <Chip testId="header-points-chip">Points: {ov?.points ?? 0}</Chip>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 sm:mt-3 sm:gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <Chip testId="header-rank-chip">
+            Rank: <span className="text-sage">○</span> {ov?.rank.title ?? "No Rank Yet"}
+          </Chip>
+          <Chip testId="header-points-chip">Points: {ov?.points ?? 0}</Chip>
+        </div>
+        {action && <div className="ml-auto">{action}</div>}
       </div>
       {intro && <div className="mt-3 max-w-2xl text-sm leading-relaxed text-sage sm:mt-4">{intro}</div>}
     </header>

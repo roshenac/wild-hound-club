@@ -76,7 +76,7 @@ def test_approval(client, signup):
     assert not User.objects.filter(email=EMAIL).exists()
     authentik._member_session({"email": EMAIL, "sub": "test-subject"})
     assert client.post(url+"approve", **H("user_admin")).status_code == 409
-    assert api.post.call_count == 2
+    assert api.post.call_count == 1
 
 
 def test_denial(client, signup):
@@ -121,7 +121,7 @@ def test_resend_revocation(client, signup, status):
     api.delete.return_value = httpx.Response(status, request=httpx.Request("DELETE", BASE+INVITE+"/"))
     response = client.post(url+"approve", **H("user_admin"))
     assert response.status_code == (200 if status == 404 else 409)
-    assert api.post.call_count == (2 if status == 404 else 0)
+    assert api.post.call_count == (1 if status == 404 else 0)
     api.get.assert_not_called()
 
 

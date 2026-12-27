@@ -6,10 +6,17 @@ import pytest
 from apps.accounts.tests.test_stage2 import new_dog, signin
 from apps.core.tests.test_stage1 import H, fakes  # noqa: F401
 from apps.data.management.commands.seed import seed_all
-from apps.data.models import Achievement, Notification, Pod, PodMember, PointsEntry
+from apps.data.models import Achievement, Notification, Pod, PodMember, PointsEntry, User
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fakes")]
 J = "application/json"
+
+
+def active_member_signin(client, *user_ids):
+    """Sign in test users and give them the membership required by pod features."""
+    for user_id in user_ids:
+        signin(client, user_id)
+    User.objects.filter(user_id__in=user_ids, role="member").update(membership_status="active")
 
 
 def pod(start=None, weeks=1, skill="loose-lead-legends", capacity=3, **kw):
@@ -20,7 +27,7 @@ def pod(start=None, weeks=1, skill="loose-lead-legends", capacity=3, **kw):
 
 def test_join_rules_privacy_and_leave(client):
     seed_all()
-    signin(client, "user_member"), signin(client, "user_other"), signin(client, "user_admin")
+    active_member_signin(client, "user_member", "user_other", "user_admin")
     dog, other = new_dog(client, "user_member"), new_dog(client, "user_other")
     p = pod(start=dt.date.today() + dt.timedelta(days=3))
     url = f"/api/pods/{p.id}"
@@ -57,7 +64,7 @@ def test_join_rules_privacy_and_leave(client):
 
 def test_checkin_graduation_sessions_and_certificate(client):
     seed_all()
-    signin(client, "user_member")
+    active_member_signin(client, "user_member")
     dog = new_dog(client, "user_member")
     p = pod()
     url = f"/api/pods/{p.id}"
@@ -86,7 +93,7 @@ def test_pod_chat_media_report_and_bell(client):
     from django.core.files.uploadedfile import SimpleUploadedFile
     from apps.data.models import Notification as N, Report
     seed_all()
-    signin(client, "user_member"), signin(client, "user_other"), signin(client, "user_admin")
+    active_member_signin(client, "user_member", "user_other", "user_admin")
     dog = new_dog(client, "user_member")
     p = pod()
     url = f"/api/pods/{p.id}"
@@ -131,7 +138,7 @@ def test_pod_chat_media_report_and_bell(client):
 def test_pod_admin_and_moderation(client):
     from apps.data.models import Notification as N, PodMessage
     seed_all()
-    signin(client, "user_member"), signin(client, "user_admin")
+    active_member_signin(client, "user_member", "user_admin")
     dog = new_dog(client, "user_member")
     spec = {"name": "TEST admin pod", "objective": "Walk nicely together", "category": "Recall",
             "start_date": dt.date.today().isoformat(), "duration_weeks": 2, "capacity": 3}

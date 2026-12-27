@@ -36,6 +36,13 @@ def run_fastapi(code: str) -> str:
     return r.stdout.strip().splitlines()[-1]
 
 
+def active_member_signin(client, *user_ids):
+    """Sign in test users and give them the membership required by pack features."""
+    for user_id in user_ids:
+        signin(client, user_id)
+    User.objects.filter(user_id__in=user_ids, role="member").update(membership_status="active")
+
+
 # ---------- a realistic month of members ----------
 def member(uid, postcode, pt, avail=("weekends",), ints=("woodland",), temperament="calm", good=True, opted=True,
            status="active", dog=True, env="selfhosted", **user):
@@ -115,7 +122,7 @@ def undo_run(start: set, users: dict, stale: str) -> None:
 
 @pytest.mark.django_db
 def test_admin_review_add_remove_approve_reject(client):
-    signin(client, "user_admin"), signin(client, "user_member")
+    active_member_signin(client, "user_admin", "user_member")
     month_of_members()
     run_matching(M)
     A = H("user_admin")
@@ -200,7 +207,7 @@ def test_meeting_point(monkeypatch):
 # ---------- pack walks ----------
 def approved_pack(client):
     for who in ("user_member", "user_other", "user_third"):
-        signin(client, who)
+        active_member_signin(client, who)
         new_dog(client, who)
     p = Pack.objects.create(name="BB Pack 7", month=M, status="approved", reasons=[])
     PackMember.objects.bulk_create([PackMember(pack_id=p.id, user_id=u, position=i) for i, u in enumerate(("user_member", "user_other"))])

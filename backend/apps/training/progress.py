@@ -2,7 +2,7 @@
 Same rules as lib/progress.py and routers/payments.py grant_membership; the rest of training moves in Stage 3."""
 from django.db import IntegrityError, transaction
 
-from apps.data.models import PointsEntry, SkillUnlock
+from apps.data.models import PointsEntry, SkillUnlock, User
 from apps.training.catalogue import get_config, list_skills
 
 
@@ -41,5 +41,14 @@ def grant_membership(dog: dict) -> int:
     have = unlocked_slugs(dog["id"], skills)
     n = sum(unlock(dog, s["slug"], "membership") for s in skills
             if s["slug"] not in have and not s.get("requires_all_previous"))
-    award(dog, f"membership:{dog['owner_id']}", int(get_config().get("membership_points", 20)), "Joined as a member")
+    award_membership_points(dog)
     return n
+
+
+def award_membership_points(dog: dict) -> None:
+    """Award the membership bonus once per person, while preserving the original dog-based ledger key."""
+    with transaction.atomic():
+        User.objects.select_for_update().filter(user_id=dog["owner_id"]).first()
+        already_awarded = PointsEntry.objects.filter(owner_id=dog["owner_id"], source_key__startswith="membership:").exists()
+        if not already_awarded:
+            award(dog, f"membership:{dog['id']}", int(get_config().get("membership_points", 20)), "Joined as a member")

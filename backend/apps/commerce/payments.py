@@ -22,7 +22,7 @@ from apps.core.api import ApiError, api_path, endpoint, row
 from apps.core.notify import notify
 from apps.data.models import EventBooking, PaymentTransaction as T, SkillPass, User
 from apps.training.catalogue import get_config, get_skill, list_skills
-from apps.training.progress import award as _award, unlock, unlocked_slugs
+from apps.training.progress import award as _award, award_membership_points, unlock, unlocked_slugs
 from models.payments import CheckoutIn, CheckoutOut, PaymentStatus, PortalIn, PortalOut, Pricing, StuckPayment
 
 logger = logging.getLogger(__name__)
@@ -211,7 +211,7 @@ def grant_membership(dog: dict) -> int:
     skills = list_skills()
     have = unlocked_slugs(dog["id"], skills)
     n = sum(unlock(dog, s["slug"], "membership") for s in skills if s["slug"] not in have and not s.get("requires_all_previous"))
-    award(dog, f"membership:{dog['owner_id']}", int(get_config().get("membership_points", 20)), "Joined as a member")
+    award_membership_points(dog)
     return n
 
 

@@ -24,11 +24,7 @@ def consolidate_human_claims_and_membership_points(apps, schema_editor):
     for entry in Points.objects.filter(source_key__startswith="membership:").order_by("created_at"):
         memberships.setdefault(entry.owner_id, []).append(entry)
     for owner_id, entries in memberships.items():
-        keep = entries[0]
         Points.objects.filter(id__in=[item.id for item in entries[1:]]).delete()
-        if keep.source_key != f"membership:{owner_id}":
-            keep.source_key = f"membership:{owner_id}"
-            keep.save(update_fields=["source_key"])
 
 
 class Migration(migrations.Migration):

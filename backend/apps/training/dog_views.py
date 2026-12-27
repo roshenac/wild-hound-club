@@ -60,7 +60,7 @@ def passed_count(dog_id: str) -> int:
 def master_requirements(owner_id: str) -> tuple[bool, str]:
     """Trail Dog Master requirements accumulate across the person's dogs."""
     skills = list_skills()
-    have = set(SkillUnlock.objects.filter(owner_id=owner_id).values_list("skill_slug_id", flat=True))
+    have = set(SkillUnlock.objects.filter(dog__owner_id=owner_id).values_list("skill_slug_id", flat=True))
     have.update(s["slug"] for s in skills if s.get("default_unlocked"))
     unlocked = len([s for s in skills if s["slug"] in have])
     walks = EventBooking.objects.filter(owner_id=owner_id, kind="walk", attended=True).count()
@@ -93,7 +93,7 @@ def eligibility(ms: dict, dog: dict, points: int) -> tuple[bool, str]:
         n = EventBooking.objects.filter(owner_id=owner_id, kind="walk", attended=True).count()
         return n >= 10, f"{min(n, 10)}/10 walks attended"
     if ms["key"] == "all-14-skills-passed":
-        n = SkillPass.objects.filter(owner_id=owner_id).values("skill_slug_id").distinct().count()
+        n = SkillPass.objects.filter(dog__owner_id=owner_id).values("skill_slug_id").distinct().count()
         return n >= 14, f"{min(n, 14)}/14 skills passed"
     return False, ""
 

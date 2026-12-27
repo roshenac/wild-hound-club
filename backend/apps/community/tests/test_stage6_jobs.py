@@ -1,5 +1,4 @@
-"""Stage 6 jobs on Celery: reminders, fulfilment retry, pod housekeeping and monthly pack matching. Each is registered and
-scheduled like FastAPI's loop it replaces, runs through Celery (eager in tests) and is safe to run twice."""
+"""Celery reminders, fulfillment retries, pod housekeeping and monthly pack matching."""
 import datetime as dt
 
 import pytest
@@ -16,7 +15,7 @@ pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fakes")]
 NOW = dt.datetime.now(dt.timezone.utc)
 
 
-def test_jobs_registered_and_scheduled_like_fastapi_loops():
+def test_jobs_are_registered_and_scheduled():
     app.loader.import_default_modules()
     want = {"booking-reminders-hourly": ("apps.commerce.tasks.send_reminders", {5}, set(range(24))),
             "retry-stuck-payments-every-10-min": ("apps.commerce.tasks.retry_stuck_payments", set(range(0, 60, 10)), set(range(24))),

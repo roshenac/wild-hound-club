@@ -1,5 +1,4 @@
-"""About page, admin file library, published files and sign-up status (ported from routers/content.py and
-routers/waitlist.py signup-status; same paths, access rules, responses and errors)."""
+"""About page, admin file library, published files and sign-up status."""
 import uuid
 
 from django.http import HttpResponse

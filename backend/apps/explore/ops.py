@@ -1,4 +1,4 @@
-"""Sign-ups and waiting list. Same contract as FastAPI's routers/waitlist.py:
+"""Sign-ups and waiting list:
 admins can close new sign-ups; while closed, people join an interest waiting list instead (public, no account)."""
 import logging
 import uuid
@@ -68,7 +68,7 @@ def join(email: str, fields: dict) -> tuple[dict, bool]:
 @endpoint("POST", body=WaitlistIn, response=WaitlistOut)
 def join_waitlist(request):
     body = request.payload
-    # the same visitor address as the rest of Django's rate limits (FastAPI trusted the client-supplied left-most
+    # the same visitor address as the rest of Django's rate limits (the old server trusted the client-supplied left-most
     # X-Forwarded-For entry, which let anyone dodge the hourly limit)
     if not record_attempt(client_ip(request), PER_IP_PER_HOUR):
         raise ApiError(429, "Too many requests — please try again later")

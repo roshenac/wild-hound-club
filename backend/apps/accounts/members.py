@@ -1,6 +1,6 @@
 """Members and dogs: data access shared by the API views, the data export and the account purge.
 
-Rows come back as plain dicts keyed by column name (the shape the FastAPI data layer returned)."""
+Rows come back as plain dictionaries keyed by column name."""
 import logging
 import uuid
 from typing import Any, Iterable, Optional

@@ -1,6 +1,4 @@
-"""Stage 4: monthly Find Your Pack matching (DRAFT packs) and the admin review: run, list, add/remove members, approve
-or reject. Same rules and answers as routers/community.py. The automatic 1st-of-the-month run stays on FastAPI's
-matching_loop until the Celery job takes over (Stage 6), so matching never runs twice."""
+"""Monthly Find Your Pack matching and admin review of proposed packs."""
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -30,7 +28,7 @@ def month_key(d: datetime | None = None) -> str:
     return (d or now()).strftime("%Y-%m")
 
 
-# ---------- data helpers (lib/packs_repo.py) ----------
+# ---------- data helpers ----------
 def find_packs(status=None, month=None, member=None, since=None, limit: int = 5000) -> list[dict]:
     qs = PackRow.objects.all()
     if status is not None:

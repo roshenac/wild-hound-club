@@ -1,5 +1,4 @@
-"""Stage 4: pack walk planner (propose, respond, cancel, calendar file) and pack photos. Same rules and answers as
-routers/community.py: only members of an approved pack see or use its walks and photos."""
+"""Pack walk planning, responses, cancellations, calendar exports and photos."""
 import logging
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -27,7 +26,7 @@ def now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-# ---------- data helpers (lib/packs_repo.py) ----------
+# ---------- data helpers ----------
 def with_responses(walks) -> list[dict]:
     out = [{**row(w), "responses": {}} for w in walks]
     by_id = {w["id"]: w for w in out}
@@ -136,7 +135,7 @@ def post_photos(request, pack_id: str):
         errors += _errors(e, ("body",))
     if errors:
         raise RequestInvalid(errors)
-    member_pack(pack_id, me)  # after the form check, as FastAPI validates the form before the handler runs
+    member_pack(pack_id, me)  # Validate form fields before checking pack membership.
     if not 1 <= len(files) <= 4:
         raise ApiError(422, "Share between 1 and 4 photos at a time")
     walk_title = ""

@@ -1,5 +1,4 @@
-"""Stage 5: hill walks (£25/dog, free for active members, unlocks the walk's skill) and assessment days (£40).
-Same rules and answers as routers/bookings.py + lib/bookings_repo.py. Capacity counts confirmed bookings plus fresh
+"""Walk and assessment bookings. Capacity counts confirmed bookings plus fresh
 checkout holds (checked under a row lock on the event); cancelling a paid booking 48h+ before the start refunds through
 Stripe; an admin cancelling an event refunds everyone."""
 import logging
@@ -12,9 +11,9 @@ from django.db import transaction
 from django.db.models import Q
 
 from apps.accounts import members as m
+from apps.commerce.checkout import check_origin, require_admin_free
 from apps.commerce.mailers import send_booking_confirmation
-from apps.commerce.payments import (acceptance, award, check_origin, create_session, require_admin_free, require_terms,
-                                    stripe_ready, tx_create)
+from apps.commerce.payments import acceptance, award, create_session, require_terms, stripe_ready, tx_create
 from apps.core.api import ApiError, api_path, endpoint, row
 from apps.core.notify import notify
 from apps.data.models import AssessmentWaitlistEntry, Event as EventRow, EventBooking, PointsEntry, Skill, User
@@ -37,7 +36,7 @@ def now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-# ---------- data helpers (lib/bookings_repo.py) ----------
+# ---------- booking helpers ----------
 def live() -> Q:
     return Q(status="confirmed") | Q(status="pending_payment", created_at__gte=now() - HOLD)
 

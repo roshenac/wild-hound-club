@@ -24,19 +24,19 @@ app.conf.beat_schedule = {
         "task": "apps.accounts.tasks.purge_accounts",
         "schedule": crontab(minute=17, hour="*/6"),
     },
-    "booking-reminders-hourly": {  # FastAPI: reminder_loop, hourly
+    "booking-reminders-hourly": {
         "task": "apps.commerce.tasks.send_reminders",
         "schedule": crontab(minute=5),
     },
-    "retry-stuck-payments-every-10-min": {  # FastAPI: fulfilment_retry_loop, every 10 minutes
+    "retry-stuck-payments-every-10-min": {
         "task": "apps.commerce.tasks.retry_stuck_payments",
         "schedule": crontab(minute="*/10"),
     },
-    "pod-housekeeping-hourly": {  # FastAPI: housekeeping_loop, hourly
+    "pod-housekeeping-hourly": {
         "task": "apps.community.tasks.pod_housekeeping",
         "schedule": crontab(minute=25),
     },
-    "pack-matching-every-3-hours": {  # FastAPI: matching_loop, every 3 hours; acts only on the 1st, once a month
+    "pack-matching-every-3-hours": {  # Acts only on the first of the month.
         "task": "apps.community.tasks.pack_matching",
         "schedule": crontab(minute=40, hour="*/3"),
     },

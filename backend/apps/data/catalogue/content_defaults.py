@@ -1,4 +1,4 @@
-"""About page defaults and admin-file upload rules (pure data, shared by FastAPI and Django)."""
+"""About page defaults and admin-file upload rules."""
 
 MAX_FILE_BYTES = 20 * 1024 * 1024
 FILE_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf"}

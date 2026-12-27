@@ -1,5 +1,4 @@
-"""Stage 3 (part 1): a dog's skill cards, overview, achievements, rewards status and points history.
-Same rules and answers as routers/dogs.py (skills, overview, achievements) and routers/rewards.py (GET endpoints)."""
+"""Dog skill cards, overview, achievements, reward status and points history."""
 from typing import Literal, Optional
 
 from django.db.models import Sum
@@ -17,7 +16,7 @@ ClaimStatus = Literal["requested", "processing", "dispatched", "fulfilled", "can
 DIGITAL_PARTS = {"digital badge", "app title"}
 
 
-class RewardState(BaseModel):  # = routers/rewards.py RewardState
+class RewardState(BaseModel):
     key: str
     order: int
     title: str
@@ -31,7 +30,7 @@ class RewardState(BaseModel):  # = routers/rewards.py RewardState
     claimed_at: Optional[UTCDateTime] = None
 
 
-class LedgerRow(BaseModel):  # = routers/rewards.py LedgerRow
+class LedgerRow(BaseModel):
     id: str
     points: int
     reason: str

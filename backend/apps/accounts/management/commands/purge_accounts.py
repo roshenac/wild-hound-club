@@ -1,5 +1,4 @@
-"""python manage.py purge_accounts [--dry-run]: remove accounts whose 30-day deletion grace period has ended.
-Safe to run any number of times (idempotent); scheduled every 6 hours, as the FastAPI app did."""
+"""Remove accounts whose 30-day deletion grace period has ended; safe to run repeatedly."""
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 

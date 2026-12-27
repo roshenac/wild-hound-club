@@ -1,5 +1,4 @@
-"""Stage 3: admin reporting (members, payments, progress, reward claims) and CSV exports. Same numbers and files as
-routers/reports.py. Payment figures read the existing payment_transactions table (Stripe itself moves in Stage 5)."""
+"""Admin reports for members, payments, progress and reward claims, with CSV exports."""
 import csv
 import io
 from datetime import datetime, timedelta, timezone

@@ -1,5 +1,4 @@
-"""Stage 4: pod chat (text, photos/videos), reporting a message, and the notification bell. Same rules and answers as
-routers/pods.py: only a pod's active members (and admins, read-only for posting) see its chat and media."""
+"""Pod chat, message reporting and notifications, with access scoped to pod members and administrators."""
 import logging
 import uuid
 from datetime import datetime, timezone

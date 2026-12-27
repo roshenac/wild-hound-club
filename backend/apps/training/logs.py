@@ -1,4 +1,4 @@
-"""Stage 3: practice logs (training sessions). Same rules and answers as routers/training.py:
+"""Practice logs (training sessions):
 - Members see and change only their own logs; deletes are soft (the log stays for pod history, hidden everywhere).
 - Logging pays LOG_POINTS once per dog per day, and the award follows the day's remaining sessions on edit/delete.
 - Pod sessions stay with the pod's dog when edited."""
@@ -30,7 +30,7 @@ class LogQuery(BaseModel):
     date_to: Optional[date] = Field(None, alias="to")
 
 
-# ---------- data helpers (lib/progress.py) ----------
+# ---------- log helpers ----------
 def _log_rows(logs) -> list[dict]:
     return [{**row(x), "date": x.date.isoformat()} for x in logs]
 
@@ -147,7 +147,7 @@ def bulk_delete(request, log_id: str = "bulk-delete"):
 
 urlpatterns = [
     api_path("training-logs", list_logs, create_log),
-    # FastAPI matches /training-logs/bulk-delete against /training-logs/{log_id} too: PUT and DELETE there are a
+    # Route order matters: /training-logs/bulk-delete must be matched before /training-logs/{log_id}.
     # normal (not found) log update/delete, so the same three methods are served here.
     api_re_path("training-logs/(?P<log_id>bulk-delete)", bulk_delete, update_log, delete_log),
     api_path("training-logs/<str:log_id>", update_log, delete_log),

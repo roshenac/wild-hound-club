@@ -1,4 +1,4 @@
-"""The Trail-Ready Dog Starter Guide's packing list (pages 3, 4 and 6), copied verbatim from FastAPI's routers/guide.py."""
+"""The Trail-Ready Dog Starter Guide packing list (pages 3, 4 and 6)."""
 import re
 from pathlib import Path
 

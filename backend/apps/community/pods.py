@@ -1,5 +1,6 @@
-"""Stage 4: Training Pods for members (browse, join, leave, sharing, weekly check-ins, pod sessions, certificate).
-Same rules and answers as routers/pods.py. A pod's members, sessions, check-ins and chat are visible only to its
+"""Training Pods: membership, check-ins, sessions, chat and certificates.
+
+Pod membership, sessions, check-ins and chat are visible only to its
 active members and admins (non-members get 404); a member who turned sharing off is hidden from everyone but
 themselves and admins."""
 import uuid
@@ -24,7 +25,7 @@ from models.pods import (POD_CATEGORIES, CheckIn, CheckInIn, JoinIn, PodDetail, 
                          PodSummary, ShareIn, TrainingLog, TrainingLogIn)
 
 
-# ---------- data helpers (lib/pods_repo.py) ----------
+# ---------- data helpers ----------
 def get_pod(pod_id: str, include_deleted: bool = False):
     if not m.is_uuid(pod_id):
         return None
@@ -75,7 +76,7 @@ def users_by_id(ids) -> dict:
     return {u["user_id"]: u for u in User.objects.filter(user_id__in=set(ids)).values()}
 
 
-# ---------- pod rules (routers/pods.py helpers) ----------
+# ---------- pod rules ----------
 def _today() -> date:
     return date.fromisoformat(today_iso())
 

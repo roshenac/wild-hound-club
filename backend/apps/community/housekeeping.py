@@ -1,5 +1,4 @@
-"""Hourly pod housekeeping, same rules as FastAPI's routers/pods.py: pods reaching their start date with fewer than two
-members are cancelled and everyone is moved to the next pod for that skill; every skill always has an upcoming pod."""
+"""Keep skill pods staffed: cancel undersubscribed pods at their start date and move members to the next pod."""
 import uuid
 from datetime import date, datetime, timedelta, timezone
 

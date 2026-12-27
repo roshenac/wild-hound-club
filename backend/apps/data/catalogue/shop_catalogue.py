@@ -1,4 +1,4 @@
-"""Starter shop range (pure data, shared by the FastAPI app and the Django seed command)."""
+"""Starter shop range used by the Django seed command."""
 
 HOODIE_SIZES = {"XS": 3, "S": 6, "M": 8, "L": 8, "XL": 5, "XXL": 3}
 # id, name, description, price pence, stock, sizes, members_only

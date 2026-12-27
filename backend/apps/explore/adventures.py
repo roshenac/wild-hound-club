@@ -1,5 +1,4 @@
-"""Explore adventures (browse-only for members, managed by admins) and favourites. Same contract as the
-adventures section of FastAPI's routers/community.py; reviews and guide follow in their own modules."""
+"""Explore adventures, which admins manage and members can browse and favourite."""
 import uuid
 from datetime import datetime, timezone
 

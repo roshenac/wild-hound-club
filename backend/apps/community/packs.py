@@ -1,5 +1,5 @@
 """Stage 4: Find Your Pack for members: opt-in profile, my approved packs (with a halfway meeting point), pack chat and
-reporting. Same rules and answers as routers/community.py. Monthly matching, admin review and pack walks follow."""
+reporting. Monthly matching, admin review and pack walks follow."""
 import logging
 import math
 import re
@@ -35,7 +35,7 @@ def district_of(postcode: str) -> str:
     return (postcode or "").split(" ")[0][:4]
 
 
-# ---------- data helpers (lib/packs_repo.py) ----------
+# ---------- data helpers ----------
 def with_members(packs) -> list[dict]:
     out = [{**row(p), "member_ids": []} for p in packs]
     by_id = {p["id"]: p for p in out}

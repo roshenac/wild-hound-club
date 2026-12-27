@@ -1,17 +1,8 @@
-"""Stage 4: Find Your Pack matching, admin pack review, pack walks and weather (apps/community/pack_admin.py,
-pack_walks.py, weather.py).
-
-The matching and weather-outage checks also run FastAPI's own code (routers/community.py, routers/weather.py) on the
-same throwaway test database and require identical results, so the port is proven rule-for-rule, not just "works".
-Everything here lives in pytest's test database: no preview data is read or changed."""
+"""Find Your Pack matching, admin pack review, pack walks and weather behavior."""
 import datetime as dt
-import json
-import os
-import subprocess
 
 import httpx
 import pytest
-from django.db import connection
 
 from apps.accounts.tests.test_stage2 import new_dog, signin
 from apps.community import pack_admin, packs, weather
@@ -24,16 +15,6 @@ pytestmark = [pytest.mark.usefixtures("fakes")]
 J = "application/json"
 M = month_key()
 PREV = (dt.date.today().replace(day=1) - dt.timedelta(days=1)).strftime("%Y-%m")
-
-
-def run_fastapi(code: str) -> str:
-    """Runs FastAPI's code (backend venv) against this test's database and returns what it prints."""
-    s = connection.settings_dict
-    url = f"postgresql://{s['USER']}:{s['PASSWORD']}@{s['HOST'] or '127.0.0.1'}:{s['PORT'] or 5432}/{s['NAME']}"
-    env = {**os.environ, "DATABASE_URL": url}
-    r = subprocess.run(["/root/.venv/bin/python", "-c", code], cwd="/app/backend", env=env, capture_output=True, text=True, timeout=120)
-    assert r.returncode == 0, r.stderr[-2000:]
-    return r.stdout.strip().splitlines()[-1]
 
 
 def active_member_signin(client, *user_ids):
@@ -247,7 +228,7 @@ def test_walk_invitations_responses_cancel_and_permissions(client):
     assert client.get(url, **H("user_other")).json() == []
     assert client.post(f"{url}/{w['id']}/respond", {"response": "in"}, content_type=J, **H("user_other")).json() == {"detail": "Walk not found"}
     assert client.get(f"{url}/{w['id']}/calendar.ics", **H("user_other")).json() == {"detail": "Walk not found"}
-    assert Notification.objects.count() == 1  # cancelling sends no notifications (same as FastAPI)
+    assert Notification.objects.count() == 1  # only the original walk proposal notified the pack
     # walks that started more than 6 hours ago drop off the planner
     r = client.post(url, body, content_type=J, **H("user_other"))
     from apps.data.models import PackWalk

@@ -1,5 +1,5 @@
 """Members-only Trail-Ready Dog Starter Guide: PDF download, a per-member tickable packing list, the emergency plan and
-each dog's medical card. Same contract as FastAPI's routers/guide.py; the checklist itself is FastAPI's own list."""
+each dog's medical card."""
 from datetime import datetime, timezone
 
 from django.db import IntegrityError, transaction

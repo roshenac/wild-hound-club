@@ -1,5 +1,4 @@
-"""GDPR data export: a copy of everything the app stores about one member, section for section the same as the
-FastAPI export (routers/me.py export_my_data). Other members' data is never included."""
+"""GDPR data export for one member. Other members' data is never included."""
 from django.db.models import F
 
 from apps.accounts.members import dog_out, dogs_of

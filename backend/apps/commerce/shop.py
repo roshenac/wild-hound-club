@@ -1,5 +1,5 @@
-"""Stage 5: merch shop (catalogue with per-size stock, member orders, admin products/orders/delivery). Same rules and
-answers as routers/shop.py + lib/shop_repo.py. Stock moves with conditional UPDATEs (product total and size row in one
+"""Merchandise catalogue, per-size stock, member orders and admin product/order delivery. Stock moves with conditional
+UPDATEs (product total and size row in one
 transaction), so concurrent checkouts can never take stock below zero."""
 import uuid
 from typing import Iterable, Optional
@@ -19,7 +19,7 @@ from models.payments import DeliveryIn, Order, OrderUpdate, Product, ProductIn
 SIZE_ORDER = ("XS", "S", "M", "L", "XL", "XXL")
 
 
-# ---------- products (lib/shop_repo.py) ----------
+# ---------- products ----------
 def products(ids: Optional[Iterable[str]] = None, active_only: bool = False) -> list[dict]:
     qs = ShopProduct.objects.filter(is_deleted=False)
     if active_only:
@@ -134,7 +134,7 @@ def update_order(order_id: str, status_not: Optional[str] = None, **changes) -> 
     return qs.update(**changes, updated_at=timezone.now())
 
 
-# ---------- views (routers/shop.py) ----------
+# ---------- views ----------
 def passed_skills(user_id: str) -> set[str]:
     dog_ids = [d["id"] for d in m.dogs_of(user_id)]
     return set(SkillPass.objects.filter(dog_id__in=dog_ids).values_list("skill_slug_id", flat=True))

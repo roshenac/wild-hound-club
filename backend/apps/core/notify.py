@@ -1,5 +1,4 @@
-"""In-app notifications (the bell) and member display names, shared by every feature (lib/notifications.py and
-routers/pods.py notify/_first_name)."""
+"""Shared helpers for in-app notifications and member display names."""
 from apps.data.models import Notification
 
 

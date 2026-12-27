@@ -1,4 +1,4 @@
-"""Stage 3: reward administration. Same rules and answers as routers/rewards.py (admin section)."""
+"""Admin reward configuration and claim review."""
 from typing import Literal, Optional
 
 from django.utils import timezone
@@ -13,7 +13,7 @@ from models.core import UTCDateTime
 ClaimStatus = Literal["requested", "processing", "dispatched", "fulfilled", "cancelled"]
 
 
-class Address(BaseModel):  # = routers/rewards.py Address
+class Address(BaseModel):
     name: str = Field(min_length=2, max_length=80)
     line1: str = Field(min_length=2, max_length=120)
     line2: str = Field("", max_length=120)
@@ -21,7 +21,7 @@ class Address(BaseModel):  # = routers/rewards.py Address
     postcode: str = Field(min_length=4, max_length=10)
 
 
-class Claim(BaseModel):  # = routers/rewards.py Claim
+class Claim(BaseModel):
     id: str
     dog_id: Optional[str] = None
     dog_name: str = ""

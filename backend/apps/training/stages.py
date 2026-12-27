@@ -1,5 +1,5 @@
 """Stage 3: skill progression (levels, checklists, completion and undo), Mastery approvals, the skill editor and manual
-unlocks. Same rules and answers as routers/training.py:
+unlocks.
 - A skill's levels open in order: Level n needs Level n-1 completed; Stretch Goal (5) needs Level 4.
 - Members complete Levels 1-3 and the Stretch Goal by ticking every checklist item.
 - Level 4 (Mastery) goes to an admin for approval; approval passes the skill (Skill Master).
@@ -26,7 +26,7 @@ MASTERY = 4
 FALLBACK_CHECK = "I've worked through this level's objectives"
 
 
-# ---------- models (= routers/training.py) ----------
+# ---------- request models ----------
 class StageState(BaseModel):
     number: int
     accessible: bool
@@ -93,7 +93,7 @@ class UnlockIn(BaseModel):
     skill_slug: str
 
 
-# ---------- data helpers (lib/progress.py) ----------
+# ---------- progression helpers ----------
 def stage_rows(dog_id: str, slug: str) -> dict[int, dict]:
     return {x.stage: row(x) for x in StageProgress.objects.filter(dog_id=dog_id, skill_slug_id=slug)}
 

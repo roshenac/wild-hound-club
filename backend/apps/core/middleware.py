@@ -1,4 +1,4 @@
-"""Middleware matching the FastAPI app: per-IP rate limits (shared through Redis), security headers,
+"""Request middleware for per-IP rate limits (shared through Redis), security headers,
 `Cache-Control: no-store` on /api, and CORS from CORS_ORIGINS."""
 import json
 import os

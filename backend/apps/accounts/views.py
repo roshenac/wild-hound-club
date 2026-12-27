@@ -1,6 +1,6 @@
-"""Stage 2: My Account (/me), dogs and dog photos, admin members and roles. Same URLs, rules and answers as the
-FastAPI routers (routers/me.py, routers/dogs.py, routers/admin.py), except that files a member removes are erased
-from storage, not only hidden (see memory/django_migration/RETENTION.md)."""
+"""Member account, dog and admin endpoints.
+
+Files a member removes are erased from storage rather than only hidden."""
 from datetime import timedelta
 from typing import Literal
 

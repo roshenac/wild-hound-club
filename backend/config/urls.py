@@ -1,4 +1,4 @@
-"""URL root. Every /api path keeps the FastAPI app's URL. Feature groups are added stage by stage."""
+"""Root URL configuration for the browser app, API and admin site."""
 from django.conf import settings
 from django.contrib import admin
 from django.contrib.staticfiles.views import serve as static_serve
@@ -26,6 +26,7 @@ from apps.explore.ops import urlpatterns as ops_urls
 from apps.community.pack_walks import urlpatterns as pack_walk_urls
 from apps.community.weather import urlpatterns as weather_urls
 from apps.commerce.shop import urlpatterns as shop_urls
+from apps.commerce.checkout import urlpatterns as checkout_urls
 from apps.commerce.payments import urlpatterns as payment_urls
 from apps.commerce.bookings import urlpatterns as booking_urls
 from apps.community.pods import urlpatterns as pod_urls
@@ -67,6 +68,7 @@ urlpatterns = [
     *pack_walk_urls,
     *weather_urls,
     *shop_urls,
+    *checkout_urls,
     *payment_urls,
     *booking_urls,
     path("api/auth/csrf", local_auth.csrf),
@@ -82,7 +84,7 @@ urlpatterns = [
     *staticfiles_urlpatterns(),  # dev only (DEBUG); Docker's nginx serves /django-static/ from collectstatic
     *([re_path(r"^api/django-static/(?P<path>.*)$", static_serve, {"insecure": True})] if settings.STATIC_URL.startswith("/api/") else []),
     path("health", health),
-    re_path(r"^api(/.*)?$", not_found),  # unknown /api path -> 404 {"detail": "Not Found"} (or 307 slash fix), as FastAPI
+    re_path(r"^api(/.*)?$", not_found),  # Unknown API paths return the standard JSON 404.
 ]
 
 handler404 = "apps.core.api.not_found"

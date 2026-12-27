@@ -1,6 +1,4 @@
-"""Stage 4: pod administration and chat moderation (pods and packs). Same rules and answers as routers/pods.py.
-Pod housekeeping (minimum size, an open pod per skill) is a scheduled job: it stays on FastAPI's loop until the
-Stage 6 job cut-over moves it to Celery, so it never runs twice."""
+"""Admin endpoints for pod management and community-content moderation."""
 import uuid
 from datetime import datetime, timezone
 

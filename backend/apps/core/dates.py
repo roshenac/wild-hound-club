@@ -1,4 +1,4 @@
-"""The club's "today" (lib/dates.py): dates follow APP_TZ (default UTC), never the server's or browser's clock."""
+"""The club's current date, calculated with APP_TZ rather than the server or browser clock."""
 import os
 from datetime import datetime
 from zoneinfo import ZoneInfo

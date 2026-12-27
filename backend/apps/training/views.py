@@ -1,4 +1,4 @@
-"""Catalogue endpoints (ported from routers/catalog.py; same paths, access rules, responses and errors)."""
+"""Training catalogue endpoints."""
 from apps.core.api import ApiError, api_path, endpoint
 from apps.training import catalogue
 from models.core import AdventuresVisibilityIn, AppConfig, Milestone, ShopVisibilityIn, SkillDetail, SkillRef

@@ -1,5 +1,5 @@
 """Walk reviews: one editable review per member per adventure; every new or edited review waits for admin approval and
-only approved ones are shown to others or counted in ratings. Same contract as FastAPI's routers/reviews.py."""
+only approved ones are shown to others or counted in ratings."""
 from datetime import datetime, timezone
 
 from django.db import IntegrityError, transaction

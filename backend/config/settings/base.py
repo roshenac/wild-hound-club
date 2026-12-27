@@ -68,7 +68,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
-    "apps.core.middleware.ApiMiddleware",  # rate limits, security headers, no-store, CORS (as the FastAPI app)
+    "apps.core.middleware.ApiMiddleware",  # rate limits, security headers, no-store and CORS
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -113,7 +113,7 @@ STATIC_URL = "/django-static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 REST_FRAMEWORK = {
-    # Sign-in and access levels are applied per endpoint (apps.core.access); responses are JSON only, like FastAPI.
+    # Sign-in and access levels are applied per endpoint (apps.core.access); API responses are JSON.
     "DEFAULT_AUTHENTICATION_CLASSES": [],
     "DEFAULT_PERMISSION_CLASSES": [],
     "UNAUTHENTICATED_USER": None,

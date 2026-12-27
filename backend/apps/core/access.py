@@ -1,5 +1,4 @@
-"""Who is calling: the signed-in member, created on first sign-in, with roles read from the database on every
-request (never from the token or body). Same rules as the FastAPI app (lib/auth.py)."""
+"""Resolve the signed-in member and current role from the database on every request."""
 import logging
 
 from django.db import transaction

@@ -1,5 +1,4 @@
-"""Skill unlocks and points (the parts Stage 2 needs: a paid member's new dog gets the membership unlocks).
-Same rules as lib/progress.py and routers/payments.py grant_membership; the rest of training moves in Stage 3."""
+"""Skill unlocks, membership access checks and training progress calculations."""
 from django.db import IntegrityError, transaction
 
 from apps.data.models import PointsEntry, SkillUnlock, User

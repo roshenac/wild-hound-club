@@ -1,6 +1,7 @@
-"""Stage 4: walk-day weather (Open-Meteo, no key needed) and the admin place lookup for adventure map pins. Same rules
-and answers as routers/weather.py. If Open-Meteo is down: place lookups answer "couldn't find" (failures are never
-cached), forecasts answer 502 and the React chip simply hides."""
+"""Walk-day weather and admin place lookup for adventure map pins.
+
+If Open-Meteo is down, place lookups answer "couldn't find" without caching failures; forecast requests answer 502 so
+the interface can hide the weather chip."""
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Optional

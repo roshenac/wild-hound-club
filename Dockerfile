@@ -4,7 +4,7 @@ WORKDIR /frontend
 COPY frontend/package.json frontend/yarn.lock ./
 RUN yarn install --frozen-lockfile --network-timeout 600000 && yarn cache clean
 COPY frontend/ ./
-RUN yarn build
+RUN yarn lint && yarn build
 
 FROM python:3.13-slim AS app-base
 

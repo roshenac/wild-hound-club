@@ -1,5 +1,4 @@
-"""Stage 3: a member claims a reward, and downloads a Skill Master certificate. Same rules and answers as
-routers/rewards.py (claim) and routers/training.py (certificate)."""
+"""Member reward claims and Skill Master certificate downloads."""
 from typing import Optional
 
 from django.db import IntegrityError, transaction
@@ -15,7 +14,7 @@ from apps.training.catalogue import get_skill
 from apps.training.dog_views import RewardState, eligibility, own_dog, owner_points, physical as is_physical
 
 
-class ClaimIn(BaseModel):  # = routers/rewards.py ClaimIn
+class ClaimIn(BaseModel):
     address: Optional[Address] = None
 
 

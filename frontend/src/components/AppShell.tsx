@@ -80,51 +80,52 @@ function DogSwitcher() {
   const { dogs, activeDog, setActiveDogId } = useActiveDog();
   const navigate = useNavigate();
   if (dogs.length === 0) return null;
-  if (dogs.length === 1) {
-    return (
-      <span className="flex items-center gap-2 rounded-full border border-tan bg-white py-1 pr-3 pl-1 text-sm font-medium text-forest" data-testid="dog-switcher-single">
-        <DogAvatar dog={activeDog ?? dogs[0]} className="size-7" />
-        <span className="max-w-[5.5rem] truncate sm:max-w-[7rem]">{dogs[0].name}</span>
-      </span>
-    );
-  }
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        data-testid="dog-switcher-trigger"
-        className="flex items-center gap-2 rounded-full border border-tan bg-white py-1 pr-3 pl-1 text-sm font-medium text-forest transition-colors hover:bg-cream focus-visible:ring-2 focus-visible:ring-forest"
-      >
-        <DogAvatar dog={activeDog} className="size-7" />
-        <span className="max-w-[5.5rem] truncate sm:max-w-[7rem]">{activeDog?.name ?? "Add a dog"}</span>
-        <ChevronDown className="size-3.5 text-sage" aria-hidden />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Your dogs</DropdownMenuLabel>
-          {dogs.map((d) => (
-            <DropdownMenuItem key={d.id} data-testid={`dog-switcher-option-${d.id}`} onClick={() => setActiveDogId(d.id)}>
-              <DogAvatar dog={d} className="size-6" />
-              <span className={cn("truncate", d.id === activeDog?.id && "font-semibold")}>{d.name}</span>
+    <div className="flex min-w-0 items-center gap-1.5">
+      <div className="flex min-w-0 items-center gap-1 overflow-x-auto" aria-label="Choose dog">
+        {dogs.map((dog) => (
+          <button
+            key={dog.id}
+            type="button"
+            aria-current={dog.id === activeDog?.id ? "true" : undefined}
+            data-testid={`dog-switcher-option-${dog.id}`}
+            onClick={() => setActiveDogId(dog.id)}
+            className={cn(
+              "flex shrink-0 items-center gap-1.5 rounded-full border py-1 pr-2.5 pl-1 text-xs font-medium transition-colors sm:gap-2 sm:pr-3 sm:text-sm",
+              dog.id === activeDog?.id ? "border-forest bg-moss-soft text-forest" : "border-tan bg-white text-sage hover:bg-cream",
+            )}
+          >
+            <DogAvatar dog={dog} className="size-7" />
+            <span className="max-w-[4.5rem] truncate sm:max-w-[7rem]">{dog.name}</span>
+          </button>
+        ))}
+      </div>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          data-testid="dog-switcher-manage-trigger"
+          aria-label="Add or manage dogs"
+          className="flex size-9 shrink-0 items-center justify-center rounded-full border border-tan bg-white text-forest transition-colors hover:bg-cream focus-visible:ring-2 focus-visible:ring-forest"
+        >
+          <Plus className="size-4" aria-hidden />
+          <ChevronDown className="-ml-1 size-3 text-sage" aria-hidden />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-48">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Dogs</DropdownMenuLabel>
+            <DropdownMenuItem data-testid="dog-switcher-manage" onClick={() => navigate("/dogs")}>
+              <DogIcon className="size-4" /> Add or manage dogs
             </DropdownMenuItem>
-          ))}
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem data-testid="dog-switcher-manage" onClick={() => navigate("/dogs")}>
-          <Plus className="size-4" /> Add or manage dogs
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   );
 }
 
 function isDogSpecificPath(pathname: string) {
-  return pathname === "/"
-    || pathname.startsWith("/dogs")
+  return pathname.startsWith("/dogs")
     || pathname.startsWith("/skills")
-    || pathname.startsWith("/logged")
-    || pathname.startsWith("/booking")
     || pathname.startsWith("/explore")
-    || pathname.startsWith("/connect")
     || pathname.startsWith("/progress/passport");
 }
 

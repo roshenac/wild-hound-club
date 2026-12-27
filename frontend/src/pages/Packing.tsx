@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MedicalCardPanel } from "@/components/MedicalCardPanel";
+import { DogAvatar } from "@/components/DogAvatar";
 import { printSheet } from "@/lib/print";
 import { CLUB_DOG } from "@/lib/photos";
 import { format } from "date-fns";
@@ -17,7 +18,7 @@ import { apiBlob, apiGet, apiPut, errorMessage } from "@/lib/api";
 import { useActiveDog, useMe } from "@/lib/hooks";
 import { EMERGENCY_STEPS, EmergencyPlanCard, useEmergencyPlan } from "@/components/EmergencyPlanCard";
 import { startCheckout } from "@/lib/payments";
-import type { Booking, PackingChecklist, Weather } from "@/lib/types";
+import type { Booking, Dog, PackingChecklist, Weather } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const KEY = ["packing-checklist"];
@@ -134,11 +135,21 @@ function WeatherKit({ checked, onKit }: { checked: string[]; onKit: (ids: string
   );
 }
 
-function Checklist({ dogId }: { dogId: string }) {
+function Checklist({ dogId, dogs }: { dogId: string; dogs: Dog[] }) {
   const qc = useQueryClient();
   const [suggested, setSuggested] = useState<string[]>([]);
   const queryKey = [...KEY, dogId];
+  const dogIds = dogs.map((dog) => dog.id);
+  const dogListsKey = [...KEY, "dogs", dogIds];
   const { data, isError, isLoading } = useQuery({ queryKey, queryFn: () => apiGet<PackingChecklist>(`/guide/checklist?dog_id=${encodeURIComponent(dogId)}`) });
+  const { data: dogLists, isError: dogListsError } = useQuery({
+    queryKey: dogListsKey,
+    queryFn: async () => Object.fromEntries(await Promise.all(dogs.map(async (dog) => [
+      dog.id,
+      await apiGet<PackingChecklist>(`/guide/checklist?dog_id=${encodeURIComponent(dog.id)}`),
+    ] as const)))) as Record<string, PackingChecklist>,
+    enabled: dogs.length > 1,
+  });
   const save = useMutation({
     mutationFn: (checked: string[]) => apiPut<PackingChecklist>("/guide/checklist", { checked, dog_id: dogId }),
     onMutate: (checked) => {
@@ -149,11 +160,77 @@ function Checklist({ dogId }: { dogId: string }) {
     onError: (e, _v, ctx) => { if (ctx?.prev) qc.setQueryData(queryKey, ctx.prev); toast.error(errorMessage(e)); },
     onSuccess: (d) => qc.setQueryData(queryKey, d),
   });
+  const saveDogItem = useMutation({
+    mutationFn: ({ id, checked }: { id: string; checked: string[] }) =>
+      apiPut<PackingChecklist>("/guide/checklist", { checked, dog_id: id }),
+    onMutate: ({ id, checked }) => {
+      const previous = qc.getQueryData<Record<string, PackingChecklist>>(dogListsKey);
+      if (previous?.[id]) qc.setQueryData(dogListsKey, { ...previous, [id]: { ...previous[id], checked } });
+      return { previous };
+    },
+    onError: (e, _v, ctx) => {
+      if (ctx?.previous) qc.setQueryData(dogListsKey, ctx.previous);
+      toast.error(errorMessage(e));
+    },
+    onSuccess: (result, { id }) => {
+      qc.setQueryData<Record<string, PackingChecklist>>(dogListsKey, (previous) => previous ? { ...previous, [id]: result } : previous);
+      if (id === dogId) qc.setQueryData(queryKey, result);
+    },
+  });
   if (isLoading) return <div className="h-64 animate-pulse rounded-[14px] bg-cream" />;
   if (isError || !data) return <EmptyState>Your packing list couldn't load.</EmptyState>;
   const done = new Set(data.checked);
   const hot = new Set(suggested);
   const toggle = (id: string) => save.mutate(done.has(id) ? data.checked.filter((x) => x !== id) : [...data.checked, id]);
+  const renderDogSection = (section: PackingChecklist["sections"][number]) => {
+    const lists = dogs.map((dog) => ({ dog, checked: new Set(dogLists?.[dog.id]?.checked ?? (dog.id === dogId ? data.checked : [])) }));
+    return (
+      <Panel key={section.key} className="lg:col-span-2" testId={`packing-section-${section.key}`}>
+        <h2 className="font-heading text-xl text-forest">{section.title}</h2>
+        <p className="mt-1 text-xs text-sage">Each dog has their own checkboxes.</p>
+        {dogListsError && <p className="mt-2 text-xs text-red-700">Dog checkboxes couldn’t load. Please refresh before changing them.</p>}
+        <div className="mt-4 overflow-x-auto">
+          <div className="min-w-max">
+            <div className="grid items-end gap-x-3 border-b border-tan pb-2" style={{ gridTemplateColumns: `minmax(12rem, 1fr) repeat(${dogs.length}, minmax(4.5rem, 5.5rem))` }}>
+              <span className="text-xs font-semibold uppercase tracking-wide text-sage">Dog kit item</span>
+              {lists.map(({ dog }) => (
+                <div key={dog.id} className="flex flex-col items-center gap-1 text-center text-xs font-semibold text-forest" data-testid={`dog-kit-column-${dog.id}`}>
+                  <DogAvatar dog={dog} className="size-8" />
+                  <span className="max-w-20 truncate">{dog.name}</span>
+                </div>
+              ))}
+            </div>
+            {section.groups.map((group) => (
+              <div key={group.title} className="mt-3">
+                <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-sage uppercase">{group.title}</h3>
+                {group.items.map((item) => (
+                  <div key={item.id} className="grid items-center gap-x-3 border-b border-tan/50 py-2" style={{ gridTemplateColumns: `minmax(12rem, 1fr) repeat(${dogs.length}, minmax(4.5rem, 5.5rem))` }} data-testid={`packing-row-${item.id}`}>
+                    <span className="text-sm text-forest">{item.label}</span>
+                    {lists.map(({ dog, checked }) => (
+                      <Checkbox
+                        key={dog.id}
+                        className="mx-auto"
+                        checked={checked.has(item.id)}
+                        disabled={saveDogItem.isPending || (dogs.length > 1 && !dogLists)}
+                        onCheckedChange={() => {
+                          const next = checked.has(item.id)
+                            ? [...checked].filter((id) => id !== item.id)
+                            : [...checked, item.id];
+                          saveDogItem.mutate({ id: dog.id, checked: next });
+                        }}
+                        data-testid={`packing-item-${item.id}-${dog.id}`}
+                        aria-label={`${item.label} for ${dog.name}`}
+                      />
+                    ))}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      </Panel>
+    );
+  };
   const renderSection = (s: PackingChecklist["sections"][number]) => {
     const ids = s.groups.flatMap((g) => g.items.map((i) => i.id));
     const n = ids.filter((i) => done.has(i)).length;
@@ -210,14 +287,14 @@ function Checklist({ dogId }: { dogId: string }) {
         </Button>
       </div>
       <div className="hidden items-start gap-5 lg:grid lg:grid-cols-3" data-testid="packing-sections-desktop">
-        {data.sections.map(renderSection)}
+        {data.sections.map((section) => section.key === "dog" ? renderDogSection(section) : renderSection(section))}
       </div>
       <div className="lg:hidden" data-testid="packing-sections-mobile">
         <Tabs defaultValue={data.sections[0]?.key ?? "dog"}>
           <TabsList className="grid h-auto w-full grid-cols-3 rounded-full border border-tan bg-white p-1" aria-label="Packing checklist sections">
             {data.sections.map((s) => <TabsTrigger key={s.key} value={s.key} className="min-w-0 whitespace-normal rounded-full px-1 py-2 text-[11px] leading-tight text-sage data-active:bg-forest data-active:text-cream" data-testid={`packing-tab-${s.key}`}>{s.title === "Dog kit" ? "Dog" : s.title === "Human kit" ? "Human" : "Pre-walk checks"}</TabsTrigger>)}
           </TabsList>
-          {data.sections.map((s) => <TabsContent key={s.key} value={s.key} className="mt-3">{renderSection(s)}</TabsContent>)}
+          {data.sections.map((s) => <TabsContent key={s.key} value={s.key} className="mt-3">{s.key === "dog" ? renderDogSection(s) : renderSection(s)}</TabsContent>)}
         </Tabs>
       </div>
     </div>
@@ -278,7 +355,7 @@ function PrintSheet({ data }: { data: PackingChecklist }) {
 
 export default function Packing() {
   const { data: me } = useMe();
-  const { activeDog, setActiveDogId } = useActiveDog();
+  const { activeDog, dogs, setActiveDogId } = useActiveDog();
   const [params] = useSearchParams();
   const bookingId = params.get("booking");
   const appliedBookingId = useRef<string | null>(null);
@@ -302,7 +379,7 @@ export default function Packing() {
         {me && <GuideCard member={member} />}
         {me && member && <EmergencyPlanCard />}
         {me && member && <MedicalCardPanel />}
-        {me && member && activeDog && <Checklist key={activeDog.id} dogId={activeDog.id} />}
+        {me && member && activeDog && <Checklist key={activeDog.id} dogId={activeDog.id} dogs={dogs} />}
         {me && !member && (
           <Panel testId="packing-locked" className="overflow-hidden p-0 md:p-0">
             <img src={CLUB_DOG.log} alt="A Wild Hound Club dog resting on a log" className="h-48 w-full object-cover object-[50%_40%]" />

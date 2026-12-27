@@ -4,6 +4,8 @@ import { Dog as DogIcon, Mountain } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DogFormDialog } from "@/components/DogFormDialog";
 import { useDogSkills } from "@/components/SkillBadges";
+import { DogAvatar } from "@/components/DogAvatar";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { EmptyState, PageHeader, Panel, ProgressBar, StatTile } from "@/components/ui-kit";
 import { useActiveDog, useMe, useOverview } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
@@ -33,6 +35,34 @@ function NoDogs() {
       </Button>
       {open && <DogFormDialog open={open} onOpenChange={setOpen} />}
     </Panel>
+  );
+}
+
+function SkillsDogSelector() {
+  const { dogs, activeDog, setActiveDogId } = useActiveDog();
+  if (!activeDog || dogs.length === 0) return null;
+  const label = (
+    <span className="flex items-center gap-2 rounded-full border border-tan bg-white py-1 pr-3 pl-1 text-sm font-medium text-forest">
+      <DogAvatar dog={activeDog} className="size-7" />
+      <span className="max-w-24 truncate">{activeDog.name}</span>
+    </span>
+  );
+  if (dogs.length === 1) return <span data-testid="dashboard-dog-single">{label}</span>;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className="rounded-full focus-visible:ring-2 focus-visible:ring-forest" data-testid="dashboard-dog-switcher">
+        {label}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuLabel>Choose a dog</DropdownMenuLabel>
+        {dogs.map((dog) => (
+          <DropdownMenuItem key={dog.id} onClick={() => setActiveDogId(dog.id)} data-testid={`dashboard-dog-option-${dog.id}`}>
+            <DogAvatar dog={dog} className="size-6" />
+            <span className={dog.id === activeDog.id ? "font-semibold" : ""}>{dog.name}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -95,7 +125,11 @@ export default function Home() {
         </div>
       </Panel>
 
-      <Panel className="mt-5 animate-rise" title="Unlocked Skills" testId="home-unlocked-skills">
+      <Panel className="mt-5 animate-rise" testId="home-unlocked-skills">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-forest">Unlocked Skills</h2>
+          <SkillsDogSelector />
+        </div>
         {o && o.unlocked_skills.length > 0 ? (
           <div className="flex flex-wrap gap-2">
             {o.unlocked_skills.map((s) => (

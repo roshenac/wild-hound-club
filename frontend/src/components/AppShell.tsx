@@ -79,6 +79,15 @@ function SectionTabs({ sections }: { sections: AppSection[] }) {
 function DogSwitcher() {
   const { dogs, activeDog, setActiveDogId } = useActiveDog();
   const navigate = useNavigate();
+  if (dogs.length === 0) return null;
+  if (dogs.length === 1) {
+    return (
+      <span className="flex items-center gap-2 rounded-full border border-tan bg-white py-1 pr-3 pl-1 text-sm font-medium text-forest" data-testid="dog-switcher-single">
+        <DogAvatar dog={activeDog ?? dogs[0]} className="size-7" />
+        <span className="max-w-[5.5rem] truncate sm:max-w-[7rem]">{dogs[0].name}</span>
+      </span>
+    );
+  }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -106,6 +115,17 @@ function DogSwitcher() {
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+function isDogSpecificPath(pathname: string) {
+  return pathname === "/"
+    || pathname.startsWith("/dogs")
+    || pathname.startsWith("/skills")
+    || pathname.startsWith("/logged")
+    || pathname.startsWith("/booking")
+    || pathname.startsWith("/explore")
+    || pathname.startsWith("/connect")
+    || pathname.startsWith("/progress/passport");
 }
 
 function AccountMenu() {
@@ -177,7 +197,7 @@ export default function AppShell() {
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-            <DogSwitcher />
+            {isDogSpecificPath(pathname) && <DogSwitcher />}
             <NotificationBell />
             <AccountMenu />
           </div>

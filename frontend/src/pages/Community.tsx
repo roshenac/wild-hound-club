@@ -612,6 +612,7 @@ function NoPackYet() {
 
 export function FindYourPack() {
   const { data: me } = useMe();
+  const canJoinNew = me?.membership_status === "active" || me?.role === "admin";
   const { data: packs, isError } = useQuery({ queryKey: ["my-packs"], queryFn: () => apiGet<Pack[]>("/pack/mine"), enabled: !!me });
   return (
     <div>
@@ -628,7 +629,9 @@ export function FindYourPack() {
             </Panel>
           ))}
         </div>
-        <ProfileForm />
+        {canJoinNew ? <ProfileForm /> : <Panel title="Pack matching paused" className="lg:sticky lg:top-20">
+          <p className="text-sm text-sage">An active membership is needed to be included in monthly pack matching. Your existing packs remain available.</p>
+        </Panel>}
       </div>
     </div>
   );

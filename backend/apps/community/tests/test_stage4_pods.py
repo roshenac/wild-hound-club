@@ -31,14 +31,15 @@ def test_join_rules_privacy_and_leave(client):
     dog, other = new_dog(client, "user_member"), new_dog(client, "user_other")
     p = pod(start=dt.date.today() + dt.timedelta(days=3))
     url = f"/api/pods/{p.id}"
+    locked = pod(skill="muzzle-training")
+    assert client.post(f"/api/pods/{locked.id}/join", {"dog_id": dog["id"]}, content_type=J,
+                       **H("user_member")).status_code == 403
     r = client.post(url + "/join", {"dog_id": dog["id"]}, content_type=J, **H("user_member"))
     assert r.status_code == 200 and (r.json()["status"], r.json()["is_member"], r.json()["current_week"]) == ("open", True, 0)
     assert client.post(url + "/join", {"dog_id": dog["id"]}, content_type=J, **H("user_member")).json() == {"detail": "Already in this pod"}
     busy = pod(start=dt.date.today() + dt.timedelta(days=3))
     assert client.post(f"/api/pods/{busy.id}/join", {"dog_id": dog["id"]}, content_type=J, **H("user_member")).json() == {
         "detail": "This dog is already in an active pod. Finish that challenge first."}
-    locked = pod(skill="muzzle-training")
-    assert client.post(f"/api/pods/{locked.id}/join", {"dog_id": dog["id"]}, content_type=J, **H("user_member")).status_code == 403
     # only members and admins see a pod; sharing off hides progress from other members, not from admins
     assert client.get(url, **H("user_other")).json() == {"detail": "Pod not found"}
     client.post(url + "/join", {"dog_id": other["id"]}, content_type=J, **H("user_other"))

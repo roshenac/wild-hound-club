@@ -121,7 +121,7 @@ def test_oidc_reverification(client, club, monkeypatch, proof):
         assert client.session.session_key != old_key
 
 
-def test_normal_oidc_login_reuses_authentik_session_and_keeps_email_hint(client, monkeypatch):
+def test_normal_oidc_login_forces_one_fresh_authentication_and_keeps_email_hint(client, monkeypatch):
     from urllib.parse import parse_qs, urlsplit
     from apps.core import authentik
 
@@ -132,7 +132,7 @@ def test_normal_oidc_login_reuses_authentik_session_and_keeps_email_hint(client,
     response = client.get(f"/api/auth/login?email={MEMBER}")
     params = parse_qs(urlsplit(response.url).query)
     assert params["login_hint"] == [MEMBER]
-    assert "prompt" not in params and "max_age" not in params
+    assert params["prompt"] == ["login"] and "max_age" not in params
 
 
 def test_oidc_login_rejects_different_authentik_email(client, monkeypatch):

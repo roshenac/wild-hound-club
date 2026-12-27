@@ -233,11 +233,11 @@ def login_start(request):
     }
     if email:
         params["login_hint"] = email
-    # Normal sign-in can reuse an Authentik session (for example, one established
-    # by the reverse proxy). The callback checks that it matches the submitted
-    # email. Only sensitive reauthentication needs a fresh password prompt.
+    # Require a fresh Authentik login so a saved session cannot sign in as a
+    # different account. `prompt=login` is sufficient; do not also send the
+    # equivalent `max_age=0` instruction.
+    params["prompt"] = "login"
     if request.GET.get("reauth") == "1" and request.user.is_authenticated:
-        params["prompt"] = "login"
         request.session["authentik_oidc"]["reauth_uid"] = request.user.username
     return HttpResponseRedirect(f"{metadata['authorization_endpoint']}?{urlencode(params)}")
 

@@ -46,7 +46,32 @@ def _request(method, path, **kwargs):
     except httpx.HTTPStatusError as exc:
         status = exc.response.status_code
         if status in (401, 403):
-            raise ApiError(502, "Authentik denied access. Check the service token and its member permissions.") from None
+            # Keep the token and response body private, but identify the denied
+            # operation so an admin can tell which Authentik permission to check.
+            log.warning("Authentik member-admin request denied: %s %s (HTTP %s)", method, path, status)
+            if path == "core/users/":
+                message = (
+                    "Authentik denied the Wild Hound account lookup. Check that the API token belongs to "
+                    "wildhound-api and that its role has Can view User permission."
+                )
+            elif path.endswith("/recovery_email/"):
+                message = (
+                    "Authentik denied the password-reset request. Check that the API token belongs to "
+                    "wildhound-api and its role has Reset Password permission for this user."
+                )
+            elif path == "stages/email/":
+                message = (
+                    "Authentik denied access to the email-stage lookup. Check that the API token's role "
+                    "can view the Wild Hound email stage."
+                )
+            elif path.endswith("/add_user/") or path.endswith("/remove_user/"):
+                message = (
+                    "Authentik denied the Wild Hound group change. Check the API token's role permissions "
+                    "on the wildhound-members group."
+                )
+            else:
+                message = f"Authentik denied the {method} request to {path}. Check the API token and its permissions."
+            raise ApiError(502, message) from None
         if status == 400 and path.endswith("/recovery_email/"):
             raise ApiError(502, "Check the brand recovery flow and access to the Wild Hound email stage.") from None
         raise ApiError(502, f"Authentik returned HTTP {status}. Refresh and check the account.") from None

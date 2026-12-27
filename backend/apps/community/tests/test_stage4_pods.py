@@ -43,15 +43,13 @@ def test_join_rules_privacy_and_leave(client):
     busy = pod(start=dt.date.today() + dt.timedelta(days=3))
     assert client.post(f"/api/pods/{busy.id}/join", {"dog_id": dog["id"]}, content_type=J, **H("user_member")).json() == {
         "detail": "This dog is already in an active pod. Finish that challenge first."}
-    # Only active members, including admins, can access pods. Sharing off hides progress from other members,
-    # while an active admin can still review it.
+    # Admins can review existing pods regardless of membership status. Sharing off hides progress from other members,
+    # while admins can still review it.
     assert client.get(url, **H("user_other")).json() == {"detail": "Pod not found"}
     client.post(url + "/join", {"dog_id": other["id"]}, content_type=J, **H("user_other"))
     client.patch(url + "/me", {"share_progress": False}, content_type=J, **H("user_member"))
     seen = {x["user_id"]: x for x in client.get(url, **H("user_other")).json()["members"]}
     assert seen["user_member"]["progress_visible"] is False and seen["user_member"]["checkins_done"] is None
-    assert client.get(url, **H("user_admin")).status_code == 403  # admin with no membership cannot access pods
-    User.objects.filter(user_id="user_admin").update(membership_status="active")
     assert {x["user_id"]: x for x in client.get(url, **H("user_admin")).json()["members"]}["user_member"]["progress_visible"] is True
     r = client.post(url + "/leave", **H("user_member"))
     assert (r.status_code, r.has_header("Content-Type")) == (204, False)

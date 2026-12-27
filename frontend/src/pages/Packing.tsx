@@ -277,6 +277,18 @@ function PrintSheet({ data }: { data: PackingChecklist }) {
 
 export default function Packing() {
   const { data: me } = useMe();
+  const { activeDog, setActiveDogId } = useActiveDog();
+  const [params] = useSearchParams();
+  const bookingId = params.get("booking");
+  const { data: bookings } = useQuery({
+    queryKey: ["bookings"],
+    queryFn: () => apiGet<Booking[]>("/bookings"),
+    enabled: !!bookingId,
+  });
+  useEffect(() => {
+    const booking = bookings?.find((item) => item.id === bookingId && item.status === "confirmed");
+    if (booking && booking.dog_id !== activeDog?.id) setActiveDogId(booking.dog_id);
+  }, [activeDog?.id, bookingId, bookings, setActiveDogId]);
   const member = me?.membership_status === "active" || me?.membership_status === "past_due" || me?.role === "admin";
   return (
     <div>

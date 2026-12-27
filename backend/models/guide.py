@@ -28,6 +28,11 @@ class PackingChecklist(BaseModel):
 
 class ChecklistIn(BaseModel):
     checked: list[str] = Field(default_factory=list, max_length=200)
+    dog_id: Optional[str] = None
+
+
+class ChecklistQuery(BaseModel):
+    dog_id: Optional[str] = None
 
 
 class EmergencyPlan(BaseModel):

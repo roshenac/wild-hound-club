@@ -7,7 +7,7 @@ from pydantic import BaseModel
 
 from apps.accounts import members as m
 from apps.core.api import ApiError, api_path, endpoint, jsonable, row
-from apps.data.models import (Achievement, EventBooking, PointsEntry, RewardClaim, SkillPass, StageProgress, User,
+from apps.data.models import (Achievement, EventBooking, PointsEntry, RewardClaim, SkillPass, SkillUnlock, StageProgress, User,
                               UserFavouriteSkill)
 from apps.training.catalogue import get_skill, list_milestones, list_skills
 from apps.training.progress import unlocked_slugs
@@ -39,8 +39,9 @@ class LedgerRow(BaseModel):  # = routers/rewards.py LedgerRow
 
 
 # ---------- scoring helpers (lib/progress.py) ----------
-def dog_points(dog_id: str) -> int:
-    return int(PointsEntry.objects.filter(dog_id=dog_id).aggregate(n=Sum("points"))["n"] or 0)
+def owner_points(owner_id: str) -> int:
+    """Trail points belong to the person and accumulate across all of their dogs."""
+    return int(PointsEntry.objects.filter(owner_id=owner_id).aggregate(n=Sum("points"))["n"] or 0)
 
 
 def count_bookings(dog_id: str, kind: str, status: Optional[str] = None, attended: Optional[bool] = None) -> int:
@@ -56,12 +57,13 @@ def passed_count(dog_id: str) -> int:
     return SkillPass.objects.filter(dog_id=dog_id).count()
 
 
-def master_requirements(dog_id: str) -> tuple[bool, str]:
-    """Trail Dog Master also needs every skill unlocked and 5 Wild Hound walks attended."""
+def master_requirements(owner_id: str) -> tuple[bool, str]:
+    """Trail Dog Master requirements accumulate across the person's dogs."""
     skills = list_skills()
-    have = unlocked_slugs(dog_id, skills)
+    have = set(SkillUnlock.objects.filter(owner_id=owner_id).values_list("skill_slug_id", flat=True))
+    have.update(s["slug"] for s in skills if s.get("default_unlocked"))
     unlocked = len([s for s in skills if s["slug"] in have])
-    walks = count_bookings(dog_id, "walk", attended=True)
+    walks = EventBooking.objects.filter(owner_id=owner_id, kind="walk", attended=True).count()
     return unlocked >= len(skills) and walks >= 5, f"{unlocked}/{len(skills)} skills unlocked · {min(walks, 5)}/5 walks attended"
 
 
@@ -77,20 +79,21 @@ def physical(reward: str) -> bool:
 
 
 def eligibility(ms: dict, dog: dict, points: int) -> tuple[bool, str]:
+    owner_id = dog["owner_id"]
     if ms.get("threshold") is not None:
         note = f"{min(points, ms['threshold'])}/{ms['threshold']} pts"
         if ms["key"] == "trail-dog-master":
-            ready, extra = master_requirements(dog["id"])
+            ready, extra = master_requirements(owner_id)
             return points >= ms["threshold"] and ready, f"{note} · {extra}"
         return points >= ms["threshold"], note
     if ms["key"] == "membership-active":
         status = User.objects.filter(user_id=dog["owner_id"]).values_list("membership_status", flat=True).first()
         return status == "active", "Needs an active membership"
     if ms["key"] == "attend-10-walks":
-        n = count_bookings(dog["id"], "walk", attended=True)
+        n = EventBooking.objects.filter(owner_id=owner_id, kind="walk", attended=True).count()
         return n >= 10, f"{min(n, 10)}/10 walks attended"
     if ms["key"] == "all-14-skills-passed":
-        n = passed_count(dog["id"])
+        n = SkillPass.objects.filter(owner_id=owner_id).values("skill_slug_id").distinct().count()
         return n >= 14, f"{min(n, 14)}/14 skills passed"
     return False, ""
 
@@ -120,12 +123,12 @@ def dog_skills(request, dog_id: str):
 
 @endpoint("GET", access="member", response=Overview)
 def dog_overview(request, dog_id: str):
-    own_dog(dog_id, request.member)
+    dog = own_dog(dog_id, request.member)
     skills = list_skills()
     unlocked = unlocked_slugs(dog_id, skills)
-    points = dog_points(dog_id)
+    points = owner_points(dog["owner_id"])
     ranks = list_milestones(kind="rank", by_threshold=True)
-    master_ok = master_requirements(dog_id)[0]
+    master_ok = master_requirements(dog["owner_id"])[0]
     reached = [r for r in ranks if r["threshold"] is not None and points >= r["threshold"]
                and (r["key"] != "trail-dog-master" or master_ok)]
     upcoming = [r for r in ranks if r["threshold"] is not None and r not in reached]
@@ -160,8 +163,8 @@ def dog_achievements(request, dog_id: str):
 @endpoint("GET", access="member", response=list[RewardState])
 def dog_rewards(request, dog_id: str):
     dog = own_dog(dog_id, request.member)
-    points = dog_points(dog_id)
-    claims = {c.milestone_key_id: c for c in RewardClaim.objects.filter(dog_id=dog_id).order_by("-created_at")}
+    points = owner_points(dog["owner_id"])
+    claims = {c.milestone_key_id: c for c in RewardClaim.objects.filter(owner_id=dog["owner_id"]).order_by("-created_at")}
     out = []
     for ms in list_milestones():
         ok, note = eligibility(ms, dog, points)
@@ -173,9 +176,9 @@ def dog_rewards(request, dog_id: str):
 
 @endpoint("GET", access="member", response=list[LedgerRow])
 def points_history(request, dog_id: str):
-    own_dog(dog_id, request.member)
+    dog = own_dog(dog_id, request.member)
     return [LedgerRow(id=d.id or d.source_key, points=d.points, reason=d.reason or "", created_at=d.created_at)
-            for d in PointsEntry.objects.filter(dog_id=dog_id).order_by("-created_at")]
+            for d in PointsEntry.objects.filter(owner_id=dog["owner_id"]).order_by("-created_at")]
 
 
 @endpoint("PUT", access="member", body=FavouriteIn, status=204, bare_204=True)

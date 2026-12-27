@@ -8,7 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { LEVEL_LABEL, LogDialog, LogMediaView, OUTCOMES } from "@/components/LogDialog";
+import { LEVEL_LABEL, LogDialog, OUTCOMES } from "@/components/LogDialog";
 import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
 import { apiDelete, apiGet, apiPost, errorMessage } from "@/lib/api";
 import { useActiveDog } from "@/lib/hooks";
@@ -210,10 +210,10 @@ export default function Logged() {
                           {l.notes}
                         </p>
                       )}
-                      {l.media.length > 0 && (
-                        <div className="mt-2 flex flex-wrap gap-2">
-                          {l.media.map((m) => <LogMediaView key={m.id} logId={l.id} m={m} />)}
-                        </div>
+                      {l.video_url && (
+                        <a className="mt-2 inline-flex text-sm font-medium text-forest underline underline-offset-2" href={l.video_url} target="_blank" rel="noopener noreferrer" data-testid={`logged-video-link-${l.id}`}>
+                          View external video
+                        </a>
                       )}
                     </div>
                     {!selecting && (

@@ -1,29 +1,25 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { apiGet } from "@/lib/api";
-import type { Achievement, Dog, RewardState } from "@/lib/types";
+import type { Achievement, Dog } from "@/lib/types";
 import { BADGES } from "@/pages/Passport";
 import { skillBadgeSrc, useDogSkills } from "@/components/SkillBadges";
 
 interface Earned { key: string; title: string; img?: string; Icon?: (typeof BADGES)[number]["icon"]; count: number }
 
-/** Every badge this dog has earned so far: milestone rewards (with artwork) plus Adventure Passport badges. */
+/** Badges this dog has earned for its own Adventure Passport. */
 export function BadgeShelf({ dog }: { dog: Dog }) {
-  const { data: rewards } = useQuery({ queryKey: ["rewards", dog.id], queryFn: () => apiGet<RewardState[]>(`/dogs/${dog.id}/rewards`) });
   const { data: achievements } = useQuery({ queryKey: ["achievements", dog.id], queryFn: () => apiGet<Achievement[]>(`/dogs/${dog.id}/achievements`) });
   const { data: skills } = useDogSkills(dog.id);
-  if (!rewards || !achievements || !skills) return <div className="mt-4 h-14 animate-pulse rounded-xl bg-cream/70" />;
+  if (!achievements || !skills) return <div className="mt-4 h-14 animate-pulse rounded-xl bg-cream/70" />;
 
-  const earned: Earned[] = rewards
-    .filter((r) => r.claim_status !== null || r.eligible)
-    .sort((a, b) => a.order - b.order)
-    .map((r) => ({ key: r.key, title: r.title, img: `/badges/${r.key}.png`, count: 1 }));
+  const earned: Earned[] = [];
   for (const s of skills.filter((x) => x.status === "passed")) earned.push({ key: `skill-${s.slug}`, title: `${s.name} — Skill Master`, img: skillBadgeSrc(s.slug), count: 1 });
   for (const b of BADGES.filter((x) => x.badge !== "skill-master")) {  // each skill has its own badge above
     const n = achievements.filter((a) => a.badge === b.badge).length;
     if (n) earned.push({ key: b.badge, title: b.title, Icon: b.icon, count: n });
   }
-  const total = rewards.length + skills.length + BADGES.length - 1;
+  const total = skills.length + BADGES.length - 1;
   const shown = earned.slice(0, 7);
 
   return (
@@ -33,7 +29,7 @@ export function BadgeShelf({ dog }: { dog: Dog }) {
         <span className="text-sage" data-testid={`dog-badges-count-${dog.id}`}>{earned.length} of {total} collected</span>
       </div>
       {earned.length === 0 ? (
-        <p className="text-xs text-sage">No badges yet. Reach 75 points or finish a Training Pod to earn {dog.name}'s first.</p>
+        <p className="text-xs text-sage">No badges yet. Complete training or attend a walk to earn {dog.name}'s first.</p>
       ) : (
         <div className="flex flex-wrap items-center gap-1.5">
           {shown.map((b, i) => (

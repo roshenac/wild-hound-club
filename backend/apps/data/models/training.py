@@ -135,6 +135,7 @@ class TrainingLog(models.Model):
     outcome = models.TextField()
     location = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     notes = models.TextField(default='', db_default=DbSQL("''"), blank=True)
+    video_url = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     is_deleted = models.BooleanField(default=False, db_default=DbSQL('false'), blank=True)
     created_at = models.DateTimeField(default=timezone.now, db_default=DbSQL('now()'), blank=True)
 
@@ -154,7 +155,7 @@ class TrainingLog(models.Model):
 class PointsEntry(models.Model):
     id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
     source_key = models.TextField()
-    dog = models.ForeignKey('data.Dog', on_delete=DB_CASCADE, db_column='dog_id', related_name='+', db_index=False)
+    dog = models.ForeignKey('data.Dog', on_delete=DB_SET_NULL, db_column='dog_id', related_name='+', db_index=False, null=True, blank=True)
     owner = models.ForeignKey('data.User', on_delete=DB_CASCADE, db_column='owner_id', related_name='+', db_index=False)
     points = models.IntegerField()
     reason = models.TextField(default='', db_default=DbSQL("''"), blank=True)
@@ -166,7 +167,7 @@ class PointsEntry(models.Model):
             models.UniqueConstraint(fields=['source_key'], name='uq_points_ledger_source_key'),
         ]
         indexes = [
-            models.Index(fields=['dog', '-created_at'], name='ix_points_ledger_dog_created'),
+            models.Index(fields=['owner', '-created_at'], name='ix_points_ledger_owner_created'),
         ]
 
 
@@ -193,7 +194,7 @@ class Achievement(models.Model):
 
 class RewardClaim(models.Model):
     id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
-    dog = models.ForeignKey('data.Dog', on_delete=DB_CASCADE, db_column='dog_id', related_name='+', db_index=False)
+    dog = models.ForeignKey('data.Dog', on_delete=DB_SET_NULL, db_column='dog_id', related_name='+', db_index=False, null=True, blank=True)
     owner = models.ForeignKey('data.User', on_delete=DB_CASCADE, db_column='owner_id', related_name='+', db_index=False)
     milestone_key = RestrictForeignKey('data.Milestone', on_update_cascade=True, db_column='milestone_key', related_name='+', db_index=False)
     title = models.TextField()
@@ -208,7 +209,7 @@ class RewardClaim(models.Model):
     class Meta:
         db_table = 'reward_claims'
         constraints = [
-            models.UniqueConstraint(fields=['dog', 'milestone_key'], name='uq_reward_claims_dog_id_milestone_key'),
+            models.UniqueConstraint(fields=['owner', 'milestone_key'], name='uq_reward_claims_owner_milestone_key'),
         ]
         indexes = [
             models.Index(fields=['-created_at'], name='ix_reward_claims_created'),

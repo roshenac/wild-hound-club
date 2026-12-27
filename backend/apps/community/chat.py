@@ -11,9 +11,9 @@ from apps.community.moderation import submit_report
 from apps.core.api import ApiError, api_path, endpoint, row
 from apps.core.notify import first_name
 from apps.core.storage import APP_NAME, get_object, put_object
+from apps.core.uploads import MAX_UPLOAD_BYTES, MEDIA_TYPES
 from apps.community.pods import _require_my_membership, pod_for_member, users_by_id
 from apps.data.models import File, Notification as NotificationRow, PodMessage as MessageRow
-from apps.training.logs import MAX_VIDEO_BYTES, MEDIA_TYPES
 from models.pods import MessageIn, Notification, PodMessage, ReportIn
 
 logger = logging.getLogger(__name__)
@@ -56,8 +56,8 @@ def post_media(request, pod_id: str):
     ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     if ext not in MEDIA_TYPES:
         raise ApiError(415, "Please share an MP4, MOV or WEBM video, or a JPG/PNG/WEBP photo")
-    data = upload.read(MAX_VIDEO_BYTES + 1)
-    if len(data) > MAX_VIDEO_BYTES:
+    data = upload.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
         raise ApiError(413, "That file is too large (max 50 MB). Try a shorter clip.")
     if MEDIA_TYPES[ext].startswith("image/"):
         from apps.core.photos import clean_photo

@@ -10,8 +10,8 @@ from django.http import HttpResponse
 
 from apps.community.moderation import target
 from apps.core.storage import get_object
+from apps.core.uploads import MEDIA_TYPES
 from apps.data.models import File, PackMessagePhoto
-from apps.training.logs import MEDIA_TYPES
 from apps.accounts import members as m
 from apps.core.api import ApiError, api_path, endpoint, row
 from apps.core.notify import first_name, notify

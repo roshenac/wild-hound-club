@@ -137,14 +137,14 @@ function Sessions({ pod }: { pod: Pod }) {
   const qc = useQueryClient();
   const { data: logs } = useQuery({ queryKey: ["pod-sessions", pod.id], queryFn: () => apiGet<TrainingLog[]>(`/pods/${pod.id}/sessions`) });
   const today = format(new Date(), "yyyy-MM-dd");
-  const [form, setForm] = useState<TrainingLogIn>({ date: today, duration_min: 15, outcome: "good", location: "", notes: "" });
+  const [form, setForm] = useState<TrainingLogIn>({ date: today, duration_min: 15, outcome: "good", location: "", notes: "", video_url: "" });
   const save = useMutation({
     mutationFn: () => apiPost<TrainingLog>(`/pods/${pod.id}/sessions`, form),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["pod-sessions", pod.id] });
       await qc.invalidateQueries({ queryKey: ["pod", pod.id] });
       await qc.invalidateQueries({ queryKey: ["training-logs"] });
-      setForm({ ...form, notes: "", location: "" });
+      setForm({ ...form, notes: "", location: "", video_url: "" });
       toast.success("Training session logged");
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -206,6 +206,11 @@ function Sessions({ pod }: { pod: Pod }) {
               <Label htmlFor="s-notes">Notes</Label>
               <Textarea id="s-notes" maxLength={2000} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} data-testid="pod-session-notes-input" />
             </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="s-video-url">External video link (optional)</Label>
+              <Input id="s-video-url" type="url" inputMode="url" maxLength={2048} value={form.video_url} onChange={(e) => setForm({ ...form, video_url: e.target.value })} placeholder="https://…" data-testid="pod-session-video-url-input" />
+              <p className="text-xs text-sage">Wild Hound Club won’t upload or store the video.</p>
+            </div>
             <Button type="submit" disabled={save.isPending} data-testid="pod-session-submit-button">
               {save.isPending ? "Saving…" : "Save session"}
             </Button>
@@ -239,6 +244,7 @@ function Sessions({ pod }: { pod: Pod }) {
                     {l.notes}
                   </p>
                 )}
+                {l.video_url && <a className="mt-1 inline-flex text-sm font-medium text-forest underline underline-offset-2" href={l.video_url} target="_blank" rel="noopener noreferrer">View external video</a>}
               </li>
             ))}
           </ul>

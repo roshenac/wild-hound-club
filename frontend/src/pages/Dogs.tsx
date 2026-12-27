@@ -33,7 +33,7 @@ export default function Dogs() {
   return (
     <div>
       <div className="flex items-start justify-between gap-4">
-        <PageHeader title="My Dogs" intro="Each dog has its own photo, skills, practice history and points." />
+        <PageHeader title="My Dogs" intro="Each dog has its own photo, skills, practice history and Adventure Passport." />
         <Button onClick={() => setEditing("new")} data-testid="dogs-add-button" className="mt-1 shrink-0">
           <Plus className="size-4" /> Add dog
         </Button>

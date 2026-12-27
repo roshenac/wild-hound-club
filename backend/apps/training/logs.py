@@ -1,30 +1,22 @@
-"""Stage 3: practice logs (training sessions) and their photos/videos. Same rules and answers as routers/training.py:
+"""Stage 3: practice logs (training sessions). Same rules and answers as routers/training.py:
 - Members see and change only their own logs; deletes are soft (the log stays for pod history, hidden everywhere).
 - Logging pays LOG_POINTS once per dog per day, and the award follows the day's remaining sessions on edit/delete.
 - Pod sessions stay with the pod's dog when edited."""
-import logging
-import uuid
 from datetime import date
 from typing import Optional
 
-from django.http import HttpResponse
 from pydantic import BaseModel, Field
 
 from apps.accounts import members as m
 from apps.core.api import ApiError, api_path, api_re_path, endpoint, row
 from apps.core.notify import first_name
-from apps.core.storage import APP_NAME, StorageError, get_object, put_object
-from apps.data.models import File, PointsEntry, TrainingLog as LogRow
+from apps.data.models import PointsEntry, TrainingLog as LogRow
 from apps.training.dog_views import own_dog
 from apps.training.stages import _skill
-from models.pods import LogMedia, PracticeLogIn, TrainingLog
+from models.pods import PracticeLogIn, TrainingLog
 
-logger = logging.getLogger(__name__)
 LOG_POINTS = 2  # "Log Training Session": once per dog per day, so logging can't be farmed
-MAX_VIDEO_BYTES = 50 * 1024 * 1024
-MEDIA_TYPES = {"mp4": "video/mp4", "mov": "video/quicktime", "webm": "video/webm",
-               "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
-LOG_COLUMNS = ("dog_id", "skill_slug", "stage", "date", "duration_min", "outcome", "location", "notes", "dog_name")
+LOG_COLUMNS = ("dog_id", "skill_slug", "stage", "date", "duration_min", "outcome", "location", "notes", "video_url", "dog_name")
 
 
 class BulkIds(BaseModel):
@@ -39,14 +31,8 @@ class LogQuery(BaseModel):
 
 
 # ---------- data helpers (lib/progress.py) ----------
-def _with_media(logs) -> list[dict]:
-    out = [{**row(x), "date": x.date.isoformat(), "media": []} for x in logs]
-    by_id = {d["id"]: d for d in out}
-    if by_id:
-        for fid, log_id, ctype in File.objects.filter(log_id__in=list(by_id), is_deleted=False).order_by(
-                "created_at").values_list("id", "log_id", "content_type"):
-            by_id[log_id]["media"].append({"id": fid, "content_type": ctype})
-    return out
+def _log_rows(logs) -> list[dict]:
+    return [{**row(x), "date": x.date.isoformat()} for x in logs]
 
 
 def get_log(log_id: str, owner_id: Optional[str] = None) -> Optional[dict]:
@@ -56,7 +42,7 @@ def get_log(log_id: str, owner_id: Optional[str] = None) -> Optional[dict]:
     if owner_id is not None:
         qs = qs.filter(owner_id=owner_id)
     x = qs.first()
-    return _with_media([x])[0] if x else None
+    return _log_rows([x])[0] if x else None
 
 
 def soft_delete_logs(owner_id: str, ids) -> list[tuple[str, str]]:
@@ -109,7 +95,7 @@ def list_logs(request):
         qs = qs.filter(date__gte=q.date_from)
     if q.date_to is not None:
         qs = qs.filter(date__lte=q.date_to)
-    return [TrainingLog(**d) for d in _with_media(qs.order_by("-date", "-created_at")[:2000])]
+    return [TrainingLog(**d) for d in _log_rows(qs.order_by("-date", "-created_at")[:2000])]
 
 
 @endpoint("POST", access="member", body=PracticeLogIn, response=TrainingLog, status=201)
@@ -120,6 +106,7 @@ def create_log(request):
     LogRow.objects.create(id=log.id, owner_id=log.owner_id, owner_name=log.owner_name, dog_id=log.dog_id,
                           dog_name=log.dog_name, skill_slug_id=log.skill_slug, stage=log.stage, date=log.date,
                           duration_min=log.duration_min, outcome=log.outcome, location=log.location, notes=log.notes,
+                          video_url=log.video_url,
                           created_at=log.created_at)
     sync_log_points(dog["id"], body.date.isoformat())
     return log
@@ -158,59 +145,10 @@ def bulk_delete(request, log_id: str = "bulk-delete"):
         sync_log_points(dog_id, day)
 
 
-@endpoint("POST", access="member", response=TrainingLog, file="file")
-def add_log_media(request, log_id: str):
-    me = request.member
-    doc = get_log(log_id, owner_id=me["user_id"])
-    if not doc:
-        raise ApiError(404, "Log not found")
-    if len(doc.get("media", [])) >= 6:
-        raise ApiError(400, "Up to 6 photos or videos per log")
-    upload = request.FILES["file"]
-    name = upload.name or ""
-    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
-    if ext not in MEDIA_TYPES:
-        raise ApiError(415, "Please add an MP4, MOV or WEBM video, or a JPG/PNG/WEBP photo")
-    data = upload.read(MAX_VIDEO_BYTES + 1)
-    if len(data) > MAX_VIDEO_BYTES:
-        raise ApiError(413, "That file is too large (max 50 MB)")
-    if MEDIA_TYPES[ext].startswith("image/"):
-        from apps.core.photos import clean_photo
-        data, ext = clean_photo(data, ext)
-    try:
-        result = put_object(f"{APP_NAME}/logs/{me['user_id']}/{uuid.uuid4()}.{ext}", data, MEDIA_TYPES[ext])
-    except Exception as exc:
-        logger.error("log media upload failed: %s", exc.__class__.__name__)
-        raise ApiError(502, "Upload failed. Please try again shortly.")
-    f = File.objects.create(owner_id=me["user_id"], log_id=log_id, storage_path=result["path"], original_filename=name,
-                            content_type=MEDIA_TYPES[ext], size=result.get("size", len(data)))
-    media = doc.get("media", []) + [LogMedia(id=f.id, content_type=MEDIA_TYPES[ext]).model_dump()]
-    return TrainingLog(**{**doc, "media": media})
-
-
-@endpoint("GET", access="member")
-def get_log_media(request, log_id: str, file_id: str):
-    me = request.member
-    if not get_log(log_id, owner_id=None if me["role"] == "admin" else me["user_id"]):
-        raise ApiError(404, "Log not found")
-    rec = File.objects.filter(id=file_id, log_id=log_id, is_deleted=False).first() if m.is_uuid(file_id) else None
-    if rec is None:
-        raise ApiError(404, "File not found")
-    try:
-        data, _ = get_object(rec.storage_path)
-    except (StorageError, Exception):
-        raise ApiError(404, "File unavailable")
-    resp = HttpResponse(data, content_type=rec.content_type)
-    resp["Cache-Control"] = "private, no-store"
-    return resp
-
-
 urlpatterns = [
     api_path("training-logs", list_logs, create_log),
     # FastAPI matches /training-logs/bulk-delete against /training-logs/{log_id} too: PUT and DELETE there are a
     # normal (not found) log update/delete, so the same three methods are served here.
     api_re_path("training-logs/(?P<log_id>bulk-delete)", bulk_delete, update_log, delete_log),
     api_path("training-logs/<str:log_id>", update_log, delete_log),
-    api_path("training-logs/<str:log_id>/media", add_log_media),
-    api_path("training-logs/<str:log_id>/media/<str:file_id>", get_log_media),
 ]

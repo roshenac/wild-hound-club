@@ -1,4 +1,4 @@
-"""Stage 3: practice logs and their media (apps/training/logs.py)."""
+"""Stage 3: practice logs and external video links (apps/training/logs.py)."""
 import datetime as dt
 
 import pytest
@@ -6,13 +6,10 @@ import pytest
 from apps.accounts.tests.test_stage2 import new_dog, signin
 from apps.core.tests.test_stage1 import H, fakes  # noqa: F401
 from apps.data.management.commands.seed import seed_all
-from apps.data.models import File, PointsEntry, TrainingLog
+from apps.data.models import PointsEntry, TrainingLog
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fakes")]
 J = "application/json"
-from apps.core.tests.photos import PNG, JPG, picture
-
-
 def body(dog, **kw):
     return {"dog_id": dog["id"], "date": dt.date.today().isoformat(), "duration_min": 15, "outcome": "good", **kw}
 
@@ -27,7 +24,7 @@ def test_logs_points_and_soft_delete(client):
     dog = new_dog(client, "user_member")
     r = client.post("/api/training-logs", body(dog, skill_slug="loose-lead-legends", stage=1, notes="calm"),
                     content_type=J, **H("user_member"))
-    assert r.status_code == 201 and (r.json()["owner_name"], r.json()["dog_name"], r.json()["media"]) == ("Ann", "Bramble", [])
+    assert r.status_code == 201 and (r.json()["owner_name"], r.json()["dog_name"], r.json()["video_url"]) == ("Ann", "Bramble", "")
     first = r.json()
     client.post("/api/training-logs", body(dog), content_type=J, **H("user_member"))
     today = dt.date.today().isoformat()
@@ -68,26 +65,15 @@ def test_log_validation(client):
     assert post(body(dog, duration_min=0, outcome="meh")).status_code == 422
 
 
-def test_log_media(client):
+def test_log_external_video_link_and_no_media_upload(client):
     seed_all()
-    signin(client, "user_member"), signin(client, "user_other"), signin(client, "user_admin")
+    signin(client, "user_member")
     dog = new_dog(client, "user_member")
-    log = client.post("/api/training-logs", body(dog), content_type=J, **H("user_member")).json()
-    url = f"/api/training-logs/{log['id']}/media"
-    from django.core.files.uploadedfile import SimpleUploadedFile
-    up = lambda name, data=PNG: client.post(url, {"file": SimpleUploadedFile(name, data)}, **H("user_member"))  # noqa: E731
-    assert up("walk.gif", b"GIF89a").status_code == 415
-    assert up("wrong.jpg", PNG).status_code == 415
-    r = up("walk.PNG")
-    assert r.status_code == 200 and r.json()["media"][0]["content_type"] == "image/png"
-    fid = r.json()["media"][0]["id"]
-    got = client.get(f"{url}/{fid}", **H("user_member"))
-    assert (got.status_code, got.content, got["Content-Type"], got["Cache-Control"]) == (200, PNG, "image/png", "private, no-store")
-    assert client.get(f"{url}/{fid}", **H("user_admin")).status_code == 200
-    assert client.get(f"{url}/{fid}", **H("user_other")).json() == {"detail": "Log not found"}
-    assert client.get(f"{url}/x", **H("user_member")).json() == {"detail": "File not found"}
-    for i in range(5):
-        assert up(f"p{i}.jpg", JPG).status_code == 200
-    assert up("seventh.mp4").json() == {"detail": "Up to 6 photos or videos per log"}
-    assert File.objects.filter(log_id=log["id"]).count() == 6
-    assert client.post(url, {}, **H("user_member")).json()["detail"][0]["loc"] == ["body", "file"]
+    video_url = "https://videos.example/watch/merlin-session"
+    response = client.post("/api/training-logs", body(dog, video_url=video_url), content_type=J, **H("user_member"))
+    assert response.status_code == 201 and response.json()["video_url"] == video_url
+    log_id = response.json()["id"]
+    edited = client.put(f"/api/training-logs/{log_id}", body(dog, video_url="https://videos.example/watch/updated"), content_type=J, **H("user_member"))
+    assert edited.status_code == 200 and edited.json()["video_url"].endswith("updated")
+    assert client.put(f"/api/training-logs/{log_id}", body(dog, video_url="javascript:alert(1)"), content_type=J, **H("user_member")).status_code == 422
+    assert client.post(f"/api/training-logs/{log_id}/media", **H("user_member")).status_code == 404

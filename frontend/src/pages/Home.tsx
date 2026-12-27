@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Dog as DogIcon, Mountain } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DogFormDialog } from "@/components/DogFormDialog";
+import { useDogSkills } from "@/components/SkillBadges";
 import { EmptyState, PageHeader, Panel, ProgressBar, StatTile } from "@/components/ui-kit";
 import { useActiveDog, useMe, useOverview } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
@@ -25,7 +26,7 @@ function NoDogs() {
       </span>
       <div className="flex-1">
         <h2 className="text-xl font-semibold text-forest">Add your first dog to start the trail</h2>
-        <p className="mt-1 text-sm text-sage">Every dog gets its own skills, practice history, points and rank.</p>
+        <p className="mt-1 text-sm text-sage">Your trail points and rewards are shared across your dogs. Each dog keeps its own skills, practice history and Adventure Passport.</p>
       </div>
       <Button onClick={() => setOpen(true)} data-testid="home-add-first-dog-button">
         Add a dog
@@ -39,6 +40,8 @@ export default function Home() {
   const { data: me } = useMe();
   const { activeDog, dogs, isLoading } = useActiveDog();
   const { data: ov, isError } = useOverview(activeDog?.id);
+  const { data: skillCards } = useDogSkills(activeDog?.id);
+  const passedSkills = new Set(skillCards?.filter((skill) => skill.status === "passed").map((skill) => skill.slug));
   const o = isError ? undefined : ov;
   const userName = [me?.first_name, me?.last_name].filter(Boolean).join(" ") || "User";
 
@@ -63,7 +66,7 @@ export default function Home() {
               </Link>
             }
           />
-          <StatTile label="Trail Dog Rank" value={o?.rank.title ?? "No Rank Yet"} testId="home-rank-value" />
+          <StatTile label="Your Trail Rank" value={o?.rank.title ?? "No Rank Yet"} testId="home-rank-value" />
           <StatTile label="Total Points" value={<span className="font-serif-num">{o?.points ?? 0}</span>} testId="home-points-value" />
           <StatTile
             label="Skills Unlocked"
@@ -100,7 +103,12 @@ export default function Home() {
                 key={s.slug}
                 to={`/skills/${s.slug}`}
                 data-testid={`home-unlocked-skill-${s.slug}`}
-                className="rounded-full border border-tan px-3.5 py-2 text-xs font-semibold text-forest transition-colors hover:bg-cream"
+                className={cn(
+                  "rounded-full border px-3.5 py-2 text-xs font-semibold transition-colors",
+                  passedSkills.has(s.slug)
+                    ? "border-forest bg-moss-soft text-forest hover:bg-moss-soft/80"
+                    : "border-tan text-forest hover:bg-cream",
+                )}
               >
                 {s.name}
               </Link>
@@ -116,7 +124,6 @@ export default function Home() {
           <StatTile label="Assessments Booked" value={o?.activity.assessments_booked ?? 0} testId="home-assessments-booked" />
           <StatTile label="Walks Booked" value={o?.activity.walks_booked ?? 0} testId="home-walks-booked" />
           <StatTile label="Walks Attended" value={o?.activity.walks_attended ?? 0} testId="home-walks-attended" />
-          <StatTile label="Skills Passed" value={o?.activity.skills_passed ?? 0} testId="home-skills-passed" />
         </div>
       </Panel>
 

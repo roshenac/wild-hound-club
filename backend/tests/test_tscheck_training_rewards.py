@@ -61,25 +61,18 @@ def test_unlock_once(ctx):
 
 def test_logs_crud_and_isolation(ctx):
     c, d = ctx["c"], ctx["d"]
-    body = {"dog_id": d, "skill_slug": SK, "stage": 2, "date": dt.date.today().isoformat(), "duration_min": 15, "outcome": "good", "location": "tscheck park", "notes": "n"}
+    body = {"dog_id": d, "skill_slug": SK, "stage": 2, "date": dt.date.today().isoformat(), "duration_min": 15, "outcome": "good", "location": "tscheck park", "notes": "n", "video_url": "https://videos.example/session"}
     r = c.post("/training-logs", json=body, headers=H("member"))
     if r.status_code == 422:
         pytest.fail(r.text)
     assert r.status_code == 201, r.text
     lid = r.json()["id"]
     r = c.put(f"/training-logs/{lid}", json={**body, "notes": "edited"}, headers=H("member"))
-    assert r.status_code == 200 and r.json()["notes"] == "edited"
+    assert r.status_code == 200 and r.json()["notes"] == "edited" and r.json()["video_url"] == body["video_url"]
     got = c.get("/training-logs", params={"dog_id": d, "skill_slug": SK}, headers=H("member")).json()
     assert [x["id"] for x in got] == [lid] and got[0]["notes"] == "edited"
-    # media
-    png = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000001e221bc330000000049454e44ae426082")
-    r = c.post(f"/training-logs/{lid}/media", files={"file": ("a.png", png, "image/png")}, headers=H("member"))
-    assert r.status_code == 200, r.text
-    fid = r.json()["media"][0]["id"]
-    g = c.get(f"/training-logs/{lid}/media/{fid}", headers=H("member"))
-    assert g.status_code == 200 and g.content == png and g.headers["content-type"] == "image/png"
+    assert c.post(f"/training-logs/{lid}/media", headers=H("member")).status_code == 404
     # isolation
-    assert c.get(f"/training-logs/{lid}/media/{fid}", headers=H("member2")).status_code == 404
     assert c.put(f"/training-logs/{lid}", json=body, headers=H("member2")).status_code == 404
     assert lid not in [x["id"] for x in c.get("/training-logs", headers=H("member2")).json()]
     assert c.get("/training-logs").status_code == 401

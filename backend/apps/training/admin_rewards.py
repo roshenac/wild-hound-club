@@ -23,7 +23,7 @@ class Address(BaseModel):  # = routers/rewards.py Address
 
 class Claim(BaseModel):  # = routers/rewards.py Claim
     id: str
-    dog_id: str
+    dog_id: Optional[str] = None
     dog_name: str = ""
     owner_id: str
     owner_name: str = ""
@@ -53,10 +53,10 @@ class MilestoneEdit(BaseModel):
 @endpoint("GET", access="admin", response=list[Claim])
 def admin_claims(request):
     claims = [row(c) for c in RewardClaim.objects.order_by("-created_at")]
-    dogs = {d.id: d.name for d in Dog.objects.filter(id__in={c["dog_id"] for c in claims})}
+    dogs = {d.id: d.name for d in Dog.objects.filter(id__in={c["dog_id"] for c in claims if c["dog_id"]})}
     owners = {u["user_id"]: u for u in User.objects.filter(user_id__in={c["owner_id"] for c in claims})
               .values("user_id", "first_name", "email")}
-    return [Claim(**c, dog_name=dogs.get(c["dog_id"], "(removed)"), owner_name=first_name(owners.get(c["owner_id"])),
+    return [Claim(**c, dog_name=dogs.get(c["dog_id"], "(all dogs)" if c["dog_id"] is None else "(removed)"), owner_name=first_name(owners.get(c["owner_id"])),
                   owner_email=(owners.get(c["owner_id"]) or {}).get("email", "")) for c in claims]
 
 

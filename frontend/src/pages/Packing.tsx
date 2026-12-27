@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Backpack, Check, CloudSun, Download, Lock, Printer, RotateCcw, Sparkles } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MedicalCardPanel } from "@/components/MedicalCardPanel";
@@ -134,19 +134,20 @@ function WeatherKit({ checked, onKit }: { checked: string[]; onKit: (ids: string
   );
 }
 
-function Checklist() {
+function Checklist({ dogId }: { dogId: string }) {
   const qc = useQueryClient();
   const [suggested, setSuggested] = useState<string[]>([]);
-  const { data, isError, isLoading } = useQuery({ queryKey: KEY, queryFn: () => apiGet<PackingChecklist>("/guide/checklist") });
+  const queryKey = [...KEY, dogId];
+  const { data, isError, isLoading } = useQuery({ queryKey, queryFn: () => apiGet<PackingChecklist>(`/guide/checklist?dog_id=${encodeURIComponent(dogId)}`) });
   const save = useMutation({
-    mutationFn: (checked: string[]) => apiPut<PackingChecklist>("/guide/checklist", { checked }),
+    mutationFn: (checked: string[]) => apiPut<PackingChecklist>("/guide/checklist", { checked, dog_id: dogId }),
     onMutate: (checked) => {
-      const prev = qc.getQueryData<PackingChecklist>(KEY);
-      if (prev) qc.setQueryData(KEY, { ...prev, checked });
+      const prev = qc.getQueryData<PackingChecklist>(queryKey);
+      if (prev) qc.setQueryData(queryKey, { ...prev, checked });
       return { prev };
     },
-    onError: (e, _v, ctx) => { if (ctx?.prev) qc.setQueryData(KEY, ctx.prev); toast.error(errorMessage(e)); },
-    onSuccess: (d) => qc.setQueryData(KEY, d),
+    onError: (e, _v, ctx) => { if (ctx?.prev) qc.setQueryData(queryKey, ctx.prev); toast.error(errorMessage(e)); },
+    onSuccess: (d) => qc.setQueryData(queryKey, d),
   });
   if (isLoading) return <div className="h-64 animate-pulse rounded-[14px] bg-cream" />;
   if (isError || !data) return <EmptyState>Your packing list couldn't load.</EmptyState>;
@@ -280,14 +281,18 @@ export default function Packing() {
   const { activeDog, setActiveDogId } = useActiveDog();
   const [params] = useSearchParams();
   const bookingId = params.get("booking");
+  const appliedBookingId = useRef<string | null>(null);
   const { data: bookings } = useQuery({
     queryKey: ["bookings"],
     queryFn: () => apiGet<Booking[]>("/bookings"),
     enabled: !!bookingId,
   });
   useEffect(() => {
+    if (!bookingId || appliedBookingId.current === bookingId) return;
     const booking = bookings?.find((item) => item.id === bookingId && item.status === "confirmed");
-    if (booking && booking.dog_id !== activeDog?.id) setActiveDogId(booking.dog_id);
+    if (!booking) return;
+    appliedBookingId.current = bookingId;
+    if (booking.dog_id !== activeDog?.id) setActiveDogId(booking.dog_id);
   }, [activeDog?.id, bookingId, bookings, setActiveDogId]);
   const member = me?.membership_status === "active" || me?.membership_status === "past_due" || me?.role === "admin";
   return (
@@ -297,7 +302,7 @@ export default function Packing() {
         {me && <GuideCard member={member} />}
         {me && member && <EmergencyPlanCard />}
         {me && member && <MedicalCardPanel />}
-        {me && member && <Checklist />}
+        {me && member && activeDog && <Checklist key={activeDog.id} dogId={activeDog.id} />}
         {me && !member && (
           <Panel testId="packing-locked" className="overflow-hidden p-0 md:p-0">
             <img src={CLUB_DOG.log} alt="A Wild Hound Club dog resting on a log" className="h-48 w-full object-cover object-[50%_40%]" />

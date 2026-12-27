@@ -128,10 +128,14 @@ function EventCard({ ev, memberActive }: { ev: WhcEvent; memberActive: boolean }
   );
 }
 
-function EventListItem({ ev, onClick }: { ev: WhcEvent; onClick: () => void }) {
+function EventListItem({ ev, onClick, bookedDogs }: { ev: WhcEvent; onClick: () => void; bookedDogs: string[] }) {
   return (
     <button type="button" onClick={onClick} className="grid w-full gap-1 rounded-xl border border-tan bg-white px-3 py-2.5 text-left transition-colors hover:bg-cream/50 focus-visible:outline-2 focus-visible:outline-forest" data-testid={`event-list-item-${ev.id}`}>
-      <span className="font-heading text-lg font-semibold text-forest">{ev.title}</span>
+      <span className="flex flex-wrap items-center gap-2 font-heading text-lg font-semibold text-forest">
+        {ev.title}
+        {bookedDogs.length > 0 && <span className="rounded-full bg-[#F6E3A8] px-2.5 py-0.5 font-sans text-xs font-semibold text-[#7A5A12]" data-testid={`event-list-booked-${ev.id}`}>Booked{bookedDogs.length === 1 ? ` · ${bookedDogs[0]}` : ` · ${bookedDogs.length} dogs`}</span>}
+        {ev.spots_left <= 0 && <span className="rounded-full bg-gray-100 px-2.5 py-0.5 font-sans text-xs font-semibold text-gray-600">Full</span>}
+      </span>
       <span className="text-sm text-brick">{format(new Date(ev.start_at), "EEE d MMM · HH:mm")}</span>
       <span className="truncate text-sm text-sage">{ev.location || "Location to be confirmed"}</span>
       <span className="text-xs text-sage">{ev.spots_left === 0 ? "Fully booked" : `${ev.spots_left} places left`}</span>
@@ -251,7 +255,7 @@ export function Booking() {
         {dogs.length > 0 && events && shown.length > 0 && view === "list" && (
           <div className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 mx-auto grid max-h-[38dvh] max-w-[680px] gap-2 overflow-y-auto rounded-2xl border border-tan bg-canvas/95 p-3 shadow-xl backdrop-blur-sm md:bottom-6" data-testid="booking-event-list">
             <h3 className="px-1 font-heading text-lg text-forest">{kind === "walk" ? "Upcoming walks" : "Assessment dates"}</h3>
-            {shown.map((event) => <EventListItem key={event.id} ev={event} onClick={() => setDetailsId(event.id)} />)}
+            {shown.map((event) => <EventListItem key={event.id} ev={event} bookedDogs={confirmedBookings.filter((booking) => booking.event_id === event.id).map((booking) => booking.dog_name)} onClick={() => setDetailsId(event.id)} />)}
           </div>
         )}
         <EventDetails ev={detailEvent} open={!!detailEvent} memberActive={memberActive} bookings={bookings ?? []} onClose={() => { setDetailsId(null); setSelectedId(null); }} />

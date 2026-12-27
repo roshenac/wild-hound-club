@@ -160,8 +160,12 @@ export default function Account() {
                 {me.membership_cancels_at_period_end ? "Ends" : "Renews"} {format(new Date(me.membership_renews_at), "dd/MM/yyyy")}
               </p>
             )}
-            <p className="mt-3 text-sm text-sage">Membership is {gbp(cfg?.membership_price_gbp)}/month and includes:</p>
-            <MembershipPerks className="mt-2" compact={me?.membership_status === "active"} />
+            {me?.membership_status !== "active" && (
+              <>
+                <p className="mt-3 text-sm text-sage">Membership is {gbp(cfg?.membership_price_gbp)}/month and includes:</p>
+                <MembershipPerks className="mt-2" />
+              </>
+            )}
             <MembershipActions status={me?.membership_status} />
           </Panel>
 

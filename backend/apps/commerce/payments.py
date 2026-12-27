@@ -211,7 +211,7 @@ def grant_membership(dog: dict) -> int:
     skills = list_skills()
     have = unlocked_slugs(dog["id"], skills)
     n = sum(unlock(dog, s["slug"], "membership") for s in skills if s["slug"] not in have and not s.get("requires_all_previous"))
-    award(dog, f"membership:{dog['id']}", int(get_config().get("membership_points", 20)), "Joined as a member")
+    award(dog, f"membership:{dog['owner_id']}", int(get_config().get("membership_points", 20)), "Joined as a member")
     return n
 
 

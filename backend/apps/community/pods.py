@@ -16,7 +16,7 @@ from apps.core.dates import today_iso
 from apps.core.notify import first_name, notify
 from apps.data.models import Achievement, Dog, Pod, PodCheckin, PodMember, TrainingLog as LogRow, User
 from apps.training.catalogue import list_skills
-from apps.training.logs import _with_media, sync_log_points
+from apps.training.logs import _log_rows, sync_log_points
 from apps.training.progress import unlocked_slugs
 from apps.training.stages import achieve
 from models.pods import (POD_CATEGORIES, CheckIn, CheckInIn, JoinIn, PodDetail, PodMemberDog, PodMemberView,
@@ -282,7 +282,7 @@ def pod_sessions(request, pod_id: str):
     visible = [x["user_id"] for x in members
                if x["user_id"] == me["user_id"] or x.get("share_progress", True) or me["role"] == "admin"]
     qs = LogRow.objects.filter(is_deleted=False, pod_id=pod_id, owner_id__in=visible).order_by("-date", "-created_at")[:500]
-    return [TrainingLog(**d) for d in _with_media(qs)]
+    return [TrainingLog(**d) for d in _log_rows(qs)]
 
 
 @endpoint("POST", access="member", body=TrainingLogIn, response=TrainingLog, status=201)
@@ -298,7 +298,7 @@ def log_pod_session(request, pod_id: str):
     LogRow.objects.create(id=log.id, owner_id=log.owner_id, owner_name=log.owner_name, dog_id=log.dog_id,
                           dog_name=log.dog_name, pod_id=pod_id, skill_slug_id=log.skill_slug, stage=log.stage,
                           date=log.date, duration_min=log.duration_min, outcome=log.outcome, location=log.location,
-                          notes=log.notes, created_at=log.created_at)
+                          notes=log.notes, video_url=log.video_url, created_at=log.created_at)
     sync_log_points(log.dog_id, request.payload.date.isoformat())
     if count_logs(dog_id=mine["dog_id"]) >= 10:
         if achieve(me["user_id"], mine["dog_id"], f"consistency-club:{mine['dog_id']}", "consistency-club",

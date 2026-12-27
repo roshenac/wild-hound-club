@@ -4,7 +4,7 @@ from django.db.models import F
 
 from apps.accounts.members import dog_out, dogs_of
 from apps.core.api import row
-from apps.data.models import (Achievement, AdventureFavourite, AdventureReview, EmergencyPlan, EventBooking, File,
+from apps.data.models import (Achievement, AdventureFavourite, AdventureReview, DogPackingChecklist, EmergencyPlan, EventBooking, File,
                               MedicalCard, Notification, PackingChecklist, PackMessage, PackProfile, PackWalk,
                               PaymentTransaction, PodCheckin, PodMember, PodMessage, RewardClaim, ShopOrder,
                               ShopOrderLine, SkillPass, SkillUnlock, StageProgress, PointsEntry, TrainingLog)
@@ -61,8 +61,8 @@ def build_export(member: dict) -> dict:
         "dogs": [Dog(**dog_out(d)).model_dump(mode="json") for d in dogs],
         "event_bookings": _rows(EventBooking.objects.filter(owner_id=uid).order_by("created_at")[:LIMIT]),
         "skill_unlocks": _rows(SkillUnlock.objects.filter(dog_id__in=ids)),
-        "points_ledger": _rows(PointsEntry.objects.filter(dog_id__in=ids).order_by("-created_at")),
-        "reward_claims": _rows(RewardClaim.objects.filter(dog_id__in=ids).order_by("-created_at")),
+        "points_ledger": _rows(PointsEntry.objects.filter(owner_id=uid).order_by("-created_at")),
+        "reward_claims": _rows(RewardClaim.objects.filter(owner_id=uid).order_by("-created_at")),
         "training_logs": _training_logs(uid),
         "stage_progress": _rows(StageProgress.objects.filter(dog_id__in=ids)
                                 .order_by(F("submitted_at").asc(nulls_last=True), "updated_at")),
@@ -73,6 +73,7 @@ def build_export(member: dict) -> dict:
         "medical_cards": _rows(MedicalCard.objects.filter(user_id=uid)[:LIMIT]),
         "emergency_plan": _rows(EmergencyPlan.objects.filter(user_id=uid)[:LIMIT]),
         "packing_checklist": _rows(PackingChecklist.objects.filter(user_id=uid)[:LIMIT]),
+        "dog_packing_checklists": _rows(DogPackingChecklist.objects.filter(dog_id__in=ids)[:LIMIT]),
         "pack_profile": _rows(PackProfile.objects.filter(user_id=uid)[:LIMIT]),
         "pack_messages": _rows(PackMessage.objects.filter(user_id=uid, is_deleted=False)[:LIMIT]),
         "pack_walks_proposed": _rows(PackWalk.objects.filter(created_by=uid)[:LIMIT]),

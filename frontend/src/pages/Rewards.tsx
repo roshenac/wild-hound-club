@@ -61,7 +61,7 @@ function ClaimDialog({ dogId, reward, onClose }: { dogId: string; reward: Reward
             </div>
           </div>
         ) : (
-          <p className="text-sm text-sage">This is a digital reward. It's added to your Adventure Passport straight away.</p>
+          <p className="text-sm text-sage">This is a digital reward. It is unlocked for your account straight away.</p>
         )}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
@@ -99,7 +99,7 @@ export default function Rewards() {
     <div>
       <PageHeader title="Points & Rewards" />
       <Panel className="border-[#CDBB8A]" testId="rewards-journey">
-        <div className="text-[11px] font-semibold tracking-[0.1em] text-[#8C6A38] uppercase">Trail Reward Journey</div>
+        <div className="text-[11px] font-semibold tracking-[0.1em] text-[#8C6A38] uppercase">Your Trail Reward Journey</div>
         <div className="mt-1 font-serif-num text-3xl text-forest sm:text-4xl" data-testid="rewards-points">
           {points} pts
         </div>

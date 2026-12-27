@@ -213,11 +213,7 @@ export interface TrainingLogIn {
   outcome: Outcome;
   location: string;
   notes: string;
-}
-
-export interface LogMedia {
-  id: string;
-  content_type: string;
+  video_url: string;
 }
 
 export interface PracticeLogIn extends TrainingLogIn {
@@ -235,7 +231,6 @@ export interface TrainingLog extends TrainingLogIn {
   pod_id: string | null;
   skill_slug: string | null;
   stage: number | null;
-  media: LogMedia[];
   created_at: string;
 }
 

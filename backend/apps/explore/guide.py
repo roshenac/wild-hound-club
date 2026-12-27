@@ -7,8 +7,8 @@ from django.http import HttpResponse
 
 from apps.accounts import members as m
 from apps.core.api import ApiError, api_path, endpoint, row
-from apps.data.models import EmergencyPlan as PlanRow, MedicalCard as CardRow, PackingChecklist as ListRow
-from models.guide import ChecklistIn, EmergencyPlan, EmergencyPlanOut, MedicalCard, MedicalCardIn, MedicalCardOut, PackingChecklist
+from apps.data.models import DogPackingChecklist as DogListRow, EmergencyPlan as PlanRow, MedicalCard as CardRow, PackingChecklist as ListRow
+from models.guide import ChecklistIn, ChecklistQuery, EmergencyPlan, EmergencyPlanOut, MedicalCard, MedicalCardIn, MedicalCardOut, PackingChecklist
 from apps.explore.checklist import GUIDE_PDF, SECTIONS, VALID_IDS
 
 PLAN_FIELDS = list(EmergencyPlan.model_fields)
@@ -39,19 +39,33 @@ def _guide_member(request) -> dict:
     return me
 
 
-@endpoint("GET", access="member", response=PackingChecklist)
+@endpoint("GET", access="member", response=PackingChecklist, query=ChecklistQuery)
 def get_checklist(request):
     me = _guide_member(request)
     checked = list(_first(ListRow, user_id=me["user_id"]).get("checked") or [])
-    return PackingChecklist(sections=SECTIONS, checked=[i for i in checked if i in VALID_IDS])
+    if not request.params.dog_id:  # legacy clients keep using their original member-wide checklist
+        return PackingChecklist(sections=SECTIONS, checked=[item for item in checked if item in VALID_IDS])
+    dog = _own_dog(request.params.dog_id, me)
+    shared = [item for item in checked if item in VALID_IDS and not item.startswith("dog.")]
+    dog_checked = list(_first(DogListRow, dog_id=dog["id"]).get("checked") or [])
+    shared.extend(item for item in dog_checked if item in VALID_IDS and item.startswith("dog."))
+    return PackingChecklist(sections=SECTIONS, checked=shared)
 
 
 @endpoint("PUT", access="member", body=ChecklistIn, response=PackingChecklist)
 def save_checklist(request):
     me = _guide_member(request)
     checked = sorted({i for i in request.payload.checked if i in VALID_IDS})
-    _upsert(ListRow, {"user_id": me["user_id"]}, {"checked": checked})
-    return PackingChecklist(sections=SECTIONS, checked=checked)
+    if not request.payload.dog_id:  # legacy clients keep using their original member-wide checklist
+        _upsert(ListRow, {"user_id": me["user_id"]}, {"checked": checked})
+        return PackingChecklist(sections=SECTIONS, checked=checked)
+    dog = _own_dog(request.payload.dog_id, me)
+    shared = [item for item in checked if not item.startswith("dog.")]
+    _upsert(ListRow, {"user_id": me["user_id"]}, {"checked": shared})
+    dog_checked = [item for item in checked if item.startswith("dog.")]
+    _upsert(DogListRow, {"dog_id": dog["id"]}, {"checked": dog_checked})
+    shared.extend(dog_checked)
+    return PackingChecklist(sections=SECTIONS, checked=shared)
 
 
 @endpoint("GET", access="member")

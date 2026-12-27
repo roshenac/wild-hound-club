@@ -1,6 +1,7 @@
 import uuid
 from datetime import date, datetime, timezone
 from typing import Literal, Optional
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -108,6 +109,17 @@ class TrainingLogIn(BaseModel):
     outcome: Outcome
     location: str = Field("", max_length=120)
     notes: str = Field("", max_length=2000)
+    video_url: str = Field("", max_length=2048)
+
+    @field_validator("video_url")
+    @classmethod
+    def _http_video_url(cls, v: str) -> str:
+        value = v.strip()
+        if value:
+            parsed = urlsplit(value)
+            if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+                raise ValueError("Enter a valid external video link")
+        return value
 
     @field_validator("date")
     @classmethod
@@ -115,11 +127,6 @@ class TrainingLogIn(BaseModel):
         if v > datetime.now(timezone.utc).date():
             raise ValueError("Session date cannot be in the future")
         return v
-
-
-class LogMedia(BaseModel):
-    id: str
-    content_type: str
 
 
 class PracticeLogIn(TrainingLogIn):
@@ -137,12 +144,12 @@ class TrainingLog(BaseModel):
     pod_id: Optional[str] = None
     skill_slug: Optional[str] = None
     stage: Optional[int] = None
-    media: list[LogMedia] = []
     date: date
     duration_min: int
     outcome: Outcome
     location: str = ""
     notes: str = ""
+    video_url: str = ""
     created_at: UTCDateTime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 

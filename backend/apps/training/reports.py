@@ -33,7 +33,7 @@ def _stage_rows(dog_ids: list[str], status: str, max_stage=None) -> list[dict]:
 
 
 def _claims(dog_ids: list[str]) -> list[dict]:
-    return [row(c) for c in RewardClaim.objects.filter(dog_id__in=dog_ids).order_by("-created_at")] if dog_ids else []
+    return [row(c) for c in RewardClaim.objects.order_by("-created_at")]
 
 
 def _counts(values: list[str]) -> list[CountRow]:
@@ -122,17 +122,17 @@ def export_csv(request, kind: str):
         for dog_id in SkillPass.objects.filter(dog_id__in=dog_ids).values_list("dog_id", flat=True):
             passed[dog_id] = passed.get(dog_id, 0) + 1
         pts: dict[str, int] = {}
-        for dog_id, p in PointsEntry.objects.filter(dog_id__in=dog_ids).values_list("dog_id", "points"):
-            pts[dog_id] = pts.get(dog_id, 0) + p
+        for owner_id, p in PointsEntry.objects.filter(owner_id__in=uids).values_list("owner_id", "points"):
+            pts[owner_id] = pts.get(owner_id, 0) + p
         name = lambda o: " ".join(filter(None, [o.get("first_name"), o.get("last_name")]))  # noqa: E731
         return _csv(kind, ["Dog", "Breed", "Owner", "Owner email", "Points", "Levels completed", "Skills passed"],
                     [[d["name"], d.get("breed", ""), name(owners.get(d["owner_id"], {})),
-                      owners.get(d["owner_id"], {}).get("email", ""), pts.get(d["id"], 0), levels.get(d["id"], 0),
+                      owners.get(d["owner_id"], {}).get("email", ""), pts.get(d["owner_id"], 0), levels.get(d["id"], 0),
                       passed.get(d["id"], 0)] for d in dogs])
     if kind == "claims":
         dog_names = {d["id"]: d["name"] for d in dogs}
         return _csv(kind, ["Claimed", "Reward", "Dog", "Owner email", "Status", "Note"],
-                    [[_d(c.get("created_at")), c.get("title", ""), dog_names.get(c["dog_id"], ""),
+                    [[_d(c.get("created_at")), c.get("title", ""), dog_names.get(c["dog_id"], "(all dogs)"),
                       owners.get(c["owner_id"], {}).get("email", ""), c["status"], c.get("note", "")]
                      for c in _claims(list(dog_names))])
     raise ApiError(404, "Unknown report")

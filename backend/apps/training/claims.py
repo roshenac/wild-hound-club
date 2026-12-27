@@ -12,8 +12,7 @@ from apps.core.certificate import render_certificate
 from apps.data.models import Milestone, RewardClaim, SkillPass, User
 from apps.training.admin_rewards import Address
 from apps.training.catalogue import get_skill
-from apps.training.dog_views import RewardState, dog_points, eligibility, own_dog, physical as is_physical
-from apps.training.stages import achieve
+from apps.training.dog_views import RewardState, eligibility, own_dog, owner_points, physical as is_physical
 
 
 class ClaimIn(BaseModel):  # = routers/rewards.py ClaimIn
@@ -27,7 +26,7 @@ def claim_reward(request, dog_id: str, key: str):
     if ms is None:
         raise ApiError(404, "Reward not found")
     m = row(ms)
-    ok, _ = eligibility(m, dog, dog_points(dog_id))
+    ok, _ = eligibility(m, dog, owner_points(dog["owner_id"]))
     if not ok:
         raise ApiError(403, "This reward isn't unlocked yet")
     body = request.payload
@@ -37,14 +36,13 @@ def claim_reward(request, dog_id: str, key: str):
     now = timezone.now()
     status = "requested" if physical else "fulfilled"
     try:
-        with transaction.atomic():  # unique dog + milestone: a reward is claimed once
+        with transaction.atomic():  # unique owner + milestone: a reward is claimed once across all dogs
             RewardClaim.objects.create(dog_id=dog_id, owner_id=dog["owner_id"], milestone_key_id=key, title=m["title"],
                                        reward=m["reward"], physical=physical,
                                        address=body.address.model_dump() if physical and body.address else None,
                                        status=status, note="", created_at=now, updated_at=now)
     except IntegrityError:
-        raise ApiError(409, "Already claimed")
-    achieve(dog["owner_id"], dog["id"], f"reward:{dog_id}:{key}", f"reward-{key}", m["title"], m["reward"])
+        raise ApiError(409, "This reward has already been claimed for your account")
     return RewardState(**m, physical=physical, eligible=True, claim_status=status, claimed_at=now)
 
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { toast } from "sonner";
@@ -8,33 +8,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { apiBlob, apiGet, apiPost, apiPut, apiUpload, errorMessage } from "@/lib/api";
+import { apiGet, apiPost, apiPut, errorMessage } from "@/lib/api";
 import { useActiveDog } from "@/lib/hooks";
 import { isNetworkError, queueLog, useOnline } from "@/lib/offline";
-import type { LogMedia, Outcome, PracticeLogIn, SkillDetail, SkillRef, TrainingLog } from "@/lib/types";
+import type { Outcome, PracticeLogIn, SkillDetail, SkillRef, TrainingLog } from "@/lib/types";
 
 export const OUTCOMES: Record<Outcome, string> = { great: "Great session", good: "Good progress", tough: "Tough day" };
 export const LEVEL_LABEL: Record<number, string> = { 1: "Level 1 – Foundation", 2: "Level 2 – Developing", 3: "Level 3 – Advanced", 4: "Level 4 – Mastery", 5: "Stretch Goal" };
 const NONE = "__none__";
-
-export function LogMediaView({ logId, m }: { logId: string; m: LogMedia }) {
-  const { data } = useQuery({ queryKey: ["log-media", m.id], queryFn: () => apiBlob(`/training-logs/${logId}/media/${m.id}`), staleTime: Infinity, retry: false });
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (!data) return;
-    const u = URL.createObjectURL(data);
-    setUrl(u);
-    return () => URL.revokeObjectURL(u);
-  }, [data]);
-  if (!url) return <div className="size-20 animate-pulse rounded-lg bg-cream" />;
-  return m.content_type.startsWith("video/") ? (
-    <video src={url} controls playsInline className="h-28 max-w-[12rem] rounded-lg bg-black" />
-  ) : (
-    <a href={url} target="_blank" rel="noreferrer">
-      <img src={url} alt="Practice log" className="size-20 rounded-lg object-cover" />
-    </a>
-  );
-}
 
 export function LogDialog({
   open,
@@ -52,10 +33,9 @@ export function LogDialog({
   const today = format(new Date(), "yyyy-MM-dd");
   const [f, setF] = useState<PracticeLogIn>(
     log
-      ? { dog_id: log.dog_id, skill_slug: log.skill_slug, stage: log.stage, date: log.date, duration_min: log.duration_min, outcome: log.outcome, location: log.location, notes: log.notes }
-      : { dog_id: activeDog?.id ?? "", skill_slug: defaults?.skill_slug ?? null, stage: defaults?.stage ?? null, date: today, duration_min: 15, outcome: "good", location: "", notes: "" },
+      ? { dog_id: log.dog_id, skill_slug: log.skill_slug, stage: log.stage, date: log.date, duration_min: log.duration_min, outcome: log.outcome, location: log.location, notes: log.notes, video_url: log.video_url ?? "" }
+      : { dog_id: activeDog?.id ?? "", skill_slug: defaults?.skill_slug ?? null, stage: defaults?.stage ?? null, date: today, duration_min: 15, outcome: "good", location: "", notes: "", video_url: "" },
   );
-  const [files, setFiles] = useState<File[]>([]);
   const { data: skills } = useQuery({ queryKey: ["skills"], queryFn: () => apiGet<SkillRef[]>("/skills") });
   const { data: skill } = useQuery({ queryKey: ["skill", f.skill_slug], queryFn: () => apiGet<SkillDetail>(`/skills/${f.skill_slug}`), enabled: !!f.skill_slug });
 
@@ -65,23 +45,14 @@ export function LogDialog({
     mutationFn: async () => {
       if (!navigator.onLine && !log) {
         queueLog(f);
-        return -1;
+        return true;
       }
-      const saved = log ? await apiPut<TrainingLog>(`/training-logs/${log.id}`, f) : await apiPost<TrainingLog>("/training-logs", f);
-      let failed = 0;
-      for (const file of files) {
-        const fd = new FormData();
-        fd.append("file", file);
-        try {
-          await apiUpload(`/training-logs/${saved.id}/media`, fd);
-        } catch {
-          failed += 1;
-        }
-      }
-      return failed;
+      if (log) await apiPut<TrainingLog>(`/training-logs/${log.id}`, f);
+      else await apiPost<TrainingLog>("/training-logs", f);
+      return false;
     },
-    onSuccess: async (failed) => {
-      if (failed === -1) {
+    onSuccess: async (queued) => {
+      if (queued) {
         toast.success("Saved on this phone — it'll sync when you're back online");
         onClose();
         return;
@@ -89,7 +60,6 @@ export function LogDialog({
       await qc.invalidateQueries({ queryKey: ["training-logs"] });
       void qc.invalidateQueries({ queryKey: ["overview"] }); // logging earns daily points
       toast.success(log ? "Practice log updated" : "Practice session saved");
-      if (failed) toast.error(`${failed} file(s) didn't upload. You can add them again by editing the log.`);
       onClose();
     },
     onError: (e) => {
@@ -205,19 +175,20 @@ export function LogDialog({
           </div>
           {!online && (
             <p className="rounded-lg bg-cream px-3 py-2 text-xs text-forest" data-testid="log-offline-note">
-              {log ? "You're offline — editing needs a connection." : "You're offline. This log will be saved on your phone and synced later (photos and videos can be added once online)."}
+              {log ? "You're offline — editing needs a connection." : "You're offline. This log will be saved on your phone and synced later."}
             </p>
           )}
           <div className="grid gap-1.5">
-            <Label htmlFor="log-files">Photos or videos (optional, up to 50 MB each)</Label>
-            <Input id="log-files" type="file" multiple disabled={!online} accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" onChange={(e) => setFiles(Array.from(e.target.files ?? []).slice(0, 6))} data-testid="log-files-input" />
+            <Label htmlFor="log-video-url">External video link (optional)</Label>
+            <Input id="log-video-url" type="url" inputMode="url" maxLength={2048} value={f.video_url} onChange={(e) => setF({ ...f, video_url: e.target.value })} placeholder="https://…" data-testid="log-video-url-input" />
+            <p className="text-xs text-sage">Use a sharing link from your video provider. Wild Hound Club won’t upload or store the video.</p>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} data-testid="log-cancel-button">
               Cancel
             </Button>
             <Button type="submit" disabled={save.isPending || !f.dog_id || (!online && !!log)} data-testid="log-save-button">
-              {save.isPending ? (files.length ? "Uploading…" : "Saving…") : "Save log"}
+              {save.isPending ? "Saving…" : "Save log"}
             </Button>
           </DialogFooter>
         </form>

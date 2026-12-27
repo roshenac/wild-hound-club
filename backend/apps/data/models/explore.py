@@ -116,6 +116,15 @@ class PackingChecklist(models.Model):
     class Meta:
         db_table = 'packing_checklists'
 
+
+class DogPackingChecklist(models.Model):
+    dog = models.OneToOneField('data.Dog', on_delete=DB_CASCADE, db_column='dog_id', related_name='+', primary_key=True)
+    checked = ArrayField(models.TextField(), db_default=DbSQL("'{}'"), blank=True)
+    updated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'dog_packing_checklists'
+
 class MemberKeyCheck(models.Model):
     id = models.PositiveSmallIntegerField(primary_key=True)
     marker = PrivateTextField()

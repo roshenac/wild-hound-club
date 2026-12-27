@@ -1,8 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Backpack, Check, CloudSun, Download, Lock, Printer, RotateCcw, Sparkles } from "lucide-react";
+import { Backpack, Check, Download, Lock, Printer, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MedicalCardPanel } from "@/components/MedicalCardPanel";
 import { DogAvatar } from "@/components/DogAvatar";
 import { printSheet } from "@/lib/print";
@@ -18,7 +17,7 @@ import { apiBlob, apiGet, apiPut, errorMessage } from "@/lib/api";
 import { useActiveDog, useMe } from "@/lib/hooks";
 import { EMERGENCY_STEPS, EmergencyPlanCard, useEmergencyPlan } from "@/components/EmergencyPlanCard";
 import { startCheckout } from "@/lib/payments";
-import type { Booking, Dog, PackingChecklist, Weather } from "@/lib/types";
+import type { Booking, Dog, PackingChecklist } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const KEY = ["packing-checklist"];
@@ -59,85 +58,8 @@ function GuideCard({ member }: { member: boolean }) {
   );
 }
 
-const W = {
-  water: ["dog.essentials.water-bottle-collapsible-bowl", "human.food-hydration.water-bottle"],
-  checks: ["checks.weather-daylight.check-forecast-temperature-and-wind", "checks.weather-daylight.adjust-kit-for-heat-cold-or-wet-conditio"],
-  wet: ["dog.optional-extras.raincoat-cooling-jacket", "dog.health-protection.towel-or-drying-coat", "human.clothing.raincoat",
-    "human.clothing.waterproof-trousers", "human.clothing.waterproof-warm-layer", "human.footwear.gaiters-optional"],
-  hot: ["dog.optional-extras.raincoat-cooling-jacket", "human.clothing.woolly-hat-sun-hat", "human.clothing.sunglasses", "human.extras.sun-protection-spf",
-    "checks.route-parking.identify-water-points-for-you-and-your-d"],
-  cold: ["human.clothing.warm-gloves-windproof-gloves", "human.clothing.woolly-hat-sun-hat", "human.clothing.waterproof-warm-layer",
-    "dog.health-protection.towel-or-drying-coat", "human.navigation-safety.emergency-blanket-survival-bag"],
-  wind: ["human.clothing.warm-gloves-windproof-gloves", "human.clothing.buff", "human.clothing.waterproof-warm-layer"],
-  fog: ["dog.id-safety.collar-light-whistle", "human.navigation-safety.head-torch-spare-batteries", "human.navigation-safety.compass",
-    "human.navigation-safety.map-gpx-fully-charged-phone"],
-  ice: ["dog.health-protection.paw-care-balm-booties"],
-};
-
-function weatherKit(w: Weather): { ids: string[]; reasons: string[] } {
-  const ids = new Set([...W.water, ...W.checks]);
-  const reasons: string[] = [];
-  const add = (k: keyof typeof W, why: string) => { W[k].forEach((i) => ids.add(i)); reasons.push(why); };
-  const temp = w.temp_c ?? 12, feels = w.feels_c ?? temp, rain = w.rain_chance ?? 0, wind = w.wind_kmh ?? 0;
-  if (rain >= 40 || /rain|drizzle|shower|snow/i.test(w.summary)) add("wet", `${rain}% chance of rain`);
-  if (temp >= 20) add("hot", `warm (${temp}°C)`);
-  if (feels <= 5) add("cold", `feels like ${feels}°C`);
-  if (wind >= 35) add("wind", `windy (${wind} km/h)`);
-  if (/fog/i.test(w.summary)) add("fog", "fog");
-  if (feels <= 0 || /snow|freez/i.test(w.summary)) add("ice", "ice or snow");
-  return { ids: [...ids], reasons };
-}
-
-function WeatherKit({ checked, onKit }: { checked: string[]; onKit: (ids: string[]) => void }) {
-  const [params] = useSearchParams();
-  const { data: bookings } = useQuery({ queryKey: ["bookings"], queryFn: () => apiGet<Booking[]>("/bookings") });
-  const upcoming = (bookings ?? []).filter((b) => b.status === "confirmed" && new Date(b.start_at) > new Date())
-    .sort((a, b) => a.start_at.localeCompare(b.start_at));
-  const [picked, setPicked] = useState<string | null>(null);
-  const sel = upcoming.find((b) => b.id === (picked ?? params.get("booking"))) ?? upcoming[0];
-  const q = sel ? new URLSearchParams({ at: sel.start_at, place: sel.location }) : null;
-  const { data: w, isLoading } = useQuery({ queryKey: ["weather", q?.toString()], queryFn: () => apiGet<Weather>(`/weather?${q}`), enabled: !!q, staleTime: 30 * 60_000, retry: false });
-  const kit = w?.available ? weatherKit(w) : null;
-  const kitKey = kit?.ids.join(",") ?? "";
-  useEffect(() => { onKit(kitKey ? kitKey.split(",") : []); }, [kitKey, onKit]);
-  if (!upcoming.length) return null;
-  const fresh = kit ? kit.ids.filter((i) => !checked.includes(i)) : [];
-  return (
-    <Panel testId="weather-kit" className="bg-honey-soft/60">
-      <div className="flex flex-wrap items-center gap-3">
-        <CloudSun className="size-6 text-forest" />
-        <div className="min-w-0 flex-1">
-          <h2 className="font-heading text-lg text-forest">Kit for the forecast</h2>
-          <p className="text-xs text-sage">Pick a booked walk and we'll highlight what the weather calls for.</p>
-        </div>
-        <Select value={sel?.id ?? ""} onValueChange={(v: string) => setPicked(v)}>
-          <SelectTrigger className="w-full sm:w-72" data-testid="weather-kit-walk-select">
-            <SelectValue>{() => (sel ? `${sel.event_title} · ${format(new Date(sel.start_at), "EEE d MMM")}` : "Choose a walk")}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>{upcoming.map((b) => <SelectItem key={b.id} value={b.id}>{b.event_title} · {format(new Date(b.start_at), "EEE d MMM")}</SelectItem>)}</SelectContent>
-        </Select>
-      </div>
-      <div className="mt-3 text-sm" data-testid="weather-kit-result">
-        {isLoading && <div className="h-6 w-56 animate-pulse rounded bg-cream" />}
-        {w && !w.available && <p className="text-sage">{w.reason}</p>}
-        {w?.available && kit && (
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="text-forest">
-              <b>{w.summary}, {w.temp_c}°C</b> at {w.place}{kit.reasons.length ? ` — ${kit.reasons.join(", ")}` : " — a fair-weather day"}.
-            </p>
-            <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-[#F6E3A8] px-3 py-1 text-xs font-semibold text-[#7A5A12]" data-testid="weather-kit-highlight-count">
-              <Sparkles className="size-3.5" /> {kit.ids.length ? (fresh.length ? `${fresh.length} suggested item${fresh.length > 1 ? "s" : ""} highlighted below` : "All suggested items packed") : "Nothing extra needed"}
-            </span>
-          </div>
-        )}
-      </div>
-    </Panel>
-  );
-}
-
 function Checklist({ dogId, dogs }: { dogId: string; dogs: Dog[] }) {
   const qc = useQueryClient();
-  const [suggested, setSuggested] = useState<string[]>([]);
   const queryKey = [...KEY, dogId];
   const dogIds = dogs.map((dog) => dog.id);
   const dogListsKey = [...KEY, "dogs", dogIds];
@@ -183,7 +105,6 @@ function Checklist({ dogId, dogs }: { dogId: string; dogs: Dog[] }) {
   if (isLoading) return <div className="h-64 animate-pulse rounded-[14px] bg-cream" />;
   if (isError || !data) return <EmptyState>Your packing list couldn't load.</EmptyState>;
   const done = new Set(data.checked);
-  const hot = new Set(suggested);
   const toggle = (id: string) => save.mutate(done.has(id) ? data.checked.filter((x) => x !== id) : [...data.checked, id]);
   const renderDogSection = (section: PackingChecklist["sections"][number]) => {
     const lists = dogs.map((dog) => ({ dog, checked: new Set(dogLists?.[dog.id]?.checked ?? (dog.id === dogId ? data.checked : [])) }));
@@ -255,16 +176,9 @@ function Checklist({ dogId, dogs }: { dogId: string; dogs: Dog[] }) {
               <ul className="grid gap-1">
                 {g.items.map((i) => (
                   <li key={i.id}>
-                    <label className={cn("flex cursor-pointer items-start gap-2.5 rounded-lg px-1.5 py-1 text-sm transition-colors",
-                      hot.has(i.id) && !done.has(i.id) ? "bg-[#FBEFC6] ring-1 ring-[#E3C56B] hover:bg-[#F8E7B0]" : "hover:bg-cream/60")}
-                      data-suggested={hot.has(i.id)} data-testid={`packing-row-${i.id}`}>
+                    <label className="flex cursor-pointer items-start gap-2.5 rounded-lg px-1.5 py-1 text-sm transition-colors hover:bg-cream/60" data-testid={`packing-row-${i.id}`}>
                       <Checkbox className="mt-0.5" checked={done.has(i.id)} onCheckedChange={() => toggle(i.id)} data-testid={`packing-item-${i.id}`} />
                       <span className={cn("transition-colors", done.has(i.id) ? "text-sage" : "text-forest")}>{i.label}</span>
-                      {hot.has(i.id) && (
-                        <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-[#F6E3A8] px-1.5 py-0.5 text-[10px] font-bold text-[#7A5A12]" data-testid={`packing-suggested-${i.id}`}>
-                          <Sparkles className="size-3" /> Forecast
-                        </span>
-                      )}
                     </label>
                   </li>
                 ))}
@@ -278,7 +192,6 @@ function Checklist({ dogId, dogs }: { dogId: string; dogs: Dog[] }) {
   return (
     <div className="grid gap-5">
       <PrintSheet data={data} />
-      <WeatherKit checked={data.checked} onKit={setSuggested} />
       <div className="flex flex-wrap items-center gap-3">
         <p className="text-sm text-sage">Ticks are saved to your account, so they follow you from laptop to phone.</p>
         <Button variant="outline" size="sm" className="ml-auto" onClick={() => printSheet("print-sheet")} data-testid="packing-print-button">

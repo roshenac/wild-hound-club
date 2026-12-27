@@ -92,36 +92,24 @@ export default function Home() {
         </div>
       </Panel>
 
-      <div className="mt-5 grid gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <Panel className="border-brick/60 animate-rise" title="Current Monthly Skill" testId="home-monthly-skill">
-          {o?.monthly_skill ? (
-            <>
-              <div className="text-base font-medium text-forest">{o.monthly_skill.name}</div>
-              <p className="mt-1 text-sm text-sage">{o.monthly_skill.description}</p>
-            </>
-          ) : (
-            <p className="text-sm text-sage">The monthly focus skill will appear here.</p>
-          )}
-        </Panel>
-        <Panel className="animate-rise" title="Unlocked Skills" testId="home-unlocked-skills">
-          {o && o.unlocked_skills.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
-              {o.unlocked_skills.map((s) => (
-                <Link
-                  key={s.slug}
-                  to={`/skills/${s.slug}`}
-                  data-testid={`home-unlocked-skill-${s.slug}`}
-                  className="rounded-full border border-tan px-3.5 py-2 text-xs font-semibold text-forest transition-colors hover:bg-cream"
-                >
-                  {s.name}
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <EmptyState>Add a dog to see its unlocked skills.</EmptyState>
-          )}
-        </Panel>
-      </div>
+      <Panel className="mt-5 animate-rise" title="Unlocked Skills" testId="home-unlocked-skills">
+        {o && o.unlocked_skills.length > 0 ? (
+          <div className="flex flex-wrap gap-2">
+            {o.unlocked_skills.map((s) => (
+              <Link
+                key={s.slug}
+                to={`/skills/${s.slug}`}
+                data-testid={`home-unlocked-skill-${s.slug}`}
+                className="rounded-full border border-tan px-3.5 py-2 text-xs font-semibold text-forest transition-colors hover:bg-cream"
+              >
+                {s.name}
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <EmptyState>Add a dog to see its unlocked skills.</EmptyState>
+        )}
+      </Panel>
 
       <Panel className="mt-5 animate-rise" title="Activity Snapshot" testId="home-activity">
         <div className="grid gap-3 sm:grid-cols-2">

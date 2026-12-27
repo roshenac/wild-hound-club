@@ -56,12 +56,12 @@ def test_local_session_access_and_roles(client):
     assert client.get("/api/milestones", **H("user_member")).status_code == 200
     assert User.objects.get(user_id="user_member").role == "member"
     assert User.objects.get(user_id="user_member").env == "selfhosted"
-    r = client.put("/api/admin/config/monthly-skill", '{"slug": "reliable-recalls"}', content_type="application/json",
+    r = client.put("/api/admin/config/shop-visibility", '{"visible": true}', content_type="application/json",
                    **H("user_member"))
     assert (r.status_code, r.json()) == (403, {"detail": "Not allowed"})
-    r = client.put("/api/admin/config/monthly-skill", '{"slug": "reliable-recalls"}', content_type="application/json",
+    r = client.put("/api/admin/config/shop-visibility", '{"visible": true}', content_type="application/json",
                    **H("user_admin"))
-    assert r.status_code == 200 and r.json()["monthly_skill_slug"] == "reliable-recalls"
+    assert r.status_code == 200 and r.json()["shop_visible"] is True
 
 
 @pytest.mark.django_db
@@ -86,9 +86,9 @@ def test_error_shapes(client):
     assert client.get("/api/nope").json() == {"detail": "Not Found"}
     r = client.post("/api/config", "{}", content_type="application/json")
     assert (r.status_code, r.json()) == (405, {"detail": "Method Not Allowed"})
-    r = client.put("/api/admin/config/monthly-skill", '{"slug": 5}', content_type="application/json", **H("user_admin"))
-    assert r.status_code == 422 and r.json()["detail"][0]["loc"] == ["body", "slug"]
-    r = client.put("/api/admin/config/monthly-skill", "", content_type="application/json", **H("user_admin"))
+    r = client.put("/api/admin/config/shop-visibility", '{"visible": "not-a-bool"}', content_type="application/json", **H("user_admin"))
+    assert r.status_code == 422 and r.json()["detail"][0]["loc"] == ["body", "visible"]
+    r = client.put("/api/admin/config/shop-visibility", "", content_type="application/json", **H("user_admin"))
     assert r.json() == {"detail": [{"type": "missing", "loc": ["body"], "msg": "Field required", "input": None}]}
     assert r["Cache-Control"] == "no-store" and r["X-Frame-Options"] == "DENY"
 

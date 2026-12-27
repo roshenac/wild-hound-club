@@ -9,7 +9,7 @@ from apps.accounts import members as m
 from apps.core.api import ApiError, api_path, endpoint, jsonable, row
 from apps.data.models import (Achievement, EventBooking, PointsEntry, RewardClaim, SkillPass, StageProgress, User,
                               UserFavouriteSkill)
-from apps.training.catalogue import get_config, get_skill, list_milestones, list_skills
+from apps.training.catalogue import get_skill, list_milestones, list_skills
 from apps.training.progress import unlocked_slugs
 from models.core import Activity, FavouriteIn, NextRank, Overview, RankInfo, SkillCard, SkillRef, UTCDateTime
 
@@ -133,7 +133,6 @@ def dog_overview(request, dog_id: str):
     base = current["threshold"] if current else 0
     nxt = upcoming[0] if upcoming else None
     pct = 100 if not nxt else int(100 * (points - base) / max(1, nxt["threshold"] - base))
-    monthly = next((s for s in skills if s["slug"] == get_config().get("monthly_skill_slug")), None)
     return Overview(
         dog_id=dog_id, points=points,
         rank=RankInfo(title=current["title"], threshold=base) if current else RankInfo(),
@@ -142,7 +141,6 @@ def dog_overview(request, dog_id: str):
         skills_unlocked=len([s for s in skills if s["slug"] in unlocked]),
         skills_total=len(skills),
         unlocked_skills=[SkillRef(slug=s["slug"], name=s["name"]) for s in skills if s["slug"] in unlocked],
-        monthly_skill=SkillRef(slug=monthly["slug"], name=monthly["name"], description=monthly["description"]) if monthly else None,
         activity=Activity(
             assessments_booked=count_bookings(dog_id, "assessment", status="confirmed"),
             walks_booked=count_bookings(dog_id, "walk", status="confirmed"),

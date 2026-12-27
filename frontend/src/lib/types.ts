@@ -91,7 +91,6 @@ export interface AppConfig {
   unlock_skill_points: number;
   membership_points: number;
   walk_booking_points: number;
-  monthly_skill_slug: string | null;
   reward_delivery_note: string;
   shop_visible: boolean;
 }
@@ -111,7 +110,6 @@ export interface Overview {
   skills_unlocked: number;
   skills_total: number;
   unlocked_skills: SkillRef[];
-  monthly_skill: SkillRef | null;
   activity: {
     assessments_booked: number;
     walks_booked: number;

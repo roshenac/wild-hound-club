@@ -133,7 +133,6 @@ class AppConfig(BaseModel):
     unlock_skill_points: int
     membership_points: int
     walk_booking_points: int
-    monthly_skill_slug: Optional[str] = None
     reward_delivery_note: str = ""
     shop_visible: bool = False
 
@@ -176,7 +175,6 @@ class Overview(BaseModel):
     skills_unlocked: int
     skills_total: int
     unlocked_skills: list[SkillRef]
-    monthly_skill: Optional[SkillRef] = None
     activity: Activity
 
 
@@ -201,7 +199,3 @@ class MembersResponse(BaseModel):
 
 class RoleIn(BaseModel):
     role: str
-
-
-class MonthlySkillIn(BaseModel):
-    slug: str

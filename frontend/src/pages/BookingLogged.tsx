@@ -258,11 +258,13 @@ export function Booking() {
             <Suspense fallback={<div className="h-[min(68vh,620px)] min-h-[340px] animate-pulse rounded-[24px] bg-cream" />}>
               <EventMap events={shown} selectedId={selected?.id ?? null} onSelect={(id) => { setSelectedId(id); setDetailsId(id); }} />
             </Suspense>
-            {view === "list" && <div className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 mx-auto grid max-h-[38dvh] max-w-[680px] gap-2 overflow-y-auto rounded-2xl border border-tan bg-canvas/95 p-3 shadow-xl backdrop-blur-sm md:bottom-6" data-testid="booking-event-list">
-              <h3 className="px-1 font-heading text-lg text-forest">{kind === "walk" ? "Upcoming walks" : "Assessment dates"}</h3>
-              {shown.map((event) => <EventListItem key={event.id} ev={event} onClick={() => setDetailsId(event.id)} />)}
-            </div>}
             <div className="mt-3 flex flex-wrap gap-4 text-xs text-sage"><span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-[#167D8D]" /> {kind === "walk" ? "Walk" : "Assessment"}</span></div>
+          </div>
+        )}
+        {dogs.length > 0 && events && shown.length > 0 && view === "list" && (
+          <div className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 mx-auto grid max-h-[38dvh] max-w-[680px] gap-2 overflow-y-auto rounded-2xl border border-tan bg-canvas/95 p-3 shadow-xl backdrop-blur-sm md:bottom-6" data-testid="booking-event-list">
+            <h3 className="px-1 font-heading text-lg text-forest">{kind === "walk" ? "Upcoming walks" : "Assessment dates"}</h3>
+            {shown.map((event) => <EventListItem key={event.id} ev={event} onClick={() => setDetailsId(event.id)} />)}
           </div>
         )}
         <EventDetails ev={detailEvent} open={!!detailEvent} memberActive={memberActive} onClose={() => { setDetailsId(null); setSelectedId(null); }} />

@@ -64,7 +64,7 @@
     "colors": [
       "Brand primary is Dark Forest Green #1D3525 paired with warm cream #EFE8D3 accents and warm parchment canvas #FBF8EE; grey is olive-sage neutral #5A675C.",
       "The primary marks the main action, active tabs, selected dog and key metrics; cards rest on warm white #ffffff with #D9CEB4 subtle borders.",
-      "Statuses: Unlocked/Completed uses success-container (#E3EFE6) with #1D3525; In Progress uses warning-container (#FAF0D7) with #6E4E09; Locked/Not Started uses surface-container (#EFE8D3) or muted red #9C2A2A on #FDE8E8 for Monthly Skill highlight."
+      "Statuses: Unlocked/Completed uses success-container (#E3EFE6) with #1D3525; In Progress uses warning-container (#FAF0D7) with #6E4E09; Locked/Not Started uses surface-container (#EFE8D3) or muted red #9C2A2A on #FDE8E8."
     ],
     "typography": [
       "Lora from Google Fonts for brand headers, page titles, and hero numbers giving a heritage field-guide authority; Instrument Sans at 400, 500, 600 for clean readable UI on screens.",
@@ -89,7 +89,7 @@
       "Inputs: Labeled with warm cream borders, dark forest green focus ring.",
       "Filter bars: Filter skills by category (Foundation, Trail, Recall, Adventure) with clickable pill tabs.",
       "Key numbers: 4-tile grid (User, Trail Dog Rank, Total Points, Skills Unlocked x/14) with uppercase labels and bold serif figures.",
-      "Signature: 1) Trail Progress Bar with milestone ticks towards next rank (e.g. 75 pts to Trail Dog Starter). 2) Current Monthly Skill Card highlighted with muted brick outline and 'Unlock Skill (+10 pts)'. 3) Dog Switcher header pill showing dog avatar and name with quick-add action."
+      "Signature: 1) Trail Progress Bar with milestone ticks towards next rank (e.g. 75 pts to Trail Dog Starter). 2) Unlocked skills list with clear status and progression. 3) Dog Switcher header pill showing dog avatar and name with quick-add action."
     ],
     "dos_and_donts": [
       "Do: Keep the heritage outdoor adventure feeling; use Lora for headings and Instrument Sans for UI; keep the exact 6-tab navigation; provide quick feedback when switching dogs.",
@@ -98,7 +98,7 @@
   },
   "screens": [
     "In build order; screen 1 is what the main user sees after signing in.",
-    "1. `/` Progress Overview (Home): Dog owners; answers \"Where does my dog stand on the trail today?\"; dog switcher, 4-stat metrics (User, Rank, Points, Skills Unlocked), Trail Dog Starter progress bar, Current Monthly Skill spotlight card, unlocked skills list, and recent activity log; main action 'Unlock Skill (+10 pts)'.",
+    "1. `/` Progress Overview (Home): Dog owners; answers \"Where does my dog stand on the trail today?\"; dog switcher, summary metrics (User, Rank, Points, Skills Unlocked, Membership), Trail Dog Starter progress bar, unlocked skills list, and recent activity log; main action 'View Skill'.",
     "2. `/skills` Skills Overview: Dog owners; answers \"Which skills has my dog mastered and what is locked?\"; category filters, 14 skill progression cards with status badges (Locked, Not Started, Mastered) and point rewards; main action 'View Skill'.",
     "3. `/dogs` Dogs Management: Dog owners; answers \"Which dogs are enrolled in my pack?\"; list of dog profile cards (photo, name, breed, date of birth, current rank), active toggle; main action 'Add New Dog'.",
     "4. `/account` My Account: Dog owners; answers \"What is my membership and account status?\"; member profile details, active plan badge (Trail Club Member), payment method summary, notification preferences; main action 'Edit Profile'.",

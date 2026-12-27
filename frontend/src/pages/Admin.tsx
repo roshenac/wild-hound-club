@@ -27,7 +27,7 @@ import { AdminCommunity } from "@/pages/AdminCommunity";
 import { AdminShop } from "@/pages/AdminShop";
 import { apiGet, apiPatch, apiPut, errorMessage } from "@/lib/api";
 import { dogAge, useConfig, useMe } from "@/lib/hooks";
-import type { AppConfig, Dog, MemberRow, MembersResponse, SkillRef } from "@/lib/types";
+import type { AppConfig, Dog, MemberRow, MembersResponse } from "@/lib/types";
 
 function MemberDogs({ member, onClose }: { member: MemberRow | null; onClose: () => void }) {
   const { data: dogs } = useQuery({
@@ -62,41 +62,6 @@ function MemberDogs({ member, onClose }: { member: MemberRow | null; onClose: ()
         </div>
       </SheetContent>
     </Sheet>
-  );
-}
-
-function MonthlySkill({ cfg }: { cfg: AppConfig | undefined }) {
-  const qc = useQueryClient();
-  const { data: skills } = useQuery({ queryKey: ["skills"], queryFn: () => apiGet<SkillRef[]>("/skills") });
-  const set = useMutation({
-    mutationFn: (slug: string) => apiPut<AppConfig>("/admin/config/monthly-skill", { slug }),
-    onSuccess: (c) => {
-      qc.setQueryData(["config"], c);
-      void qc.invalidateQueries({ queryKey: ["overview"] });
-      toast.success("Monthly skill updated");
-    },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
-  const names = Object.fromEntries((skills ?? []).map((s) => [s.slug, s.name]));
-  return (
-    <Panel title="Current Monthly Skill" testId="admin-monthly-skill">
-      {skills ? (
-        <Select value={cfg?.monthly_skill_slug ?? ""} onValueChange={(v: string) => set.mutate(v)}>
-          <SelectTrigger className="w-full sm:w-80" data-testid="admin-monthly-skill-select">
-            <SelectValue>{(v) => names[v as string] ?? "Choose a skill"}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            {skills.map((s) => (
-              <SelectItem key={s.slug} value={s.slug} data-testid={`admin-monthly-skill-option-${s.slug}`}>
-                {s.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      ) : (
-        <p className="text-sm text-sage">Currently: {cfg?.monthly_skill_slug ?? "—"}</p>
-      )}
-    </Panel>
   );
 }
 
@@ -213,7 +178,7 @@ export default function Admin() {
           <TabsContent value="reports" className="mt-4"><AdminReports /></TabsContent>
           <TabsContent value="approvals" className="mt-4"><AdminApprovals /></TabsContent>
           <TabsContent value="rewards" className="mt-4"><AdminRewards /></TabsContent>
-          <TabsContent value="training" className="mt-4 grid gap-4"><MonthlySkill cfg={cfg} /><AdminSkills /></TabsContent>
+          <TabsContent value="training" className="mt-4"><AdminSkills /></TabsContent>
           <TabsContent value="members" className="mt-4">
             <div className="mb-4"><SignupAdmin /></div>
         <Panel testId="admin-members-panel">

@@ -1,7 +1,7 @@
 """Catalogue endpoints (ported from routers/catalog.py; same paths, access rules, responses and errors)."""
 from apps.core.api import ApiError, api_path, endpoint
 from apps.training import catalogue
-from models.core import AppConfig, Milestone, MonthlySkillIn, ShopVisibilityIn, SkillDetail, SkillRef
+from models.core import AppConfig, Milestone, ShopVisibilityIn, SkillDetail, SkillRef
 
 
 @endpoint("GET", response=AppConfig)
@@ -30,15 +30,6 @@ def get_skill(request, slug: str):
     return SkillDetail(**doc)
 
 
-@endpoint("PUT", access="admin", body=MonthlySkillIn, response=AppConfig)
-def set_monthly_skill(request):
-    body = request.payload
-    if not catalogue.get_skill(body.slug, active_only=True):
-        raise ApiError(404, "Skill not found")
-    catalogue.set_config(monthly_skill_slug=body.slug)
-    return AppConfig(**catalogue.get_config())
-
-
 @endpoint("PUT", access="admin", body=ShopVisibilityIn, response=AppConfig)
 def set_shop_visibility(request):
     catalogue.set_config(shop_visible=request.payload.visible)
@@ -50,6 +41,5 @@ urlpatterns = [
     api_path("milestones", list_milestones),
     api_path("skills", list_skills),
     api_path("skills/<str:slug>", get_skill),
-    api_path("admin/config/monthly-skill", set_monthly_skill),
     api_path("admin/config/shop-visibility", set_shop_visibility),
 ]

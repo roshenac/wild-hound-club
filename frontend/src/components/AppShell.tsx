@@ -148,7 +148,10 @@ export default function AppShell() {
   const { pathname } = useLocation();
   const { data: me } = useMe();
   const { data: cfg } = useConfig();
-  const sections: AppSection[] = cfg?.shop_visible ? [...SECTIONS, SHOP_SECTION] : SECTIONS;
+  const coreSections = SECTIONS.map((section) => section.key === "explore" && !cfg?.adventures_visible
+    ? { ...section, tabs: section.tabs.filter((tab) => tab.to !== "/explore") }
+    : section);
+  const sections: AppSection[] = cfg?.shop_visible ? [...coreSections, SHOP_SECTION] : coreSections;
   const hidden = !!me?.deletion_scheduled_for;
   return (
     <div className="min-h-dvh bg-canvas">

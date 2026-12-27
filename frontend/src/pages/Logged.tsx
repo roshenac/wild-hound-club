@@ -88,7 +88,7 @@ export default function Logged() {
 
   return (
     <div>
-      <PageHeader title="Logged Skills" intro="Review all saved practice logs by skill. Logging a session earns +2 pts (once per dog per day)." />
+      <PageHeader title="Logged Skills" intro="Review all saved practice logs by skill." />
       <div className="mb-4 flex justify-end">
         <Button className="mt-1 shrink-0" onClick={() => setEditing("new")} disabled={dogs.length === 0} data-testid="logged-add-button">
           <Plus className="size-4" /> Log session

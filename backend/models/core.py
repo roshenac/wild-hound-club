@@ -135,9 +135,14 @@ class AppConfig(BaseModel):
     walk_booking_points: int
     reward_delivery_note: str = ""
     shop_visible: bool = False
+    adventures_visible: bool = False
 
 
 class ShopVisibilityIn(BaseModel):
+    visible: bool
+
+
+class AdventuresVisibilityIn(BaseModel):
     visible: bool
 
 

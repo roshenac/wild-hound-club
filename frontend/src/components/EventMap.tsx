@@ -30,8 +30,9 @@ function ClearSelectionOnMapClick({ onClear }: { onClear: () => void }) {
   return null;
 }
 
-export default function EventMap({ events, selectedId, onSelect }: {
+export default function EventMap({ events, bookedEventIds, selectedId, onSelect }: {
   events: WhcEvent[];
+  bookedEventIds: string[];
   selectedId: string | null;
   onSelect: (id: string | null) => void;
 }) {
@@ -47,7 +48,9 @@ export default function EventMap({ events, selectedId, onSelect }: {
         <ClearSelectionOnMapClick onClear={() => onSelect(null)} />
         {pinned.map((event) => {
           const active = event.id === selectedId;
-          const color = event.kind === "assessment" ? "#C2410C" : "#167D8D";
+          const booked = bookedEventIds.includes(event.id);
+          const full = event.spots_left <= 0;
+          const color = full ? "#6B7280" : booked ? "#D4A72C" : event.kind === "assessment" ? "#C2410C" : "#167D8D";
           return (
             <Marker key={event.id} position={[event.lat!, event.lng!]}
               icon={makePin(color, active)} zIndexOffset={active ? 1000 : 0} eventHandlers={{ click: (e) => { e.originalEvent.stopPropagation(); onSelect(event.id); } }} />

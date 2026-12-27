@@ -2,13 +2,13 @@ import { lazy, Suspense, useState } from "react";
 import { AdminFreeButton } from "@/components/AdminShortcut";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Backpack, CalendarDays, Clock, List, MapPin, MapPinned, Users } from "lucide-react";
+import { CalendarDays, Clock, List, MapPin, MapPinned, Users } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
+import { EmptyState, PageHeader } from "@/components/ui-kit";
 import { apiGet, apiPost, errorMessage } from "@/lib/api";
 import { gbp, useActiveDog, useMe } from "@/lib/hooks";
 import type { BookOut, Booking as BookingRow, CancelOut, EventKind, SkillRef, WhcEvent } from "@/lib/types";
@@ -139,7 +139,37 @@ function EventListItem({ ev, onClick }: { ev: WhcEvent; onClick: () => void }) {
   );
 }
 
-function EventDetails({ ev, open, onClose, memberActive }: { ev: WhcEvent | null; open: boolean; onClose: () => void; memberActive: boolean }) {
+function EventBookingActions({ booking }: { booking: BookingRow }) {
+  const qc = useQueryClient();
+  const cancel = useMutation({
+    mutationFn: () => apiPost<CancelOut>(`/bookings/${booking.kind}/${booking.id}/cancel`),
+    onSuccess: async (result) => {
+      await qc.invalidateQueries({ queryKey: ["bookings"] });
+      await qc.invalidateQueries({ queryKey: ["events"] });
+      await qc.invalidateQueries({ queryKey: ["overview"] });
+      toast.success(result.message);
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+  const refundable = booking.paid && new Date(booking.start_at).getTime() - Date.now() >= 48 * 3600_000;
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-tan bg-white p-3" data-testid={`event-booking-actions-${booking.id}`}>
+      <span className="min-w-0 flex-1 text-sm font-medium text-forest">{booking.dog_name} is booked</span>
+      <Link to={`/explore/packing?booking=${booking.id}`} className="inline-flex min-h-9 items-center rounded-full border border-tan px-3 text-sm font-semibold text-forest hover:bg-cream" data-testid={`event-packing-${booking.id}`}>Packing list</Link>
+      <Button variant="outline" disabled={cancel.isPending} onClick={() => {
+        const message = booking.paid && !refundable
+          ? "It's less than 48 hours before the event, so this booking won't be refunded. Cancel anyway?"
+          : booking.paid ? "Cancel this booking and request a refund?"
+          : "Cancel this booking?";
+        if (window.confirm(message)) cancel.mutate();
+      }} data-testid={`event-cancel-${booking.id}`}>
+        {cancel.isPending ? "Cancelling…" : "Cancel booking"}
+      </Button>
+    </div>
+  );
+}
+
+function EventDetails({ ev, open, onClose, memberActive, bookings }: { ev: WhcEvent | null; open: boolean; onClose: () => void; memberActive: boolean; bookings: BookingRow[] }) {
   return (
     <Sheet open={open && !!ev} onOpenChange={(value) => !value && onClose()}>
       <SheetContent side="bottom" className="!top-0 !bottom-auto !h-dvh !max-h-dvh !w-full !max-w-none !rounded-none !border-0 overflow-y-auto bg-canvas p-0" data-testid="booking-event-details">
@@ -158,60 +188,14 @@ function EventDetails({ ev, open, onClose, memberActive }: { ev: WhcEvent | null
               <div><dt className="font-heading text-lg text-brick">Cost</dt><dd className="mt-1 text-forest">{ev.member_free && memberActive ? "Free for members" : gbp(ev.price_gbp)}</dd></div>
               <div><dt className="font-heading text-lg text-brick">Attendees</dt><dd className="mt-1 text-forest">{ev.capacity - ev.spots_left} dogs booked · {ev.spots_left === 0 ? "Fully booked" : `${ev.spots_left} places left`}</dd></div>
             </dl>
+            {bookings.filter((booking) => booking.event_id === ev.id && booking.status === "confirmed").map((booking) => (
+              <EventBookingActions key={booking.id} booking={booking} />
+            ))}
             <EventCard ev={ev} memberActive={memberActive} />
           </div>
         )}
       </SheetContent>
     </Sheet>
-  );
-}
-
-function BookingItem({ b }: { b: BookingRow }) {
-  const qc = useQueryClient();
-  const upcoming = b.status === "confirmed" && new Date(b.start_at) > new Date();
-  const hoursAway = (new Date(b.start_at).getTime() - Date.now()) / 3600_000;
-  const soon = upcoming && hoursAway <= 36;
-  const refundable = b.paid && new Date(b.start_at).getTime() - Date.now() >= 48 * 3600_000;
-  const cancel = useMutation({
-    mutationFn: () => apiPost<CancelOut>(`/bookings/${b.kind}/${b.id}/cancel`),
-    onSuccess: async (r) => {
-      await qc.invalidateQueries({ queryKey: ["bookings"] });
-      await qc.invalidateQueries({ queryKey: ["events"] });
-      await qc.invalidateQueries({ queryKey: ["overview"] });
-      toast.success(r.message);
-    },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
-  const status = b.status === "cancelled" ? (b.event_cancelled ? "Event cancelled" : "Cancelled") + (b.refunded ? " · refunded" : "")
-    : b.kind === "assessment" && b.result ? (b.result === "passed" ? "Passed" : "Not yet — keep practising")
-    : b.attended ? "Attended" : b.attended === false ? "Missed" : upcoming ? "Confirmed" : "Completed";
-  return (
-    <li className="flex flex-wrap items-center gap-3 rounded-xl border border-tan px-3 py-2.5" data-testid={`booking-${b.id}`}>
-      <div className="min-w-0 flex-1">
-        <div className="font-medium text-forest">{b.event_title} · {b.dog_name}</div>
-        <div className="text-xs text-sage">{KIND[b.kind]} · {format(new Date(b.start_at), "d MMM yyyy, HH:mm")}{b.location ? ` · ${b.location}` : ""}</div>
-      </div>
-      <span className="rounded-full bg-cream px-2.5 py-0.5 text-xs font-semibold text-forest" data-testid={`booking-status-${b.id}`}>{status}</span>
-      {upcoming && (
-        <Link to={`/explore/packing?booking=${b.id}`} className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium transition-[background-color,transform] active:scale-95",
-          soon ? "border-honey/40 bg-honey-soft text-honey" : "border-tan text-forest hover:bg-cream/60")} data-testid={`booking-packing-${b.id}`}>
-          <Backpack className="size-4" /> {soon ? "Tick off your kit tonight" : "Packing list"}
-        </Link>
-      )}
-      {upcoming && (
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={cancel.isPending}
-          onClick={() => {
-            if (window.confirm(b.paid && !refundable ? "It's less than 48 hours before the start, so this won't be refunded. Cancel anyway?" : "Cancel this booking?")) cancel.mutate();
-          }}
-          data-testid={`booking-cancel-${b.id}`}
-        >
-          Cancel{b.paid ? (refundable ? " & refund" : "") : ""}
-        </Button>
-      )}
-    </li>
   );
 }
 
@@ -228,10 +212,9 @@ export function Booking() {
   const { data: events, isError, isLoading } = useQuery({ queryKey: ["events"], queryFn: () => apiGet<WhcEvent[]>("/events") });
   const { data: skills } = useQuery({ queryKey: ["skills"], queryFn: () => apiGet<SkillRef[]>("/skills"), enabled: !!skillFilter });
   const { data: bookings } = useQuery({ queryKey: ["bookings"], queryFn: () => apiGet<BookingRow[]>("/bookings") });
+  const confirmedBookings = (bookings ?? []).filter((booking) => booking.status === "confirmed");
+  const bookedEventIds = [...new Set(confirmedBookings.map((booking) => booking.event_id))];
   const memberActive = me?.membership_status === "active";
-  const now = new Date();
-  const upcoming = (bookings ?? []).filter((b) => b.status === "confirmed" && new Date(b.start_at) > now);
-  const past = (bookings ?? []).filter((b) => !(b.status === "confirmed" && new Date(b.start_at) > now)).reverse();
   const shown = (events ?? []).filter((e) => e.kind === kind && (!skillFilter || e.skill_slug === skillFilter));
   const requestedSkill = skills?.find((skill) => skill.slug === skillFilter);
   const selected = shown.find((event) => event.id === selectedId) ?? null;
@@ -256,9 +239,13 @@ export function Booking() {
         {dogs.length > 0 && events && shown.length > 0 && view === "map" && (
           <div className="relative">
             <Suspense fallback={<div className="h-[min(68vh,620px)] min-h-[340px] animate-pulse rounded-[24px] bg-cream" />}>
-              <EventMap events={shown} selectedId={selected?.id ?? null} onSelect={(id) => { setSelectedId(id); setDetailsId(id); }} />
+              <EventMap events={shown} bookedEventIds={bookedEventIds} selectedId={selected?.id ?? null} onSelect={(id) => { setSelectedId(id); setDetailsId(id); }} />
             </Suspense>
-            <div className="mt-3 flex flex-wrap gap-4 text-xs text-sage"><span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-[#167D8D]" /> {kind === "walk" ? "Walk" : "Assessment"}</span></div>
+            <div className="mt-3 flex flex-wrap gap-4 text-xs text-sage">
+              <span className="inline-flex items-center gap-1.5"><span className={`size-2.5 rounded-full ${kind === "walk" ? "bg-[#167D8D]" : "bg-[#C2410C]"}`} /> {kind === "walk" ? "Walk" : "Assessment"}</span>
+              <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-[#D4A72C]" /> You’re booked</span>
+              <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-[#6B7280]" /> Full</span>
+            </div>
           </div>
         )}
         {dogs.length > 0 && events && shown.length > 0 && view === "list" && (
@@ -267,14 +254,8 @@ export function Booking() {
             {shown.map((event) => <EventListItem key={event.id} ev={event} onClick={() => setDetailsId(event.id)} />)}
           </div>
         )}
-        <EventDetails ev={detailEvent} open={!!detailEvent} memberActive={memberActive} onClose={() => { setDetailsId(null); setSelectedId(null); }} />
+        <EventDetails ev={detailEvent} open={!!detailEvent} memberActive={memberActive} bookings={bookings ?? []} onClose={() => { setDetailsId(null); setSelectedId(null); }} />
       </section>
-      <Panel title="Your Upcoming Bookings" testId="booking-upcoming">
-        {upcoming.length === 0 ? <EmptyState>You are not booked into any upcoming events yet.</EmptyState> : <ul className="grid gap-2">{upcoming.map((b) => <BookingItem key={b.id} b={b} />)}</ul>}
-      </Panel>
-      <Panel className="mt-5" title="Past & Completed" testId="booking-past">
-        {past.length === 0 ? <EmptyState>Your past walks and assessments will appear here.</EmptyState> : <ul className="grid gap-2">{past.map((b) => <BookingItem key={b.id} b={b} />)}</ul>}
-      </Panel>
     </div>
   );
 }

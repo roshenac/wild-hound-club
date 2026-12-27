@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Navigate } from "react-router-dom";
 import { MembershipPerks } from "@/components/MembershipPerks";
 import { AdminFreeButton } from "@/components/AdminShortcut";
 import { startCheckout } from "@/lib/payments";
-import { useMe } from "@/lib/hooks";
+import { useConfig, useMe } from "@/lib/hooks";
 import { ReviewsButton } from "@/components/WalkReviews";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -52,6 +53,7 @@ function FavouriteButton({ a }: { a: Adventure }) {
 }
 
 export function Explore() {
+  const { data: cfg, isLoading: configLoading } = useConfig();
   const [diff, setDiff] = useState<string>(ALL);
   const [q, setQ] = useState("");
   const [saved, setSaved] = useState(false);
@@ -67,6 +69,8 @@ export function Explore() {
   const byRating = (a: Adventure, b: Adventure) => (b.rating_avg ?? -1) - (a.rating_avg ?? -1) || b.rating_count - a.rating_count || byDistance(a, b);
   const shown = top ? [...filtered].sort(byRating) : me ? [...filtered].sort(byDistance) : filtered;
   const rated = (data ?? []).filter((a) => a.rating_count > 0).length;
+  if (configLoading) return null;
+  if (!cfg?.adventures_visible) return <Navigate to="/booking" replace />;
   const nearMe = () => {
     if (me) return setMe(null);
     if (!navigator.geolocation) return toast.error("Location isn't available on this device");

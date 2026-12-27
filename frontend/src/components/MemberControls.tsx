@@ -29,11 +29,11 @@ export function MemberControls({ member, onDeleted }: { member: MemberRow; onDel
     delete: state === "cleanup" ? "Retry cleanup" : "Delete permanently",
   };
   const details = {
-    suspend: "Block Wild Hound access and disable the linked Authentik account. Billing continues.",
-    reinstate: pending ? "Allow access in Wild Hound only. Authentik will stay unchanged." : "Restore access in both Wild Hound and Authentik.",
+    suspend: "Block Wild Hound access and remove this member from the Wild Hound Authentik group. Their other Authentik groups and apps stay available. Billing continues.",
+    reinstate: "Restore Wild Hound access by adding this member back to the Wild Hound Authentik group. Other groups are unchanged.",
     reset: "Ask Authentik to email a password reset link to " + member.email + ".",
-    delete: (state === "cleanup" ? "Authentik account already deleted. " : "Permanently delete the Authentik account. ") +
-      "Erase this member’s Wild Hound account, registration, dogs and files now. Financial records are retained. This cannot be undone.",
+    delete: (state === "cleanup" ? "Wild Hound Authentik access already removed. " : "Remove this member’s Wild Hound Authentik access. ") +
+      "Erase this member’s Wild Hound account, dogs and files now. Keep any Authentik account used by other groups; delete a Wild Hound-created account only if no other groups use it. Financial records are retained. This cannot be undone.",
   };
   const actions: Action[] = state === "active" ? ["reset", "suspend"] : pending ? ["suspend", "reinstate"]
     : state === "suspended" ? ["reinstate", "delete"] : state === "cleanup" ? ["delete"] : [];

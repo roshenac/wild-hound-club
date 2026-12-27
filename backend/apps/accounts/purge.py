@@ -52,9 +52,11 @@ def purge_member(uid: str, now=None, *, admin_cleanup=False) -> bool:
                     return False
                 if pending.access_state == "active" and pending.delete_club_identity:
                     require_settled(pending)
-                    from apps.accounts.member_admin import deletion_path, _request
-                    path = deletion_path(pending)
-                    _request("DELETE", path)
+                    from apps.accounts.member_admin import _auth, remove_wildhound_authentik_access
+                    _, subject = _auth(pending)
+                    identity_deleted = remove_wildhound_authentik_access(pending, subject)
+                    logger.info("Account %s scheduled for deletion; Authentik identity deleted=%s",
+                                uid, identity_deleted)
                     pending.access_state = "cleanup"
                     pending.save(update_fields=["access_state"])
         with transaction.atomic():

@@ -1,11 +1,10 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { MyAvatar } from "@/components/MyAvatar";
-import { Compass, Info, ShoppingBag, Mountain, Plus, Settings, Shield, LogOut, Dog as DogIcon, ChevronDown, Users, Award } from "lucide-react";
+import { Compass, Info, ShoppingBag, Mountain, Settings, Shield, LogOut, Dog as DogIcon, Users, Award } from "lucide-react";
 import { NotificationBell } from "@/components/NotificationBell";
 import { DeletionPending, OfflineSync } from "@/components/OfflineSync";
 import { BrandMark } from "@/components/BrandMark";
 import { LegalLinks } from "@/pages/Legal";
-import { DogAvatar } from "@/components/DogAvatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,7 +14,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useActiveDog, useConfig, useMe } from "@/lib/hooks";
+import { useConfig, useMe } from "@/lib/hooks";
 import { endSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
@@ -74,59 +73,6 @@ function SectionTabs({ sections }: { sections: AppSection[] }) {
       </div>
     </div>
   );
-}
-
-function DogSwitcher() {
-  const { dogs, activeDog, setActiveDogId } = useActiveDog();
-  const navigate = useNavigate();
-  if (dogs.length === 0) return null;
-  return (
-    <div className="flex min-w-0 items-center gap-1.5">
-      <div className="flex min-w-0 items-center gap-1 overflow-x-auto" aria-label="Choose dog">
-        {dogs.map((dog) => (
-          <button
-            key={dog.id}
-            type="button"
-            aria-current={dog.id === activeDog?.id ? "true" : undefined}
-            data-testid={`dog-switcher-option-${dog.id}`}
-            onClick={() => setActiveDogId(dog.id)}
-            className={cn(
-              "flex shrink-0 items-center gap-1.5 rounded-full border py-1 pr-2.5 pl-1 text-xs font-medium transition-colors sm:gap-2 sm:pr-3 sm:text-sm",
-              dog.id === activeDog?.id ? "border-forest bg-moss-soft text-forest" : "border-tan bg-white text-sage hover:bg-cream",
-            )}
-          >
-            <DogAvatar dog={dog} className="size-7" />
-            <span className="max-w-[4.5rem] truncate sm:max-w-[7rem]">{dog.name}</span>
-          </button>
-        ))}
-      </div>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          data-testid="dog-switcher-manage-trigger"
-          aria-label="Add or manage dogs"
-          className="flex size-9 shrink-0 items-center justify-center rounded-full border border-tan bg-white text-forest transition-colors hover:bg-cream focus-visible:ring-2 focus-visible:ring-forest"
-        >
-          <Plus className="size-4" aria-hidden />
-          <ChevronDown className="-ml-1 size-3 text-sage" aria-hidden />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-48">
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>Dogs</DropdownMenuLabel>
-            <DropdownMenuItem data-testid="dog-switcher-manage" onClick={() => navigate("/dogs")}>
-              <DogIcon className="size-4" /> Add or manage dogs
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
-  );
-}
-
-function isDogSpecificPath(pathname: string) {
-  return pathname.startsWith("/dogs")
-    || pathname.startsWith("/skills")
-    || pathname.startsWith("/explore")
-    || pathname.startsWith("/progress/passport");
 }
 
 function AccountMenu() {
@@ -198,7 +144,6 @@ export default function AppShell() {
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-            {isDogSpecificPath(pathname) && <DogSwitcher />}
             <NotificationBell />
             <AccountMenu />
           </div>

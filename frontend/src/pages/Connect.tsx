@@ -91,7 +91,7 @@ function JoinDialog({ pod, onClose }: { pod: PodSummary | null; onClose: () => v
   );
 }
 
-function PodCard({ pod, onJoin }: { pod: PodSummary; onJoin?: () => void }) {
+function PodCard({ pod, onJoin, dogName }: { pod: PodSummary; onJoin?: () => void; dogName?: string }) {
   return (
     <article className="flex animate-rise flex-col rounded-[14px] border border-tan bg-white p-4 transition-shadow duration-200 hover:shadow-[0_4px_20px_rgba(29,53,37,0.08)]" data-testid={`pod-card-${pod.id}`}>
       <div className="flex items-center justify-between gap-2">
@@ -108,6 +108,11 @@ function PodCard({ pod, onJoin }: { pod: PodSummary; onJoin?: () => void }) {
           <SpacesDots used={pod.member_count} total={pod.capacity} /> {pod.member_count}/{pod.capacity}
         </span>
       </div>
+      {pod.is_member && (
+        <p className="mt-2 text-sm font-medium text-forest" data-testid={`pod-dog-${pod.id}`}>
+          Training with {dogName ?? "Dog unavailable"}
+        </p>
+      )}
       {pod.is_member && pod.status !== "open" && (
         <div className="mt-3">
           <div className="mb-1 flex justify-between text-xs text-sage">
@@ -133,6 +138,7 @@ function PodCard({ pod, onJoin }: { pod: PodSummary; onJoin?: () => void }) {
 }
 
 export default function Connect() {
+  const { dogs } = useActiveDog();
   const { data, isLoading, isError } = useQuery({ queryKey: ["pods"], queryFn: () => apiGet<PodSummary[]>("/pods") });
   const [joining, setJoining] = useState<PodSummary | null>(null);
   const mine = (data ?? []).filter((p) => p.is_member);
@@ -152,7 +158,7 @@ export default function Connect() {
         {!isLoading && !isError && mine.length === 0 && (
           <EmptyState testId="pods-mine-empty">You're not in a pod yet. Join one below to start a challenge with others.</EmptyState>
         )}
-        <div className="grid gap-4 md:grid-cols-2">{mine.map((p) => <PodCard key={p.id} pod={p} />)}</div>
+        <div className="grid gap-4 md:grid-cols-2">{mine.map((p) => <PodCard key={p.id} pod={p} dogName={dogs.find((dog) => dog.id === p.my_dog_id)?.name} />)}</div>
       </section>
       <section>
         <h2 className="mb-3 flex items-center gap-2 text-xl font-semibold text-forest">

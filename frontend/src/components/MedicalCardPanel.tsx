@@ -5,6 +5,7 @@ import { format } from "date-fns";
 import { HeartPulse, Pencil, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Panel } from "@/components/ui-kit";
@@ -74,11 +75,11 @@ function PrintCard({ dog, c, ice }: { dog: Dog; c: MedicalCardOut; ice: string }
 }
 
 export function MedicalCardPanel() {
-  const { activeDog } = useActiveDog();
-  return activeDog ? <DogCard key={activeDog.id} activeDog={activeDog} /> : null;
+  const { activeDog, dogs, setActiveDogId } = useActiveDog();
+  return activeDog ? <DogCard key={activeDog.id} activeDog={activeDog} dogs={dogs} setActiveDogId={setActiveDogId} /> : null;
 }
 
-function DogCard({ activeDog }: { activeDog: Dog }) {
+function DogCard({ activeDog, dogs, setActiveDogId }: { activeDog: Dog; dogs: Dog[]; setActiveDogId: (id: string) => void }) {
   const qc = useQueryClient();
   const [revealed, setRevealed] = useState(false);
   const [printIds, setPrintIds] = useState(false);
@@ -114,6 +115,20 @@ function DogCard({ activeDog }: { activeDog: Dog }) {
           <h2 className="flex items-center gap-2 font-heading text-xl text-forest"><HeartPulse className="size-5 text-brick" /> {data.dog_name}'s medical card</h2>
           <p className="text-xs text-sage">A wallet-sized card for the kit bag. Also editable in My Dogs; vet details are shared with your emergency plan.</p>
         </div>
+        {dogs.length > 1 && (
+          <Select value={activeDog.id} onValueChange={setActiveDogId}>
+            <SelectTrigger className="w-full sm:w-48" data-testid="medical-dog-select">
+              <SelectValue>{(value) => dogs.find((dog) => dog.id === value)?.name ?? "Choose a dog"}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {dogs.map((dog) => (
+                <SelectItem key={dog.id} value={dog.id}>
+                  <span className="flex items-center gap-2"><DogAvatar dog={dog} className="size-6" />{dog.name}</span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
         {!editing && (
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={() => { setRevealed(false); setPrintIds(false); setEditing(true); }} data-testid="medical-edit-button"><Pencil className="size-4" /> Edit</Button>

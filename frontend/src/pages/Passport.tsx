@@ -9,6 +9,8 @@ import { useMe } from "@/lib/hooks";
 import { EmptyState, PageHeader, Panel, ProgressBar } from "@/components/ui-kit";
 import { apiGet } from "@/lib/api";
 import { useActiveDog } from "@/lib/hooks";
+import { DogAvatar } from "@/components/DogAvatar";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Achievement, TrainingLog } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -26,7 +28,7 @@ export const BADGES = [
 
 export default function Passport() {
   const { data: me } = useMe();
-  const { activeDog } = useActiveDog();
+  const { activeDog, dogs, setActiveDogId } = useActiveDog();
   const { data: earned } = useQuery({
     queryKey: ["achievements", activeDog?.id],
     queryFn: () => apiGet<Achievement[]>(`/dogs/${activeDog!.id}/achievements`),
@@ -40,6 +42,26 @@ export default function Passport() {
       {!activeDog && <EmptyState>Add a dog to start their passport.</EmptyState>}
       {activeDog && (
         <>
+          <Panel className="mb-5" title="Dog" testId="passport-dog-section">
+            {dogs.length > 1 ? (
+              <Select value={activeDog.id} onValueChange={setActiveDogId}>
+                <SelectTrigger className="w-full max-w-xs" data-testid="passport-dog-select">
+                  <SelectValue>{(value) => dogs.find((dog) => dog.id === value)?.name ?? "Choose a dog"}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {dogs.map((dog) => (
+                    <SelectItem key={dog.id} value={dog.id}>
+                      <span className="flex items-center gap-2"><DogAvatar dog={dog} className="size-6" />{dog.name}</span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <div className="flex items-center gap-2 text-sm font-medium text-forest" data-testid="passport-dog-single">
+                <DogAvatar dog={activeDog} className="size-8" />{activeDog.name}
+              </div>
+            )}
+          </Panel>
           <SkillBadges dogId={activeDog.id} />
           <h2 className="mb-3 font-heading text-xl font-semibold text-forest">Adventure badges</h2>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" data-testid="passport-badges">

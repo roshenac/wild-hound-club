@@ -5,6 +5,7 @@ from unittest.mock import Mock
 
 import httpx
 import pytest
+from django.core import mail
 
 from apps.core import authentik, middleware
 from apps.core.tests.test_stage1 import H
@@ -24,6 +25,8 @@ def signup(client, monkeypatch):
     monkeypatch.delenv("REDIS_URL", raising=False)
     monkeypatch.setenv("AUTHENTIK_API_URL", "https://identity.example.org/")
     monkeypatch.setenv("AUTHENTIK_API_TOKEN", "test-only")
+    monkeypatch.setenv("AUTHENTIK_ENROLLMENT_URL",
+                       "https://auth.example.org/if/flow/wildhound-member-enrollment/")
     flow = str(uuid.uuid4())
     monkeypatch.setenv("AUTHENTIK_ENROLLMENT_FLOW", flow)
     api = Mock()
@@ -58,14 +61,18 @@ def test_approval(client, signup):
     api.get.assert_not_called()
     api.delete.assert_not_called()
     assert INVITE not in client.get("/api/admin/signups", **H("user_admin")).content.decode()
-    create, send = api.post.call_args_list
+    (create,) = api.post.call_args_list
     data = create.kwargs["json"]
     assert create.args == (BASE,) and data["name"].startswith("whc-")
     assert data["flow"] == flow and data["single_use"] is True
     assert data["fixed_data"] == {"username": EMAIL, "email": EMAIL, "name": "Trail Dog"}
     assert timedelta(hours=23) < datetime.fromisoformat(data["expires"]) - datetime.now(timezone.utc) <= timedelta(days=1)
-    assert send.args == (BASE+INVITE+"/send_email/",)
-    assert send.kwargs["json"] == {"email_addresses": [EMAIL]}
+    assert api.post.call_count == 1
+    assert len(mail.outbox) == 1
+    assert mail.outbox[0].to == [EMAIL]
+    assert mail.outbox[0].from_email == "noreply@wildhound.club"
+    assert "https://auth.example.org/if/flow/wildhound-member-enrollment/?itoken="+INVITE in mail.outbox[0].body
+    assert mail.outbox[0].alternatives[0][1] == "text/html"
     assert not User.objects.filter(email=EMAIL).exists()
     authentik._member_session({"email": EMAIL, "sub": "test-subject"})
     assert client.post(url+"approve", **H("user_admin")).status_code == 409
@@ -79,21 +86,30 @@ def test_denial(client, signup):
     assert not api.mock_calls
 
 
-def test_resend(client, signup):
+def test_resend(client, signup, monkeypatch):
     api, _, url = signup
-    api.post.side_effect = [api.post.return_value, RuntimeError("mail unavailable")]
+    send_email = authentik._send_registration_invitation_email
+    send_fails = True
+
+    def send(registration, invitation_id):
+        if send_fails:
+            raise RuntimeError("mail unavailable")
+        return send_email(registration, invitation_id)
+
+    monkeypatch.setattr(authentik, "_send_registration_invitation_email", send)
     assert client.post(url+"approve", **H("user_admin")).status_code == 502
     record = RegistrationRequest.objects.get(email=EMAIL)
     assert record.status == "approved"
     assert str(record.authentik_invitation_id) == INVITE
     replacement = str(uuid.uuid4())
-    api.post.side_effect = None
     api.post.return_value.json.return_value = {"pk": replacement}
+    send_fails = False
     response = client.post(url+"approve", **H("user_admin"))
     assert response.status_code == 200 and replacement not in response.content.decode()
     api.get.assert_not_called()
     assert api.delete.call_args.args == (BASE+INVITE+"/",)
-    assert api.post.call_args.args == (BASE+replacement+"/send_email/",)
+    assert api.post.call_args.args == (BASE,)
+    assert len(mail.outbox) == 1
     record.refresh_from_db()
     assert str(record.authentik_invitation_id) == replacement
 
@@ -115,7 +131,7 @@ def test_legacy_approval_without_id(client, signup):
     assert client.post(url+"approve", **H("user_admin")).status_code == 200
     api.get.assert_not_called()
     api.delete.assert_not_called()
-    assert api.post.call_count == 2
+    assert api.post.call_count == 1
 
 
 def test_slug_rejected_before_resend(client, signup, monkeypatch):
@@ -196,7 +212,7 @@ def test_admin_recovers_consumed_invitation(client, forbidden_invitation, delete
     api.post.return_value.json.return_value = {"pk": str(uuid.uuid4())}
     assert retry().status_code == (204 if delete else 200)
     assert api.delete.call_count == 1
-    assert api.post.call_count == (0 if delete else 2)
+    assert api.post.call_count == (0 if delete else 1)
     if not delete:
         record.refresh_from_db()
         assert record.invitation_expires_at > datetime.now(timezone.utc)
@@ -213,7 +229,7 @@ def test_expired_invitation_does_not_block_admin(client, forbidden_invitation, d
         assert not RegistrationRequest.objects.filter(email=EMAIL).exists()
     else:
         assert client.post(url+"approve", **H("user_admin")).status_code == 200
-        assert api.post.call_count == 2
+        assert api.post.call_count == 1
 
 
 def test_expired_confirmation_preserves_link(client, forbidden_invitation, monkeypatch):

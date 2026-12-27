@@ -16,4 +16,6 @@ MEMBER_DATA_KEY = Fernet.generate_key()
 
 
 RECEIPTS_ENABLED = False
+AUTHENTIK_INVITATION_EMAIL_ENABLED = True
+DEFAULT_FROM_EMAIL = "noreply@wildhound.club"
 EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"

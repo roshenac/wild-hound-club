@@ -96,3 +96,20 @@ Run `docker compose exec -T wildhound python manage.py check_launch` after deplo
 Check Django Admin → Payment transactions for attempts, next due time and SMTP acceptance time. Retries follow delays of 1, 5, 15, 60, 180, 360 and 720 minutes. An unsent item with eight attempts and no due time requires manual investigation. Check the provider delivery history before resending. SMTP acceptance does not guarantee inbox delivery. Duplicate webhooks do not reset the queue. An interrupted send can still be delivered twice if the provider accepted it immediately before a process crash. Use the stable order reference to reconcile.
 
 Keep archived text versions in `backend/apps/commerce/contracts`. When changing the terms, add the new version to CONTRACTS and update the matching frontend and checkout versions together. The supplied wording remains subject to business and legal review.
+
+## Automatic Wild Hound member invitations
+
+Member approval creates a single-use invitation in Authentik, then the Wild Hound app sends the enrollment link using its own SMTP configuration. Authentik still handles enrollment and password setup. This keeps Wild Hound invitation email separate from the global Authentik email settings used by other Authentik services. Put these values in the server's app environment, not in the image or source repository:
+
+```dotenv
+WH_AUTHENTIK_INVITATIONS_ENABLED=true
+AUTHENTIK_ENROLLMENT_URL=https://auth.wildhound.club/if/flow/wildhound-member-enrollment/
+WH_SMTP_HOST=outbound.mailhop.org
+WH_SMTP_PORT=465
+WH_SMTP_SECURITY=ssl
+WH_SMTP_USER=wildhoundclub
+WH_SMTP_PASSWORD=
+WH_SMTP_FROM=noreply@wildhound.club
+```
+
+Enter the SMTP password privately on the server. Keep `WH_RECEIPTS_ENABLED=false` if purchase emails should stay disabled; invitation email uses the same SMTP settings but has its own enable flag. The sender address must be an authorised, verified sender for the DuoCircle service. Recreate the Wild Hound app after setting these values. Approval and Resend invitation send a fresh link automatically; existing Authentik accounts are added to `wildhound-members` without an invitation email. Check the app logs and DuoCircle delivery history if an invitation email fails. SMTP acceptance does not guarantee inbox delivery.

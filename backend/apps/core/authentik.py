@@ -6,13 +6,17 @@ import os
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode, urlsplit, urlunsplit
 
 import httpx
 import jwt
+from django.conf import settings
 from django.contrib.auth import get_user_model, login, logout
+from django.core.validators import validate_email
+from django.core.mail import EmailMultiAlternatives
 from django.db import IntegrityError, transaction
 from django.http import HttpResponseRedirect, JsonResponse
+from django.template.loader import render_to_string
 from django.views.decorators.http import require_GET
 
 from apps.core.access import provision_user
@@ -122,8 +126,41 @@ def revoke_registration_invitation(record: RegistrationRequest) -> None:
         response.raise_for_status()
 
 
+def _invitation_url(invitation_id: uuid.UUID) -> str:
+    configured = os.environ.get("AUTHENTIK_ENROLLMENT_URL", "").strip()
+    parts = urlsplit(configured)
+    if (parts.scheme != "https" or not parts.hostname or parts.username is not None or parts.password is not None
+            or not parts.path.startswith("/if/flow/") or parts.query or parts.fragment):
+        raise ValueError("AUTHENTIK_ENROLLMENT_URL must be the HTTPS enrollment flow URL")
+    return urlunsplit((parts.scheme, parts.netloc, parts.path,
+                       urlencode({"itoken": str(invitation_id)}), ""))
+
+
+def _send_registration_invitation_email(registration: RegistrationRequest, invitation_id: uuid.UUID) -> None:
+    """Send a WHC-branded link while Authentik retains control of the invitation and enrollment."""
+    if not settings.AUTHENTIK_INVITATION_EMAIL_ENABLED:
+        raise RuntimeError("Wild Hound Authentik invitation email is disabled")
+    validate_email(registration.email)
+    context = {
+        "first_name": registration.first_name.strip(),
+        "email": registration.email,
+        "invitation_url": _invitation_url(invitation_id),
+    }
+    message = EmailMultiAlternatives(
+        subject="You’re invited to join Wild Hound Club",
+        body=render_to_string("core/emails/member_invitation.txt", context),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        to=[registration.email],
+        headers={"Message-ID": f"<whc-invitation-{registration.pk}@{settings.DEFAULT_FROM_EMAIL.rsplit('@', 1)[-1]}>",
+                 "X-Wild-Hound-Invitation": str(registration.pk)},
+    )
+    message.attach_alternative(render_to_string("core/emails/member_invitation.html", context), "text/html")
+    if message.send(fail_silently=False) != 1:
+        raise RuntimeError("Invitation email was not accepted by SMTP")
+
+
 def send_registration_invitation(registration: RegistrationRequest) -> None:
-    """Have Authentik email a single-use invitation for the approved identity."""
+    """Create an Authentik invite and email its one-use enrollment link through WHC SMTP."""
     if registration.status != "approved":
         raise ValueError("Registration must be approved before sending an invitation")
     request_id = str(registration.id)
@@ -169,15 +206,18 @@ def send_registration_invitation(registration: RegistrationRequest) -> None:
             current.save(update_fields=["authentik_invitation_id", "invitation_expires_at"])
 
         operation = "send_email"
-        response = httpx.post(f"{base}{invitation_id}/send_email/",
-                              json={"email_addresses": [email]}, headers=headers, timeout=15)
-        response.raise_for_status()
+        _send_registration_invitation_email(registration, invitation_id)
     except InvitationAccessDenied:
         logger.warning("Authentik invitation revoke denied for registration %s (HTTP 403)", request_id)
         raise
     except httpx.HTTPStatusError as exc:
         logger.warning("Authentik invitation %s failed for registration %s (HTTP %s)",
                        operation, request_id, exc.response.status_code)
+        raise
+    except Exception as exc:
+        if operation == "send_email":
+            logger.warning("Wild Hound invitation email failed for registration %s (%s)",
+                           request_id, exc.__class__.__name__)
         raise
 
 

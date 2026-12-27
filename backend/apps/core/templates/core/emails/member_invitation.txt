@@ -1,0 +1,12 @@
+Hello{% if first_name %} {{ first_name }}{% endif %},
+
+You’re invited to join Wild Hound Club. Your account has been approved.
+
+Use this link to set your password and finish joining:
+{{ invitation_url }}
+
+This invitation link can be used once and expires in 24 hours. If it expires before you use it, contact Wild Hound Club and we’ll send another.
+
+If you weren’t expecting this invitation, you can ignore this email.
+
+Wild Hound Club

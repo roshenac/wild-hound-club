@@ -176,7 +176,7 @@ def _review_registration_request(request, request_id: str, status: str):
         if status == "approved" and User.objects.filter(email__iexact=record.email).exists():
             raise ApiError(409, "This person already has a Wild Hound account. Use password recovery instead.")
         if record.status == "approved" and status == "approved":
-            pass  # Repeating approval resends the Authentik invitation.
+            pass  # Repeating approval resends the enrollment email.
         elif record.status != "pending":
             raise ApiError(409, "This registration request has already been reviewed")
         else:
@@ -199,10 +199,10 @@ def _review_registration_request(request, request_id: str, status: str):
                 raise _invitation_conflict(request, record, exc) from None
             except Exception as exc:
                 if isinstance(exc, httpx.HTTPStatusError):
-                    logger.error("Authentik invitation failed for registration %s: HTTP %s", record.id, exc.response.status_code)
+                    logger.error("Wild Hound invitation failed for registration %s: HTTP %s", record.id, exc.response.status_code)
                 else:
-                    logger.error("Authentik invitation failed for registration %s: %s", record.id, exc.__class__.__name__)
-                raise ApiError(502, "Request approved, but the Authentik invitation could not be sent. Use Resend invitation to retry.")
+                    logger.error("Wild Hound invitation failed for registration %s: %s", record.id, exc.__class__.__name__)
+                raise ApiError(502, "Request approved, but the Wild Hound invitation email could not be sent. Use Resend invitation to retry.")
         else:
             # Existing Authentik users become visible in Members immediately. Their
             # verified OIDC subject is linked on first sign-in in authentik.py.

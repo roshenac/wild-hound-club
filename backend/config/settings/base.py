@@ -167,7 +167,8 @@ MEMBER_KEY_FILE = env("MEMBER_KEY_FILE", "")
 
 # Dedicated transactional mail. Never fall back to an unauthenticated local relay.
 RECEIPTS_ENABLED = env_bool("WH_RECEIPTS_ENABLED")
-if RECEIPTS_ENABLED:
+AUTHENTIK_INVITATION_EMAIL_ENABLED = env_bool("WH_AUTHENTIK_INVITATIONS_ENABLED")
+if RECEIPTS_ENABLED or AUTHENTIK_INVITATION_EMAIL_ENABLED:
     from django.core.exceptions import ImproperlyConfigured, ValidationError
     from django.core.validators import validate_email
 

@@ -191,7 +191,7 @@ def list_pods(request):
     """Inactive members retain pod records but lose access to pod content."""
     me = request.member
     require_active_membership(me)
-    can_join = me["role"] == "admin" or me.get("membership_status") == "active"
+    can_join = me.get("membership_status") == "active"
     my_ids = list(PodMember.objects.filter(status="active", user_id=me["user_id"]).values_list("pod_id", flat=True))
     visible = Q(id__in=my_ids)
     if can_join:

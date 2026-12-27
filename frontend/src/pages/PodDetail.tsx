@@ -396,7 +396,7 @@ export default function PodDetail() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { data: me } = useMe();
-  const canAccess = me?.membership_status === "active" || me?.role === "admin";
+  const canAccess = me?.membership_status === "active";
   const { data: pod, isError, isLoading } = useQuery({ queryKey: ["pod", podId], queryFn: () => apiGet<Pod>(`/pods/${podId}`), enabled: !!me && canAccess });
   const share = useMutation({
     mutationFn: (v: boolean) => apiPatch(`/pods/${podId}/me`, { share_progress: v }),

@@ -188,7 +188,7 @@ def save_profile(request):
     body, me = request.payload, request.member
     require_active_membership(me)
     existing = ProfileRow.objects.filter(user_id=me["user_id"]).first()
-    can_join_new = me["role"] == "admin" or me.get("membership_status") == "active"
+    can_join_new = me.get("membership_status") == "active"
     if body.opted_in and not can_join_new and not (existing and existing.opted_in):
         raise ApiError(403, "Find your pack is for full members. Become a member to join pack matching.")
     owner_dog_ids = list(Dog.objects.filter(owner_id=me["user_id"]).order_by("created_at").values_list("id", flat=True))

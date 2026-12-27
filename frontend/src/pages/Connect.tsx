@@ -151,7 +151,7 @@ function PodCard({ pod, onJoin, dogName }: { pod: PodSummary; onJoin?: () => voi
 export default function Connect() {
   const { dogs } = useActiveDog();
   const { data: me } = useMe();
-  const canJoin = me?.membership_status === "active" || me?.role === "admin";
+  const canJoin = me?.membership_status === "active";
   const { data, isLoading, isError } = useQuery({ queryKey: ["pods"], queryFn: () => apiGet<PodSummary[]>("/pods"), enabled: !!me && canJoin });
   const [joining, setJoining] = useState<PodSummary | null>(null);
   const mine = (data ?? []).filter((p) => p.is_member);

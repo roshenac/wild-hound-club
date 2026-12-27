@@ -193,7 +193,7 @@ function ProfileForm() {
   const qc = useQueryClient();
   const { data: me } = useMe();
   const { dogs } = useActiveDog();
-  const canJoinNew = me?.membership_status === "active" || me?.role === "admin";
+  const canJoinNew = me?.membership_status === "active";
   const { data } = useQuery({ queryKey: ["pack-profile"], queryFn: () => apiGet<PackProfile>("/pack/profile") });
   const [f, setF] = useState<PackProfile | null>(null);
   useEffect(() => {
@@ -613,7 +613,7 @@ function NoPackYet() {
 
 export function FindYourPack() {
   const { data: me } = useMe();
-  const canJoinNew = me?.membership_status === "active" || me?.role === "admin";
+  const canJoinNew = me?.membership_status === "active";
   const { data: packs, isError } = useQuery({ queryKey: ["my-packs"], queryFn: () => apiGet<Pack[]>("/pack/mine"), enabled: !!me && canJoinNew });
   if (me && !canJoinNew) return <div><PageHeader title="Find Your Pack" /><MembershipRequired feature="Find Your Pack" /></div>;
   return (

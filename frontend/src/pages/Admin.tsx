@@ -247,7 +247,7 @@ export default function Admin() {
               <TableRow className="bg-cream/60">
                 <TableHead>Member</TableHead>
                 <TableHead>Joined</TableHead>
-                <TableHead>Membership</TableHead>
+                <TableHead>Current membership status</TableHead>
                 <TableHead>Dogs</TableHead>
                 <TableHead>Role</TableHead>
                 <TableHead>Access</TableHead>
@@ -264,7 +264,9 @@ export default function Admin() {
                   </TableCell>
                   <TableCell className="text-sm text-sage">{m.created_at ? format(new Date(m.created_at), "dd/MM/yyyy") : "—"}</TableCell>
                   <TableCell>
-                    <span className="rounded-full bg-cream px-2.5 py-0.5 text-xs font-semibold text-forest">{m.membership_status === "active" ? "Active" : "None"}</span>
+                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${m.membership_status === "active" ? "bg-forest/10 text-forest" : m.membership_status === "past_due" ? "bg-honey-soft text-honey" : m.membership_status === "cancelled" || m.membership_status === "expired" ? "bg-brick-soft text-brick" : "bg-cream text-sage"}`} data-testid={`admin-membership-status-${m.user_id}`}>
+                      {{ active: "Active", past_due: "Payment overdue", cancelled: "Cancelled", expired: "Expired", none: "None" }[m.membership_status]}
+                    </span>
                     {m.deletion_scheduled_for && (
                       <span className="ml-1.5 rounded-full bg-destructive/10 px-2.5 py-0.5 text-xs font-semibold text-destructive" data-testid={`admin-member-deletion-${m.user_id}`}>
                         Deleting {format(new Date(m.deletion_scheduled_for), "dd/MM")}

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Dog as DogIcon, Mountain } from "lucide-react";
+import { ChevronDown, Dog as DogIcon, Mountain } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DogFormDialog } from "@/components/DogFormDialog";
 import { useDogSkills } from "@/components/SkillBadges";
@@ -45,6 +45,7 @@ function SkillsDogSelector() {
     <span className="flex items-center gap-2 rounded-full border border-tan bg-white py-1 pr-3 pl-1 text-sm font-medium text-forest">
       <DogAvatar dog={activeDog} className="size-7" />
       <span className="max-w-24 truncate">{activeDog.name}</span>
+        {dogs.length > 1 && <ChevronDown className="size-3.5 shrink-0 text-sage" aria-hidden />}
     </span>
   );
   if (dogs.length === 1) return <span data-testid="dashboard-dog-single">{label}</span>;

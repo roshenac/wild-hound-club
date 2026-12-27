@@ -29,7 +29,6 @@ export function PageHeader({ title, intro }: { title: string; intro?: React.Reac
           Rank: <span className="text-sage">○</span> {ov?.rank.title ?? "No Rank Yet"}
         </Chip>
         <Chip testId="header-points-chip">Points: {ov?.points ?? 0}</Chip>
-        {activeDog && <Chip className="border-tan bg-cream/60">{activeDog.name}</Chip>}
       </div>
       {intro && <div className="mt-3 max-w-2xl text-sm leading-relaxed text-sage sm:mt-4">{intro}</div>}
     </header>

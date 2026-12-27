@@ -121,6 +121,33 @@ def test_oidc_reverification(client, club, monkeypatch, proof):
         assert client.session.session_key != old_key
 
 
+def test_normal_oidc_login_reuses_authentik_session_and_keeps_email_hint(client, monkeypatch):
+    from urllib.parse import parse_qs, urlsplit
+    from apps.core import authentik
+
+    monkeypatch.setattr(authentik, "is_existing_user_in_members_group", lambda email: email == MEMBER)
+    monkeypatch.setattr(authentik, "_discovery", lambda: (
+        {"client_id": "test", "redirect_uri": "https://example.org/api/auth/callback"},
+        {"authorization_endpoint": "https://auth.example.org/authorize"}))
+    response = client.get(f"/api/auth/login?email={MEMBER}")
+    params = parse_qs(urlsplit(response.url).query)
+    assert params["login_hint"] == [MEMBER]
+    assert "prompt" not in params and "max_age" not in params
+
+
+def test_oidc_login_rejects_different_authentik_email(client, monkeypatch):
+    from apps.core import authentik
+
+    session = client.session
+    session["authentik_oidc"] = {"state": "signed-state", "email": MEMBER}
+    session.save()
+    monkeypatch.setattr(authentik, "_verified_claims", lambda *_: (
+        {"sub": "other-member", "email": "another@example.com"}, "fake-token"))
+    response = client.get("/api/auth/callback?code=code&state=signed-state")
+    assert response.status_code == 302
+    assert "auth_error=account_mismatch" in response.url
+
+
 def test_unavailable_stripe_blocks_removal(client, monkeypatch):
     cookie = H(UID)
     monkeypatch.setenv("STRIPE_SECRET_KEY", "test-only")

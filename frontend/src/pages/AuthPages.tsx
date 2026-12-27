@@ -14,6 +14,7 @@ const AUTH_ERRORS: Record<string, string> = {
   email_not_registered: "This email isn't registered with Wild Hound Club. Submit a registration request first.",
   registration_not_approved: "Your registration is still awaiting admin approval.",
   account_needs_admin_help: "Please contact the club team to link your account.",
+  account_mismatch: "Authentik signed you in with a different email. Sign out of Authentik and try again.",
   account_disabled: "This account is disabled. Please contact the club team.",
   unavailable: "Sign-in is unavailable right now. Please try again shortly.",
   cancelled: "Sign-in was cancelled.",

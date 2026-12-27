@@ -222,7 +222,10 @@ def login_start(request):
     redirect = request.GET.get("redirect_url", "/")
     if not redirect.startswith("/") or redirect.startswith("//"):
         redirect = "/"
-    request.session["authentik_oidc"] = {"state": state, "nonce": nonce, "verifier": verifier, "redirect": redirect}
+    request.session["authentik_oidc"] = {
+        "state": state, "nonce": nonce, "verifier": verifier, "redirect": redirect,
+        "email": email,
+    }
     params = {
         "client_id": config["client_id"], "response_type": "code", "scope": "openid profile email",
         "redirect_uri": config["redirect_uri"], "state": state, "nonce": nonce,
@@ -230,13 +233,11 @@ def login_start(request):
     }
     if email:
         params["login_hint"] = email
-    # Avoid silently accepting an existing Authentik browser session for a different
-    # account. Keep the submitted email as the login hint while requiring a fresh login.
-    # `prompt=login` already requires a fresh authentication. Sending
-    # `max_age=0` as well is equivalent OIDC behavior and can make Authentik
-    # run the password prompt twice.
-    params["prompt"] = "login"
+    # Normal sign-in can reuse an Authentik session (for example, one established
+    # by the reverse proxy). The callback checks that it matches the submitted
+    # email. Only sensitive reauthentication needs a fresh password prompt.
     if request.GET.get("reauth") == "1" and request.user.is_authenticated:
+        params["prompt"] = "login"
         request.session["authentik_oidc"]["reauth_uid"] = request.user.username
     return HttpResponseRedirect(f"{metadata['authorization_endpoint']}?{urlencode(params)}")
 
@@ -353,6 +354,10 @@ def callback(request):
     stage = "verify_identity"
     try:
         claims, id_token = _verified_claims(request.GET.get("code", ""), pending)
+        expected_email = str(pending.get("email", "")).strip().lower()
+        claimed_email = str(claims.get("email", "")).strip().lower()
+        if expected_email and claimed_email != expected_email:
+            return HttpResponseRedirect(_frontend_url("/sign-in", auth_error="account_mismatch"))
         stamp = claims.get("auth_time")
         expected = pending.get("reauth_uid")
         if expected:

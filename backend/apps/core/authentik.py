@@ -233,10 +233,10 @@ def login_start(request):
     }
     if email:
         params["login_hint"] = email
-    # Require a fresh Authentik login so a saved session cannot sign in as a
-    # different account. `prompt=login` is sufficient; do not also send the
-    # equivalent `max_age=0` instruction.
-    params["prompt"] = "login"
+    # Authentik 2026.11 can execute the authentication flow twice for
+    # `prompt=login`. A short positive max_age avoids that bug while still
+    # requiring recent authentication for account access.
+    params["max_age"] = "30"
     if request.GET.get("reauth") == "1" and request.user.is_authenticated:
         request.session["authentik_oidc"]["reauth_uid"] = request.user.username
     return HttpResponseRedirect(f"{metadata['authorization_endpoint']}?{urlencode(params)}")

@@ -110,7 +110,7 @@ def test_oidc_reverification(client, club, monkeypatch, proof):
         {"authorization_endpoint": "https://auth.example.org/authorize"}))
     login = client.get("/api/auth/login?reauth=1&redirect_url=/account")
     params = parse_qs(urlsplit(login.url).query)
-    assert params["prompt"] == ["login"] and "max_age" not in params
+    assert params["max_age"] == ["30"] and "prompt" not in params
     claims = {"sub": "other" if proof == "other" else "club-id", "email": MEMBER}
     if proof != "missing":
         claims["auth_time"] = int(timezone.now().timestamp()) - (3600 if proof == "old" else 0)
@@ -121,7 +121,7 @@ def test_oidc_reverification(client, club, monkeypatch, proof):
         assert client.session.session_key != old_key
 
 
-def test_normal_oidc_login_forces_one_fresh_authentication_and_keeps_email_hint(client, monkeypatch):
+def test_normal_oidc_login_requires_recent_authentication_and_keeps_email_hint(client, monkeypatch):
     from urllib.parse import parse_qs, urlsplit
     from apps.core import authentik
 
@@ -132,7 +132,7 @@ def test_normal_oidc_login_forces_one_fresh_authentication_and_keeps_email_hint(
     response = client.get(f"/api/auth/login?email={MEMBER}")
     params = parse_qs(urlsplit(response.url).query)
     assert params["login_hint"] == [MEMBER]
-    assert params["prompt"] == ["login"] and "max_age" not in params
+    assert params["max_age"] == ["30"] and "prompt" not in params
 
 
 def test_oidc_login_rejects_different_authentik_email(client, monkeypatch):

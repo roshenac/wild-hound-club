@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { EmptyState, PageHeader } from "@/components/ui-kit";
+import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
 import { apiGet, apiPost, errorMessage } from "@/lib/api";
 import { gbp, useActiveDog, useMe } from "@/lib/hooks";
 import type { BookOut, Booking as BookingRow, CancelOut, EventKind, SkillRef, WhcEvent } from "@/lib/types";

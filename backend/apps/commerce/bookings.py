@@ -12,7 +12,6 @@ from django.db.models import Q
 
 from apps.accounts import members as m
 from apps.commerce.checkout import check_origin, require_admin_free
-from apps.commerce.mailers import send_booking_confirmation
 from apps.commerce.payments import acceptance, award, create_session, require_terms, stripe_ready, tx_create
 from apps.core.api import ApiError, api_path, endpoint, row
 from apps.core.notify import notify
@@ -120,7 +119,6 @@ def confirm_booking(kind: str, booking_id: str, payment_intent: Optional[str] = 
             award(dog, f"unlock:{dog['id']}:{skill['slug']}", int(cfg.get("unlock_skill_points", 10)), f"Unlocked {skill['name']}")
             msg += f" {skill['name']} is now unlocked."
     notify(b["owner_id"], msg, "/booking")
-    send_booking_confirmation(kind, b, ev, dog)
 
 
 def release_hold(kind: str, booking_id: str) -> None:

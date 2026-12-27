@@ -139,25 +139,56 @@ function Checklist({ dogId, dogs }: { dogId: string; dogs: Dog[] }) {
                   const packed = lists.filter(({ checked }) => checked.has(item.id)).length;
                   const isOpen = openDogItem === item.id;
                   const allPacked = packed === dogs.length;
+                  const singleDog = dogs.length === 1 ? dogs[0] : null;
+                  const singleDogPacked = singleDog ? lists[0]?.checked.has(item.id) ?? false : false;
+                  const toggleSingleDogItem = () => {
+                    if (!singleDog) return;
+                    const checked = lists[0]?.checked ?? new Set<string>();
+                    const next = checked.has(item.id)
+                      ? [...checked].filter((id) => id !== item.id)
+                      : [...checked, item.id];
+                    saveDogItem.mutate({ id: singleDog.id, checked: next });
+                  };
                   return (
                     <div key={item.id} data-testid={`packing-row-${item.id}`}>
-                      <button
-                        type="button"
-                        aria-expanded={isOpen}
-                        aria-controls={`dog-kit-item-${item.id}`}
-                        onClick={() => setOpenDogItem(isOpen ? null : item.id)}
-                        className="grid w-full grid-cols-[1.5rem_minmax(0,1fr)_auto_1.25rem] items-center gap-2 py-3 text-left sm:gap-3"
-                        data-testid={`dog-kit-expand-${item.id}`}
-                      >
-                        <span className={cn("size-3.5 rounded-full", allPacked ? "bg-forest" : "bg-tan")} aria-hidden />
-                        <span className="min-w-0 font-semibold text-forest">{item.label}</span>
-                        <span className="text-sm text-sage">{packed}/{dogs.length}</span>
-                        <ChevronDown className={cn("size-4 text-forest transition-transform", isOpen && "rotate-180")} aria-hidden />
-                        <span className="col-start-2 col-end-4 mt-0.5 h-1.5 overflow-hidden rounded-full bg-cream">
-                          <span className="block h-full rounded-full bg-forest transition-[width]" style={{ width: `${dogs.length ? (packed / dogs.length) * 100 : 0}%` }} />
-                        </span>
-                      </button>
-                      {isOpen && (
+                      {singleDog ? (
+                        <div className="grid w-full grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-2 py-3 sm:gap-3">
+                          <button
+                            type="button"
+                            aria-pressed={singleDogPacked}
+                            aria-label={`${singleDogPacked ? "Unmark" : "Mark"} ${item.label} ${singleDogPacked ? "as not packed" : "as packed"} for ${singleDog.name}`}
+                            disabled={saveDogItem.isPending || startFreshWalk.isPending}
+                            onClick={toggleSingleDogItem}
+                            className={cn("flex size-6 items-center justify-center rounded-full border-2 transition-colors focus-visible:ring-2 focus-visible:ring-forest focus-visible:ring-offset-2", singleDogPacked ? "border-forest bg-forest text-cream" : "border-tan bg-white hover:border-forest")}
+                            data-testid={`dog-kit-toggle-${item.id}-${singleDog.id}`}
+                          >
+                            {singleDogPacked && <Check className="size-3.5" aria-hidden />}
+                          </button>
+                          <span className={cn("min-w-0 font-semibold", singleDogPacked ? "text-sage line-through" : "text-forest")}>{item.label}</span>
+                          <span className="text-sm text-sage">{packed}/{dogs.length}</span>
+                          <span className="col-start-2 col-end-4 mt-0.5 h-1.5 overflow-hidden rounded-full bg-cream">
+                            <span className="block h-full rounded-full bg-forest transition-[width]" style={{ width: `${(packed / dogs.length) * 100}%` }} />
+                          </span>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          aria-controls={`dog-kit-item-${item.id}`}
+                          onClick={() => setOpenDogItem(isOpen ? null : item.id)}
+                          className="grid w-full grid-cols-[1.5rem_minmax(0,1fr)_auto_1.25rem] items-center gap-2 py-3 text-left sm:gap-3"
+                          data-testid={`dog-kit-expand-${item.id}`}
+                        >
+                          <span className={cn("size-3.5 rounded-full", allPacked ? "bg-forest" : "bg-tan")} aria-hidden />
+                          <span className="min-w-0 font-semibold text-forest">{item.label}</span>
+                          <span className="text-sm text-sage">{packed}/{dogs.length}</span>
+                          <ChevronDown className={cn("size-4 text-forest transition-transform", isOpen && "rotate-180")} aria-hidden />
+                          <span className="col-start-2 col-end-4 mt-0.5 h-1.5 overflow-hidden rounded-full bg-cream">
+                            <span className="block h-full rounded-full bg-forest transition-[width]" style={{ width: `${(packed / dogs.length) * 100}%` }} />
+                          </span>
+                        </button>
+                      )}
+                      {!singleDog && isOpen && (
                         <div id={`dog-kit-item-${item.id}`} className="mb-3 rounded-xl bg-cream/60 p-3 sm:p-4">
                           <div className="grid gap-1 sm:grid-cols-2">
                             {lists.map(({ dog, checked }) => (

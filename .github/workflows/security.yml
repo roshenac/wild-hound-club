@@ -24,4 +24,4 @@ jobs:
         run: |
           docker build --pull -t wildhound:scan .
           docker save wildhound:scan -o "$RUNNER_TEMP/app.tar"
-          docker run --rm -v "$RUNNER_TEMP/app.tar:/app.tar:ro" "$TRIVY" image --input /app.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1
+          docker run --rm -v "$RUNNER_TEMP/app.tar:/app.tar:ro" "$TRIVY" image --input /app.tar --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1

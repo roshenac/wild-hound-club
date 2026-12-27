@@ -16,6 +16,7 @@ import { DogAvatar } from "@/components/DogAvatar";
 import { EmptyState, Panel, ProgressBar } from "@/components/ui-kit";
 import { apiBlob, apiDelete, apiGet, apiPatch, apiPost, apiUpload, errorMessage } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
+import { MembershipRequired } from "@/components/MembershipRequired";
 import type { CheckInIn, Dog, Outcome, PodDetail as Pod, PodMessage, TrainingLog, TrainingLogIn } from "@/lib/types";
 import { downloadCertificate } from "@/lib/certificate";
 import { cn } from "@/lib/utils";
@@ -395,7 +396,8 @@ export default function PodDetail() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { data: me } = useMe();
-  const { data: pod, isError, isLoading } = useQuery({ queryKey: ["pod", podId], queryFn: () => apiGet<Pod>(`/pods/${podId}`), enabled: !!me });
+  const canAccess = me?.membership_status === "active" || me?.role === "admin";
+  const { data: pod, isError, isLoading } = useQuery({ queryKey: ["pod", podId], queryFn: () => apiGet<Pod>(`/pods/${podId}`), enabled: !!me && canAccess });
   const share = useMutation({
     mutationFn: (v: boolean) => apiPatch(`/pods/${podId}/me`, { share_progress: v }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["pod", podId] }),
@@ -412,6 +414,8 @@ export default function PodDetail() {
   });
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [downloading, setDownloading] = useState(false);
+
+  if (me && !canAccess) return <MembershipRequired feature="Training Pods" />;
 
   return (
     <div>

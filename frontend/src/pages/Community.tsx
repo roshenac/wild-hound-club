@@ -19,6 +19,7 @@ import { AdventurePhoto } from "@/components/AdventurePhoto";
 import type { Adventure, Availability, Difficulty, Interest, Pack, PackMessage, PackProfile, PackWalk, PackWalkIn, Temperament, WalkResponse } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { WeatherChip } from "@/components/WeatherChip";
+import { MembershipRequired } from "@/components/MembershipRequired";
 import { directionsUrl, downloadGpx, km, type LatLng } from "@/lib/geo";
 
 const AdventureMap = lazy(() => import("@/components/AdventureMap"));
@@ -613,7 +614,8 @@ function NoPackYet() {
 export function FindYourPack() {
   const { data: me } = useMe();
   const canJoinNew = me?.membership_status === "active" || me?.role === "admin";
-  const { data: packs, isError } = useQuery({ queryKey: ["my-packs"], queryFn: () => apiGet<Pack[]>("/pack/mine"), enabled: !!me });
+  const { data: packs, isError } = useQuery({ queryKey: ["my-packs"], queryFn: () => apiGet<Pack[]>("/pack/mine"), enabled: !!me && canJoinNew });
+  if (me && !canJoinNew) return <div><PageHeader title="Find Your Pack" /><MembershipRequired feature="Find Your Pack" /></div>;
   return (
     <div>
       <PageHeader title="Find Your Pack" intro="Each month we match small groups of 2–5 nearby owners whose dogs are a good fit. The Wild Hound team reviews every pack before anyone is told — dog safety comes first." />

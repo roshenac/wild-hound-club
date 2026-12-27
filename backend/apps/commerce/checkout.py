@@ -1,4 +1,5 @@
 """Payment checkout orchestration and pricing endpoints."""
+import logging
 import os
 import uuid
 
@@ -19,7 +20,7 @@ from apps.commerce.payments import (
     require_terms, stripe_ready, tx_create,
 )
 
-
+logger = logging.getLogger(__name__)
 
 @endpoint("GET", response=Pricing)
 def pricing(request):

@@ -211,7 +211,7 @@ function ProfileForm() {
           <Checkbox checked={f.opted_in} disabled={!canJoinNew && !f.opted_in} onCheckedChange={(c) => setF({ ...f, opted_in: !!c })} data-testid="pack-optin-checkbox" />
           Include me in monthly pack matching
         </label>
-        {!canJoinNew && <p className="-mt-3 text-xs text-sage">Your current packs remain available. An active membership is needed to join another pack or enter new matching.</p>}
+        {!canJoinNew && <p className="-mt-3 text-xs text-sage">Only active members are included in monthly pack matching. Your existing packs remain available while your membership is inactive.</p>}
         {dogs.length > 1 && <fieldset className="grid gap-2 rounded-xl border border-tan p-3" data-testid="pack-included-dogs">
           <legend className="px-1 text-sm font-medium text-forest">Dogs to include</legend>
           <p className="text-xs text-sage">Choose which of your dogs should be included in pack matching and shown to your pack.</p>

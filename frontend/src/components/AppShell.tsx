@@ -1,6 +1,6 @@
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { MyAvatar } from "@/components/MyAvatar";
-import { Compass, Info, ShoppingBag, Mountain, Settings, Shield, LogOut, Dog as DogIcon, Users, Award } from "lucide-react";
+import { Compass, ShoppingBag, Mountain, Settings, Shield, LogOut, Dog as DogIcon, Users, Award } from "lucide-react";
 import { NotificationBell } from "@/components/NotificationBell";
 import { DeletionPending, OfflineSync } from "@/components/OfflineSync";
 import { BrandMark } from "@/components/BrandMark";
@@ -18,7 +18,7 @@ import { useConfig, useMe } from "@/lib/hooks";
 import { endSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
-// Primary sections (Train / Connect / Explore / Progress / About) with their sub-pages.
+// Primary sections (Train / Connect / Explore / Progress) with their sub-pages.
 export const SECTIONS = [
   {
     key: "train", label: "Train", icon: Compass, to: "/",
@@ -40,7 +40,6 @@ export const SECTIONS = [
     match: (p: string) => p.startsWith("/rewards") || p.startsWith("/progress"),
     tabs: [{ to: "/rewards", label: "Points & Rewards" }, { to: "/progress/passport", label: "Adventure Passport" }],
   },
-  { key: "about", label: "About", icon: Info, to: "/about", match: (p: string) => p.startsWith("/about"), tabs: [] },
 ];
 
 const SHOP_SECTION = {
@@ -175,7 +174,10 @@ export default function AppShell() {
         aria-label="Main"
         className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-tan bg-white/95 backdrop-blur-md lg:hidden"
       >
-        <ul className="mx-auto grid max-w-xl grid-cols-5">
+        <ul
+          className="mx-auto grid max-w-xl"
+          style={{ gridTemplateColumns: `repeat(${sections.length}, minmax(0, 1fr))` }}
+        >
           {sections.map((n) => {
             const isActive = n.match(pathname);
             return (

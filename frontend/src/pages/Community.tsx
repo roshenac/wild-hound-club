@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
-import { useConfig, useMe } from "@/lib/hooks";
+import { useActiveDog, useConfig, useMe } from "@/lib/hooks";
 import { ReviewsButton } from "@/components/WalkReviews";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -13,7 +13,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { MembershipRequired } from "@/components/MembershipRequired";
 import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
 import { apiBlob, apiDelete, apiGet, apiPost, apiPut, apiUpload, errorMessage } from "@/lib/api";
 import { AdventurePhoto } from "@/components/AdventurePhoto";
@@ -187,13 +186,18 @@ function Chips<T extends string>({ all, value, onChange, testId }: { all: Record
   );
 }
 
-const EMPTY: PackProfile = { opted_in: false, postcode: "", availability: [], interests: [], temperament: "calm", good_with_dogs: true, behaviour_notes: "", share_behaviour: false, bio: "" };
+const EMPTY: PackProfile = { opted_in: false, postcode: "", included_dog_ids: [], availability: [], interests: [], temperament: "calm", good_with_dogs: true, behaviour_notes: "", share_behaviour: false, bio: "" };
 
 function ProfileForm() {
   const qc = useQueryClient();
+  const { data: me } = useMe();
+  const { dogs } = useActiveDog();
+  const canJoinNew = me?.membership_status === "active" || me?.role === "admin";
   const { data } = useQuery({ queryKey: ["pack-profile"], queryFn: () => apiGet<PackProfile>("/pack/profile") });
   const [f, setF] = useState<PackProfile | null>(null);
-  useEffect(() => { if (data && !f) setF(data); }, [data, f]);
+  useEffect(() => {
+    if (data && !f) setF({ ...data, included_dog_ids: data.included_dog_ids?.length ? data.included_dog_ids : dogs.length === 1 ? [dogs[0].id] : [] });
+  }, [data, dogs, f]);
   const save = useMutation({
     mutationFn: () => apiPut<PackProfile>("/pack/profile", f),
     onSuccess: (p) => { qc.setQueryData(["pack-profile"], p); setF(p); toast.success(p.opted_in ? "You're in next month's matching" : "Profile saved"); },
@@ -204,9 +208,27 @@ function ProfileForm() {
     <Panel title="Your pack profile" testId="pack-profile-panel" className="lg:sticky lg:top-20">
       <form className="grid gap-5" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
         <label className={cn("flex items-center gap-3 rounded-xl border p-3 text-sm font-medium transition-colors", f.opted_in ? "border-forest/30 bg-forest/5 text-forest" : "border-tan text-forest")}>
-          <Checkbox checked={f.opted_in} onCheckedChange={(c) => setF({ ...f, opted_in: !!c })} data-testid="pack-optin-checkbox" />
+          <Checkbox checked={f.opted_in} disabled={!canJoinNew && !f.opted_in} onCheckedChange={(c) => setF({ ...f, opted_in: !!c })} data-testid="pack-optin-checkbox" />
           Include me in monthly pack matching
         </label>
+        {!canJoinNew && <p className="-mt-3 text-xs text-sage">Your current packs remain available. An active membership is needed to join another pack or enter new matching.</p>}
+        {dogs.length > 1 && <fieldset className="grid gap-2 rounded-xl border border-tan p-3" data-testid="pack-included-dogs">
+          <legend className="px-1 text-sm font-medium text-forest">Dogs to include</legend>
+          <p className="text-xs text-sage">Choose which of your dogs should be included in pack matching and shown to your pack.</p>
+          {dogs.map((dog) => (
+            <label key={dog.id} className="flex items-center gap-2 text-sm text-forest">
+              <Checkbox
+                checked={f.included_dog_ids.includes(dog.id)}
+                onCheckedChange={(checked) => setF({ ...f, included_dog_ids: checked
+                  ? [...new Set([...f.included_dog_ids, dog.id])]
+                  : f.included_dog_ids.filter((id) => id !== dog.id) })}
+                data-testid={`pack-include-dog-${dog.id}`}
+              />
+              {dog.name}
+            </label>
+          ))}
+        </fieldset>}
+        {dogs.length === 1 && <p className="-mt-3 text-xs text-sage">Pack matching will include {dogs[0].name}.</p>}
         <p className="-mt-3 text-xs text-sage" data-testid="pack-unmatched-note">
           Packs are 2–5 members who live near each other. If there aren't enough members near you one month, we'll let you know and you'll be first in line the next.
         </p>
@@ -590,12 +612,10 @@ function NoPackYet() {
 
 export function FindYourPack() {
   const { data: me } = useMe();
-  const hasAccess = me?.membership_status === "active" || me?.role === "admin";
-  const { data: packs, isError } = useQuery({ queryKey: ["my-packs"], queryFn: () => apiGet<Pack[]>("/pack/mine"), enabled: hasAccess });
+  const { data: packs, isError } = useQuery({ queryKey: ["my-packs"], queryFn: () => apiGet<Pack[]>("/pack/mine"), enabled: !!me });
   return (
     <div>
       <PageHeader title="Find Your Pack" intro="Each month we match small groups of 2–5 nearby owners whose dogs are a good fit. The Wild Hound team reviews every pack before anyone is told — dog safety comes first." />
-      {!hasAccess ? <MembershipRequired feature="Find Your Pack" /> : <>
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="grid content-start gap-5">
           {isError && <EmptyState>Your packs couldn't load.</EmptyState>}
@@ -610,7 +630,6 @@ export function FindYourPack() {
         </div>
         <ProfileForm />
       </div>
-      </>}
     </div>
   );
 }

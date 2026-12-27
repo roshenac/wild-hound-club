@@ -11,6 +11,7 @@ class PackProfile(models.Model):
     user = models.OneToOneField('data.User', on_delete=DB_CASCADE, db_column='user_id', related_name='+', primary_key=True)
     opted_in = models.BooleanField(default=False, db_default=DbSQL('false'), blank=True)
     postcode = models.TextField(default='', db_default=DbSQL("''"), blank=True)
+    included_dog_ids = ArrayField(models.TextField(), db_default=DbSQL("'{}'"), blank=True)
     availability = ArrayField(models.TextField(), db_default=DbSQL("'{}'"), blank=True)
     interests = ArrayField(models.TextField(), db_default=DbSQL("'{}'"), blank=True)
     temperament = models.TextField(default='calm', db_default=DbSQL("'calm'"), blank=True)

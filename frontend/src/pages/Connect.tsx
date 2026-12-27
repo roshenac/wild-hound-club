@@ -6,7 +6,6 @@ import { CalendarClock, HeartHandshake, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { MembershipRequired } from "@/components/MembershipRequired";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EmptyState, PageHeader, Panel, ProgressBar } from "@/components/ui-kit";
 import { apiGet, apiPost, errorMessage } from "@/lib/api";
@@ -40,7 +39,10 @@ function SpacesDots({ used, total }: { used: number; total: number }) {
 function JoinDialog({ pod, onClose }: { pod: PodSummary | null; onClose: () => void }) {
   const { dogs: allDogs, activeDog } = useActiveDog();
   const dogs = allDogs.filter((d) => pod?.eligible_dog_ids.includes(d.id));  // only dogs with the pod's skill unlocked
-  const [dogId, setDogId] = useState<string>(dogs.some((d) => d.id === activeDog?.id) ? activeDog!.id : dogs[0]?.id ?? "");
+  const [selectedDogId, setSelectedDogId] = useState("");
+  const dogId = dogs.some((d) => d.id === selectedDogId)
+    ? selectedDogId
+    : dogs.find((d) => d.id === activeDog?.id)?.id ?? dogs[0]?.id ?? "";
   const qc = useQueryClient();
   const join = useMutation({
     mutationFn: () => apiPost<PodSummary>(`/pods/${pod!.id}/join`, { dog_id: dogId }),
@@ -58,7 +60,9 @@ function JoinDialog({ pod, onClose }: { pod: PodSummary | null; onClose: () => v
         <DialogHeader>
           <DialogTitle className="font-heading text-xl text-forest">Join {pod?.name}</DialogTitle>
           <DialogDescription>
-            {pod?.duration_weeks}-week challenge starting {pod && ddmm(pod.start_date)}. Pick the dog who'll be training — only dogs with this skill unlocked can join.
+            {pod?.duration_weeks}-week challenge starting {pod && ddmm(pod.start_date)}. {dogs.length > 1
+              ? "Pick the dog who'll be training — only dogs with this skill unlocked can join."
+              : dogs[0] ? `Training with ${dogs[0].name}.` : "Only dogs with this skill unlocked can join."}
           </DialogDescription>
         </DialogHeader>
         {dogs.length === 0 ? (
@@ -66,7 +70,12 @@ function JoinDialog({ pod, onClose }: { pod: PodSummary | null; onClose: () => v
             Add a dog first on <Link className="underline" to="/dogs">My dogs</Link>.
           </EmptyState>
         ) : (
-          <Select value={dogId} onValueChange={(v: string) => setDogId(v)}>
+          dogs.length === 1 ? (
+            <p className="rounded-xl border border-tan bg-cream/40 px-3 py-2 text-sm font-medium text-forest" data-testid="pod-join-single-dog">
+              Training with {dogs[0].name}
+            </p>
+          ) :
+          <Select value={dogId} onValueChange={(v: string) => setSelectedDogId(v)}>
             <SelectTrigger className="w-full" data-testid="pod-join-dog-select">
               <SelectValue>{(v) => names[v as string] ?? "Choose a dog"}</SelectValue>
             </SelectTrigger>
@@ -141,8 +150,8 @@ function PodCard({ pod, onJoin, dogName }: { pod: PodSummary; onJoin?: () => voi
 export default function Connect() {
   const { dogs } = useActiveDog();
   const { data: me } = useMe();
-  const hasAccess = me?.membership_status === "active" || me?.role === "admin";
-  const { data, isLoading, isError } = useQuery({ queryKey: ["pods"], queryFn: () => apiGet<PodSummary[]>("/pods"), enabled: hasAccess });
+  const canJoin = me?.membership_status === "active" || me?.role === "admin";
+  const { data, isLoading, isError } = useQuery({ queryKey: ["pods"], queryFn: () => apiGet<PodSummary[]>("/pods"), enabled: !!me });
   const [joining, setJoining] = useState<PodSummary | null>(null);
   const mine = (data ?? []).filter((p) => p.is_member);
   const open = (data ?? []).filter((p) => !p.is_member);
@@ -152,7 +161,6 @@ export default function Connect() {
         title="Training Pods"
         intro="Small accountability groups of 3–5 members working towards one training goal together, with weekly check-ins, shared sessions and a group chat."
       />
-      {!hasAccess ? <MembershipRequired feature="Training Pods" /> : <>
       <section className="mb-8">
         <h2 className="mb-3 flex items-center gap-2 text-xl font-semibold text-forest">
           <Users className="size-5" /> My pods
@@ -164,7 +172,12 @@ export default function Connect() {
         )}
         <div className="grid gap-4 md:grid-cols-2">{mine.map((p) => <PodCard key={p.id} pod={p} dogName={dogs.find((dog) => dog.id === p.my_dog_id)?.name} />)}</div>
       </section>
-      <section>
+      {!canJoin && <Panel className="mb-6 border-tan bg-cream/40 text-sm text-sage">
+        {mine.length > 0
+          ? "You can continue with the pods you already belong to. An active membership is needed to join another pod."
+          : "An active membership is needed to join a Training Pod."}
+      </Panel>}
+      {canJoin && <section>
         <h2 className="mb-3 flex items-center gap-2 text-xl font-semibold text-forest">
           <HeartHandshake className="size-5" /> Open to join
         </h2>
@@ -177,12 +190,11 @@ export default function Connect() {
         <p className="mt-3 text-xs text-sage" data-testid="pods-min-note">
           You'll see pods for the skills your dogs have unlocked. A pod needs at least 2 members to start; if fewer join, we'll move you into the next pod for that skill and let you know.
         </p>
-      </section>
-      <Panel className="mt-8 bg-cream/40 text-sm text-sage">
+      </section>}
+      {canJoin && <Panel className="mt-8 bg-cream/40 text-sm text-sage">
         Finished a challenge? Each dog can be in one pod at a time, so once you complete a pod you can join the next one.
-      </Panel>
-      {joining && <JoinDialog key={joining.id} pod={joining} onClose={() => setJoining(null)} />}
-      </>}
+      </Panel>}
+      {joining && canJoin && <JoinDialog key={joining.id} pod={joining} onClose={() => setJoining(null)} />}
     </div>
   );
 }

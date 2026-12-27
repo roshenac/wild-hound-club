@@ -62,12 +62,14 @@ def candidates() -> list[dict]:
     # only full (paying) members are matched; lapsed members drop out until they rejoin
     users = set(User.objects.filter(m.in_env(), deletion_scheduled_for__isnull=True, membership_status="active")
                 .values_list("user_id", flat=True))
-    with_dogs = set(Dog.objects.values_list("owner_id", flat=True).distinct())
     out = []
     for p in (row(x) for x in ProfileRow.objects.filter(opted_in=True)):
-        if p["user_id"] in users and area_of(p.get("postcode", "")) and p["user_id"] in with_dogs:
+        dog_ids = set(Dog.objects.filter(owner_id=p["user_id"]).values_list("id", flat=True))
+        included = set(p.get("included_dog_ids") or dog_ids) & dog_ids
+        if p["user_id"] in users and area_of(p.get("postcode", "")) and included:
             out.append({**p, "area": area_of(p["postcode"]), "avail": set(p.get("availability") or []),
-                        "ints": set(p.get("interests") or []), "pt": postcode_point(p["postcode"])})
+                        "ints": set(p.get("interests") or []), "pt": postcode_point(p["postcode"]),
+                        "included_dog_ids": sorted(included)})
     return sorted(out, key=lambda c: (c["area"], district_of(c["postcode"]), c["user_id"]))
 
 

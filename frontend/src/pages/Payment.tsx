@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Clock, XCircle } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { buttonVariants } from "@/components/ui/button";
-import { apiGet } from "@/lib/api";
+import { apiGet, apiPost } from "@/lib/api";
 import { clearCart } from "@/lib/payments";
 import type { PaymentStatus } from "@/lib/types";
 
@@ -137,13 +137,26 @@ export function PaymentSuccess() {
 
 export function PaymentCancel() {
   const [params] = useSearchParams();
+  const qc = useQueryClient();
   const kind = params.get("kind");
+  const bookingId = params.get("booking_id");
+  const [releaseFailed, setReleaseFailed] = useState(false);
   const back = kind === "shop" ? "/shop" : kind === "walk" || kind === "assessment" ? "/booking" : "/skills";
+  useEffect(() => {
+    if (!bookingId || (kind !== "walk" && kind !== "assessment")) return;
+    let current = true;
+    apiPost(`/bookings/${kind}/${bookingId}/checkout-cancel`)
+      .then(() => qc.invalidateQueries({ queryKey: ["bookings"] }))
+      .catch(() => { if (current) setReleaseFailed(true); });
+    return () => { current = false; };
+  }, [bookingId, kind, qc]);
   return (
     <Shell>
       <div data-testid="payment-cancel-page">
         <h1 className="text-2xl font-semibold text-forest">Checkout cancelled</h1>
         <p className="mt-2 text-sm text-sage">No payment was taken. Your basket and choices are just as you left them.</p>
+        {bookingId && !releaseFailed && <p className="mt-2 text-sm text-sage">Your unpaid event place is being released.</p>}
+        {releaseFailed && <p className="mt-2 text-sm text-brick">We couldn't confirm the checkout cancellation yet. Refresh your bookings shortly.</p>}
         <Link to={back} className={buttonVariants({ className: "mt-5" })} data-testid="payment-cancel-back">
           Go back
         </Link>

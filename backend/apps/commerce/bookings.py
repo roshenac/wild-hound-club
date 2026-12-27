@@ -129,6 +129,28 @@ def release_hold(kind: str, booking_id: str) -> None:
                 cancel_reason="checkout_expired")
 
 
+@endpoint("POST", access="member", status=204, bare_204=True)
+def cancel_checkout(request, kind: str, booking_id: str):
+    """Expire an abandoned Stripe Checkout and release its temporary event place."""
+    if kind not in KINDS:
+        raise ApiError(404, "Booking not found")
+    b = get_booking(booking_id, kind=kind, owner_id=request.member["user_id"], status="pending_payment")
+    if not b:
+        return
+    if b.get("session_id"):
+        stripe_ready()
+        try:
+            session = stripe.checkout.Session.retrieve(b["session_id"])
+            if session.status == "open":
+                stripe.checkout.Session.expire(b["session_id"])
+            elif session.status == "complete":
+                raise ApiError(409, "Payment was completed or is still being processed. Refresh your bookings shortly.")
+        except stripe.StripeError as e:
+            logger.error("could not expire cancelled booking checkout %s: %s", booking_id, type(e).__name__)
+            raise ApiError(502, "Checkout couldn't be cancelled right now. Please refresh your bookings shortly.")
+    release_hold(kind, booking_id)
+
+
 def cancel(kind: str, b: dict, refund: bool, reason: str) -> bool:
     refunded = False
     if refund and b.get("paid") and b.get("payment_intent"):
@@ -194,7 +216,8 @@ def book(request, event_id: str):
     kind = ev["kind"]
     kwargs = dict(mode="payment", line_items=[{"quantity": 1, "price_data": {
         "currency": "gbp", "unit_amount": amount, "product_data": {"name": f"{ev['title']} — {dog['name']}", "tax_code": "txcd_20030000"}}}],
-        success_url=f"{origin}/payment/success?session_id={{CHECKOUT_SESSION_ID}}", cancel_url=f"{origin}/payment/cancel?kind={kind}",
+        success_url=f"{origin}/payment/success?session_id={{CHECKOUT_SESSION_ID}}",
+        cancel_url=f"{origin}/payment/cancel?kind={kind}&booking_id={bid}",
         expires_at=int((now() + timedelta(minutes=30)).timestamp()), metadata={"user_id": me["user_id"], "kind": kind, "booking_id": bid})
     if me.get("stripe_customer_id"):
         kwargs["customer"] = me["stripe_customer_id"]
@@ -410,6 +433,7 @@ urlpatterns = [
     api_path("events", upcoming),
     api_path("dogs/<str:dog_id>/skills/<str:slug>/assessment-waitlist", assessment_waitlist_status, join_assessment_waitlist),
     api_path("events/<str:event_id>/book", book),
+    api_path("bookings/<str:kind>/<str:booking_id>/checkout-cancel", cancel_checkout),
     api_path("bookings", my_bookings),
     api_path("bookings/<str:kind>/<str:booking_id>/cancel", cancel_booking),
     api_path("admin/events", admin_events, create_event),

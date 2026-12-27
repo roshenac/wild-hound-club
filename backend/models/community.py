@@ -49,6 +49,7 @@ class Adventure(AdventureIn):
 class PackProfileIn(BaseModel):
     opted_in: bool = False
     postcode: str = Field("", max_length=8)
+    included_dog_ids: list[str] = Field(default_factory=list, max_length=10)
     availability: list[Availability] = Field(default_factory=list, max_length=3)
     interests: list[Interest] = Field(default_factory=list, max_length=6)
     temperament: Temperament = "calm"

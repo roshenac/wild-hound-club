@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { ListChecks, Pencil, Plus, Trash2 } from "lucide-react";
@@ -29,6 +29,10 @@ export default function Logged() {
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<TrainingLog | "new" | null>(null);
+
+  useEffect(() => {
+    if (dogs.length <= 1) setDog(ALL);
+  }, [dogs.length]);
 
   const params = new URLSearchParams();
   if (dog !== ALL) params.set("dog_id", dog);
@@ -132,8 +136,8 @@ export default function Logged() {
             )}
           </div>
         </div>
-        <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4" data-testid="logged-filters">
-          <div className="grid gap-1.5">
+        <div className={cn("mt-4 grid grid-cols-2 gap-3", dogs.length > 1 ? "md:grid-cols-4" : "md:grid-cols-3")} data-testid="logged-filters">
+          {dogs.length > 1 && <div className="grid gap-1.5">
             <Label>Dog</Label>
             <Select value={dog} onValueChange={(v: string) => setDog(v)}>
               <SelectTrigger className="w-full" data-testid="logged-filter-dog">
@@ -148,7 +152,7 @@ export default function Logged() {
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          </div>}
           <div className="grid gap-1.5">
             <Label>Skill</Label>
             <Select value={skill} onValueChange={(v: string) => setSkill(v)}>

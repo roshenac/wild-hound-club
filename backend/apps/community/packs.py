@@ -13,7 +13,6 @@ from django.utils import timezone as djtz
 from apps.accounts import members as m
 from apps.community.moderation import submit_report
 from apps.core.api import ApiError, api_path, endpoint, row
-from apps.community.access import require_active_membership
 from apps.data.models import (Adventure, Dog, GeoCache, Pack as PackRow, PackMember as PackMemberRow,
                               PackMessage as MessageRow, PackMessagePhoto, PackProfile as ProfileRow, User)
 from models.community import (Pack, PackDog, PackMember, PackMessage, PackMessageIn, PackProfile, PackProfileIn,
@@ -151,7 +150,9 @@ def pack_members(pack: dict, viewer: dict) -> list[PackMember]:
     out = []
     for uid in pack["member_ids"]:
         u, p = users.get(uid, {}), profs.get(uid, {})
-        dogs = [{"name": d["name"], "breed": d["breed"]} for d in m.dogs_of(uid, limit=10)]
+        included = set(p.get("included_dog_ids") or [])
+        dogs = [{"name": d["name"], "breed": d["breed"]} for d in m.dogs_of(uid, limit=10)
+                if not included or d["id"] in included]
         show = admin or p.get("share_behaviour") or uid == viewer["user_id"]
         out.append(PackMember(user_id=uid, first_name=u.get("first_name") or "Member", area=district_of(p.get("postcode", "")),
                               bio=p.get("bio", ""), dogs=[PackDog(**d) for d in dogs],
@@ -166,7 +167,6 @@ def pack_out(pack: dict, viewer: dict) -> Pack:
 
 
 def member_pack(pack_id: str, me: dict) -> dict:
-    require_active_membership(me)
     p = get_pack(pack_id, status="approved", member=me["user_id"])
     if not p:
         raise ApiError(404, "Pack not found")
@@ -176,7 +176,6 @@ def member_pack(pack_id: str, me: dict) -> dict:
 # ---------- endpoints ----------
 @endpoint("GET", access="member", response=PackProfile)
 def get_profile(request):
-    require_active_membership(request.member)
     x = ProfileRow.objects.filter(user_id=request.member["user_id"]).first()
     return PackProfile(**row(x)) if x else PackProfile()
 
@@ -184,22 +183,33 @@ def get_profile(request):
 @endpoint("PUT", access="member", body=PackProfileIn, response=PackProfile)
 def save_profile(request):
     body, me = request.payload, request.member
-    require_active_membership(me)
+    existing = ProfileRow.objects.filter(user_id=me["user_id"]).first()
+    can_join_new = me["role"] == "admin" or me.get("membership_status") == "active"
+    if body.opted_in and not can_join_new and not (existing and existing.opted_in):
+        raise ApiError(403, "Find your pack is for full members. Become a member to join pack matching.")
+    owner_dog_ids = list(Dog.objects.filter(owner_id=me["user_id"]).order_by("created_at").values_list("id", flat=True))
+    if len(owner_dog_ids) == 1:
+        included_dog_ids = owner_dog_ids
+    else:
+        included_dog_ids = list(dict.fromkeys(body.included_dog_ids))
+        if any(dog_id not in owner_dog_ids for dog_id in included_dog_ids):
+            raise ApiError(422, "Choose dogs from your own dog profiles")
+    if body.opted_in and not owner_dog_ids:
+        raise ApiError(422, "Add a dog before joining pack matching")
+    if body.opted_in and not included_dog_ids:
+        raise ApiError(422, "Choose at least one dog to include in your pack")
     if body.opted_in and (not area_of(body.postcode) or not body.availability or not body.interests):
         raise ApiError(422, "Add your postcode, when you can walk and what you enjoy to join matching")
-    if body.opted_in and me.get("membership_status") != "active":
-        raise ApiError(403, "Find your pack is for full members. Become a member to join pack matching.")
-    if body.opted_in and not Dog.objects.filter(owner_id=me["user_id"]).exists():
-        raise ApiError(422, "Add a dog before joining pack matching")
-    doc = {**body.model_dump(), "user_id": me["user_id"], "updated_at": now()}
-    ProfileRow.objects.update_or_create(user_id=me["user_id"], defaults={**body.model_dump(), "updated_at": djtz.now()})
+    doc = {**body.model_dump(), "included_dog_ids": included_dog_ids, "user_id": me["user_id"], "updated_at": now()}
+    ProfileRow.objects.update_or_create(user_id=me["user_id"], defaults={**body.model_dump(),
+                                                                          "included_dog_ids": included_dog_ids,
+                                                                          "updated_at": djtz.now()})
     return PackProfile(**doc)
 
 
 @endpoint("GET", access="member", response=list[Pack])
 def my_packs(request):
     me = request.member
-    require_active_membership(me)
     qs = PackRow.objects.filter(status__in=["approved"], id__in=PackMemberRow.objects.filter(user_id=me["user_id"])
                                 .values("pack_id")).order_by("-created_at")[:24]
     return [pack_out(p, me) for p in with_members(qs)]

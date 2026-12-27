@@ -761,6 +761,7 @@ export interface PackWalk extends PackWalkIn {
 export interface PackProfile {
   opted_in: boolean;
   postcode: string;
+  included_dog_ids: string[];
   availability: Availability[];
   interests: Interest[];
   temperament: Temperament;

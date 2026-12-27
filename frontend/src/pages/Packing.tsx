@@ -174,7 +174,9 @@ function Checklist({ dogId, dogs }: { dogId: string; dogs: Dog[] }) {
                                   data-testid={`packing-item-${item.id}-${dog.id}`}
                                   aria-label={`${item.label} for ${dog.name}`}
                                 />
-                                <span className={cn("text-sm", checked.has(item.id) ? "text-sage line-through" : "text-forest")}>{dog.name}</span>
+                                <span className={cn("text-sm", checked.has(item.id) ? "text-sage line-through" : "text-forest")}>
+                                  {dogs.length > 1 ? dog.name : checked.has(item.id) ? "Packed" : "Not packed"}
+                                </span>
                               </label>
                             ))}
                           </div>
@@ -187,7 +189,7 @@ function Checklist({ dogId, dogs }: { dogId: string; dogs: Dog[] }) {
                               saveDogItem.mutate({ id: dog.id, checked: [...checked, item.id] }))}
                             data-testid={`dog-kit-mark-all-${item.id}`}
                           >
-                            {allPacked ? "All dogs packed" : "Mark all dogs as packed"}
+                            {allPacked ? (dogs.length > 1 ? "All dogs packed" : "Packed") : (dogs.length > 1 ? "Mark all dogs as packed" : "Mark as packed")}
                           </Button>
                         </div>
                       )}

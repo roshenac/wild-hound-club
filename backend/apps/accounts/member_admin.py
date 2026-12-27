@@ -73,7 +73,36 @@ def _request(method, path, **kwargs):
                 message = f"Authentik denied the {method} request to {path}. Check the API token and its permissions."
             raise ApiError(502, message) from None
         if status == 400 and path.endswith("/recovery_email/"):
-            raise ApiError(502, "Check the brand recovery flow and access to the Wild Hound email stage.") from None
+            # Authentik uses 400 for several distinct recovery prerequisites.
+            # Preserve the useful distinction without forwarding arbitrary API
+            # response content to the admin UI.
+            try:
+                payload = exc.response.json()
+            except ValueError:
+                payload = {}
+
+            def strings(value):
+                if isinstance(value, str):
+                    yield value
+                elif isinstance(value, dict):
+                    for child in value.values():
+                        yield from strings(child)
+                elif isinstance(value, list):
+                    for child in value:
+                        yield from strings(child)
+
+            detail = " ".join(strings(payload)).casefold()
+            if "no recovery flow set" in detail:
+                message = "Set the Wild Hound brand's default recovery flow in Authentik."
+            elif "recovery flow not applicable" in detail:
+                message = "The Wild Hound recovery flow does not apply to this account. Check its flow designation and user-type conditions."
+            elif "does not have an email address" in detail:
+                message = "This Authentik account has no email address set, so it cannot receive a password reset."
+            elif "email stage not found" in detail:
+                message = "Authentik could not find or view the Wild Hound email stage. Check its UUID and the role's Can view Email Stage permission."
+            else:
+                message = "Authentik rejected a recovery prerequisite. Check the Wild Hound brand recovery flow and email stage."
+            raise ApiError(502, message) from None
         raise ApiError(502, f"Authentik returned HTTP {status}. Refresh and check the account.") from None
     except (httpx.HTTPError, ValueError):
         raise ApiError(502, "Could not confirm the Authentik response. Check connectivity and retry.") from None

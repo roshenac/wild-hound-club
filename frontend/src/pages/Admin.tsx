@@ -113,6 +113,30 @@ function AdventuresVisibility({ cfg }: { cfg: AppConfig | undefined }) {
   );
 }
 
+function RewardsVisibility({ cfg }: { cfg: AppConfig | undefined }) {
+  const qc = useQueryClient();
+  const update = useMutation({
+    mutationFn: (visible: boolean) => apiPut<AppConfig>("/admin/config/rewards-visibility", { visible }),
+    onSuccess: (next) => {
+      qc.setQueryData(["config"], next);
+      toast.success(next.rewards_visible ? "Points & Rewards are now visible to members" : "Points & Rewards are hidden from members");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const visible = cfg?.rewards_visible ?? false;
+  return (
+    <Panel className="flex flex-wrap items-center gap-3" testId="admin-rewards-visibility">
+      <div className="min-w-0 flex-1">
+        <h2 className="text-lg font-semibold text-forest">Points &amp; Rewards</h2>
+        <p className="mt-1 text-sm text-sage">{visible ? "Members can see their points and rewards." : "Points and rewards are hidden from members. Adventure Passports stay available."}</p>
+      </div>
+      <Button variant={visible ? "outline" : "default"} disabled={update.isPending || !cfg} onClick={() => update.mutate(!visible)} data-testid="admin-rewards-visibility-toggle">
+        {update.isPending ? "Saving…" : visible ? "Hide points & rewards" : "Show points & rewards"}
+      </Button>
+    </Panel>
+  );
+}
+
 export default function Admin() {
   const { data: me, isLoading: meLoading } = useMe();
   const { data: cfg } = useConfig();
@@ -178,6 +202,7 @@ export default function Admin() {
         <StuckPayments />
         <ShopVisibility cfg={cfg} />
         <AdventuresVisibility cfg={cfg} />
+        <RewardsVisibility cfg={cfg} />
         <Tabs defaultValue="members" className="min-w-0">
           <div className="-mx-3 overflow-x-auto px-3 pb-1 [scrollbar-width:none] sm:-mx-4 sm:px-4 lg:mx-0 lg:px-0">
           <TabsList className="h-auto w-max flex-nowrap lg:w-auto lg:flex-wrap" data-testid="admin-tabs">

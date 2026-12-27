@@ -94,6 +94,7 @@ export interface AppConfig {
   reward_delivery_note: string;
   shop_visible: boolean;
   adventures_visible: boolean;
+  rewards_visible: boolean;
 }
 
 export interface SkillRef {

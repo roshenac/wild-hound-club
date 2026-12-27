@@ -1,8 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
-import { MembershipPerks } from "@/components/MembershipPerks";
-import { AdminFreeButton } from "@/components/AdminShortcut";
-import { startCheckout } from "@/lib/payments";
 import { useConfig, useMe } from "@/lib/hooks";
 import { ReviewsButton } from "@/components/WalkReviews";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { MembershipRequired } from "@/components/MembershipRequired";
 import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
 import { apiBlob, apiDelete, apiGet, apiPost, apiPut, apiUpload, errorMessage } from "@/lib/api";
 import { AdventurePhoto } from "@/components/AdventurePhoto";
@@ -51,7 +49,6 @@ function FavouriteButton({ a }: { a: Adventure }) {
     </button>
   );
 }
-
 export function Explore() {
   const { data: cfg, isLoading: configLoading } = useConfig();
   const [diff, setDiff] = useState<string>(ALL);
@@ -593,10 +590,12 @@ function NoPackYet() {
 
 export function FindYourPack() {
   const { data: me } = useMe();
-  const { data: packs, isError } = useQuery({ queryKey: ["my-packs"], queryFn: () => apiGet<Pack[]>("/pack/mine") });
+  const hasAccess = me?.membership_status === "active" || me?.role === "admin";
+  const { data: packs, isError } = useQuery({ queryKey: ["my-packs"], queryFn: () => apiGet<Pack[]>("/pack/mine"), enabled: hasAccess });
   return (
     <div>
       <PageHeader title="Find Your Pack" intro="Each month we match small groups of 2–5 nearby owners whose dogs are a good fit. The Wild Hound team reviews every pack before anyone is told — dog safety comes first." />
+      {!hasAccess ? <MembershipRequired feature="Find Your Pack" /> : <>
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="grid content-start gap-5">
           {isError && <EmptyState>Your packs couldn't load.</EmptyState>}
@@ -609,26 +608,9 @@ export function FindYourPack() {
             </Panel>
           ))}
         </div>
-        {me?.membership_status === "active" ? <ProfileForm /> : <MembersOnlyPack />}
+        <ProfileForm />
       </div>
+      </>}
     </div>
-  );
-}
-
-function MembersOnlyPack() {
-  const join = useMutation({ mutationFn: (admin_free: boolean) => startCheckout({ kind: "membership", admin_free }), onError: (e) => toast.error(errorMessage(e)) });
-  return (
-    <Panel title="Pack matching is for members" testId="pack-members-only" className="lg:sticky lg:top-20">
-      <p className="text-sm text-sage">
-        Find Your Pack is part of full Wild Hound membership. Become a member to add your pack profile and be matched each month with nearby owners.
-      </p>
-      <MembershipPerks className="mt-3" compact />
-      <div className="mt-4 flex flex-wrap gap-2">
-        <Button disabled={join.isPending} onClick={() => join.mutate(false)} data-testid="pack-join-membership-button">
-          {join.isPending && !join.variables ? "Opening secure checkout…" : "Become a member"}
-        </Button>
-        <AdminFreeButton label="activate free" pending={join.isPending && join.variables} onClick={() => join.mutate(true)} testId="pack-admin-free-membership" />
-      </div>
-    </Panel>
   );
 }

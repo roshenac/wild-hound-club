@@ -6,10 +6,11 @@ import { CalendarClock, HeartHandshake, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { MembershipRequired } from "@/components/MembershipRequired";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EmptyState, PageHeader, Panel, ProgressBar } from "@/components/ui-kit";
 import { apiGet, apiPost, errorMessage } from "@/lib/api";
-import { useActiveDog } from "@/lib/hooks";
+import { useActiveDog, useMe } from "@/lib/hooks";
 import type { PodSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -139,7 +140,9 @@ function PodCard({ pod, onJoin, dogName }: { pod: PodSummary; onJoin?: () => voi
 
 export default function Connect() {
   const { dogs } = useActiveDog();
-  const { data, isLoading, isError } = useQuery({ queryKey: ["pods"], queryFn: () => apiGet<PodSummary[]>("/pods") });
+  const { data: me } = useMe();
+  const hasAccess = me?.membership_status === "active" || me?.role === "admin";
+  const { data, isLoading, isError } = useQuery({ queryKey: ["pods"], queryFn: () => apiGet<PodSummary[]>("/pods"), enabled: hasAccess });
   const [joining, setJoining] = useState<PodSummary | null>(null);
   const mine = (data ?? []).filter((p) => p.is_member);
   const open = (data ?? []).filter((p) => !p.is_member);
@@ -149,6 +152,7 @@ export default function Connect() {
         title="Training Pods"
         intro="Small accountability groups of 3–5 members working towards one training goal together, with weekly check-ins, shared sessions and a group chat."
       />
+      {!hasAccess ? <MembershipRequired feature="Training Pods" /> : <>
       <section className="mb-8">
         <h2 className="mb-3 flex items-center gap-2 text-xl font-semibold text-forest">
           <Users className="size-5" /> My pods
@@ -178,6 +182,7 @@ export default function Connect() {
         Finished a challenge? Each dog can be in one pod at a time, so once you complete a pod you can join the next one.
       </Panel>
       {joining && <JoinDialog key={joining.id} pod={joining} onClose={() => setJoining(null)} />}
+      </>}
     </div>
   );
 }

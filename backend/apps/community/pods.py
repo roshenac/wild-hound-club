@@ -11,6 +11,7 @@ from django.http import HttpResponse
 
 from apps.accounts import members as m
 from apps.core.api import ApiError, api_path, endpoint, row
+from apps.community.access import require_active_membership
 from apps.core.certificate import render_certificate
 from apps.core.dates import today_iso
 from apps.core.notify import first_name, notify
@@ -133,6 +134,7 @@ def summary(pod: dict, me: dict, members=None, unlocked=None) -> PodSummary:
 
 def pod_for_member(pod_id: str, me: dict) -> tuple[dict, list[dict]]:
     """The pod if the caller is an active member (or admin); 404 otherwise."""
+    require_active_membership(me)
     pod = get_pod(pod_id)
     if not pod:
         raise ApiError(404, "Pod not found")
@@ -173,6 +175,7 @@ def add_member(pod: dict, user_id: str, dog_id: str) -> None:
 
 
 def _require_my_membership(pod_id: str, me: dict) -> tuple[dict, dict]:
+    require_active_membership(me)
     pod, mine = get_pod(pod_id), get_membership(pod_id, me["user_id"])
     if not pod or not mine:
         raise ApiError(404, "Pod not found")
@@ -189,6 +192,7 @@ def pod_categories(request):
 def list_pods(request):
     """My pods plus pods still open to join."""
     me = request.member
+    require_active_membership(me)
     my_ids = list(PodMember.objects.filter(status="active", user_id=me["user_id"]).values_list("pod_id", flat=True))
     pods = [row(p) for p in Pod.objects.filter(Q(id__in=my_ids) | Q(cancelled=False), is_deleted=False).order_by("start_date")]
     unlocked = unlocked_by_dog(me["user_id"])
@@ -205,6 +209,7 @@ def list_pods(request):
 @endpoint("GET", access="member", response=PodDetail)
 def get_pod_detail(request, pod_id: str):
     me = request.member
+    require_active_membership(me)
     pod, members = pod_for_member(pod_id, me)
     s = summary(pod, me, members)
     users = users_by_id(x["user_id"] for x in members)
@@ -231,6 +236,7 @@ def get_pod_detail(request, pod_id: str):
 @endpoint("POST", access="member", body=JoinIn, response=PodSummary)
 def join_pod(request, pod_id: str):
     me = request.member
+    require_active_membership(me)
     pod = get_pod(pod_id)
     if not pod:
         raise ApiError(404, "Pod not found")
@@ -242,12 +248,14 @@ def join_pod(request, pod_id: str):
 
 @endpoint("POST", access="member", status=204, bare_204=True)
 def leave_pod(request, pod_id: str):
+    require_active_membership(request.member)
     if not set_membership(pod_id, request.member["user_id"], status="left", left_at=datetime.now(timezone.utc)):
         raise ApiError(404, "You are not in this pod")
 
 
 @endpoint("PATCH", access="member", body=ShareIn, status=204, bare_204=True)
 def set_share(request, pod_id: str):
+    require_active_membership(request.member)
     if not set_membership(pod_id, request.member["user_id"], share_progress=request.payload.share_progress):
         raise ApiError(404, "You are not in this pod")
 
@@ -311,6 +319,7 @@ def log_pod_session(request, pod_id: str):
 def pod_certificate(request, pod_id: str):
     """Graduation certificate for the caller's own completed membership of this pod."""
     me = request.member
+    require_active_membership(me)
     pod = get_pod(pod_id, include_deleted=True)
     mine = get_membership(pod_id, me["user_id"], active_only=False)
     if not pod or not mine:

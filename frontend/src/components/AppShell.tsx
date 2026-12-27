@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { MyAvatar } from "@/components/MyAvatar";
 import { Compass, Info, ShoppingBag, Mountain, Settings, Shield, LogOut, Dog as DogIcon, Users, Award } from "lucide-react";
 import { NotificationBell } from "@/components/NotificationBell";
@@ -115,11 +115,16 @@ export default function AppShell() {
   const { pathname } = useLocation();
   const { data: me } = useMe();
   const { data: cfg } = useConfig();
-  const coreSections = SECTIONS.map((section) => section.key === "explore" && !cfg?.adventures_visible
-    ? { ...section, tabs: section.tabs.filter((tab) => tab.to !== "/explore") }
-    : section);
+  const coreSections = SECTIONS.map((section) => {
+    if (section.key === "explore" && !cfg?.adventures_visible)
+      return { ...section, tabs: section.tabs.filter((tab) => tab.to !== "/explore") };
+    if (section.key === "progress" && !cfg?.rewards_visible)
+      return { ...section, to: "/progress/passport", tabs: section.tabs.filter((tab) => tab.to === "/progress/passport") };
+    return section;
+  });
   const sections: AppSection[] = cfg?.shop_visible ? [...coreSections, SHOP_SECTION] : coreSections;
   const hidden = !!me?.deletion_scheduled_for;
+  if (cfg && !cfg.rewards_visible && pathname.startsWith("/rewards")) return <Navigate to="/progress/passport" replace />;
   return (
     <div className="min-h-dvh bg-canvas">
       <header className="sticky top-0 z-30 border-b border-tan/80 bg-canvas/85 backdrop-blur-md">

@@ -9,7 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { LogDialog } from "@/components/LogDialog";
 import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
 import { apiGet, apiPost, apiPut, errorMessage } from "@/lib/api";
-import { useActiveDog, useMe } from "@/lib/hooks";
+import { useActiveDog, useConfig, useMe } from "@/lib/hooks";
 import { shareSkillCard } from "@/lib/shareCard";
 import { downloadSkillCertificate } from "@/lib/certificate";
 import type { SkillProgress, StageState } from "@/lib/types";
@@ -27,6 +27,7 @@ export default function SkillDetail() {
   const { slug } = useParams();
   const qc = useQueryClient();
   const { data: me } = useMe();
+  const { data: cfg } = useConfig();
   const { activeDog } = useActiveDog();
   const [logFor, setLogFor] = useState<number | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
@@ -52,7 +53,7 @@ export default function SkillDetail() {
     mutationFn: (n: number) => apiPost<SkillProgress>(`/dogs/${activeDog!.id}/skills/${slug}/stages/${n}/undo`),
     onSuccess: (data, n) => {
       after(data);
-      toast.success(n === 4 ? "Mastery submission withdrawn" : "Level marked as not complete — points removed");
+      toast.success(n === 4 ? "Mastery submission withdrawn" : cfg?.rewards_visible ? "Level marked as not complete — points removed" : "Level marked as not complete");
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -61,7 +62,7 @@ export default function SkillDetail() {
     onSuccess: (data, n) => {
       after(data);
       const st = data.skill.stages.find((s) => s.number === n);
-      toast.success(n === 4 ? "Sent to your trainer for Mastery approval" : `${st?.title} complete! +${st?.points} pts`);
+      toast.success(n === 4 ? "Sent to your trainer for Mastery approval" : cfg?.rewards_visible ? `${st?.title} complete! +${st?.points} pts` : `${st?.title} complete!`);
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -132,7 +133,7 @@ export default function SkillDetail() {
                   <h3 className="text-lg font-semibold text-forest">{st.title}</h3>
                   <span className="flex items-center gap-1.5">
                     {st.optional && <span className="rounded-full border border-[#CDBB8A] px-2 py-0.5 text-[11px] font-semibold text-[#8C6A38]">Optional achievement</span>}
-                    <span className="rounded-full bg-moss-soft px-2.5 py-0.5 text-xs font-semibold text-forest">+{st.points} pts</span>
+                    {cfg?.rewards_visible && <span className="rounded-full bg-moss-soft px-2.5 py-0.5 text-xs font-semibold text-forest">+{st.points} pts</span>}
                   </span>
                 </div>
                 <div className={cn("mt-1 text-[11px] font-semibold tracking-[0.1em] uppercase", STATUS[s.status].cls)} data-testid={`skill-stage-${st.number}-status`}>
@@ -231,7 +232,7 @@ export default function SkillDetail() {
                   )}
                   {canUndo && (
                     <Button variant="ghost" disabled={undo.isPending}
-                      onClick={() => window.confirm(s.status === "pending_approval" ? "Withdraw your Mastery submission?" : `Mark ${st.title} as not complete? The points for it will be removed.`) && undo.mutate(st.number)}
+                      onClick={() => window.confirm(s.status === "pending_approval" ? "Withdraw your Mastery submission?" : cfg?.rewards_visible ? `Mark ${st.title} as not complete? The points for it will be removed.` : `Mark ${st.title} as not complete?`) && undo.mutate(st.number)}
                       data-testid={`skill-stage-${st.number}-undo-button`}>
                       <Undo2 className="size-4" /> {s.status === "pending_approval" ? "Withdraw submission" : "Undo complete"}
                     </Button>

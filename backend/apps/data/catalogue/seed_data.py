@@ -57,6 +57,7 @@ CONFIG = {
     "unlock_skill_points": 10,
     "membership_points": 20,
     "walk_booking_points": 12,
+    "rewards_visible": False,
     "reward_delivery_note": "Physical rewards are currently available to UK residents only. Non-UK members receive certificates as digital email versions.",
 }
 

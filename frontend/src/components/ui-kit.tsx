@@ -1,4 +1,4 @@
-import { useActiveDog, useOverview } from "@/lib/hooks";
+import { useActiveDog, useConfig, useOverview } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 
 export function Chip({ children, className, testId }: { children: React.ReactNode; className?: string; testId?: string }) {
@@ -17,6 +17,7 @@ export function Chip({ children, className, testId }: { children: React.ReactNod
 
 export function PageHeader({ title, intro, action }: { title: string; intro?: React.ReactNode; action?: React.ReactNode }) {
   const { activeDog } = useActiveDog();
+  const { data: cfg } = useConfig();
   const { data, isError } = useOverview(activeDog?.id);
   const ov = isError ? undefined : data;
   return (
@@ -25,12 +26,12 @@ export function PageHeader({ title, intro, action }: { title: string; intro?: Re
         {title}
       </h1>
       <div className="mt-2 flex flex-wrap items-center gap-1.5 sm:mt-3 sm:gap-2">
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        {cfg?.rewards_visible && <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <Chip testId="header-rank-chip">
             Rank: <span className="text-sage">○</span> {ov?.rank.title ?? "No Rank Yet"}
           </Chip>
           <Chip testId="header-points-chip">Points: {ov?.points ?? 0}</Chip>
-        </div>
+        </div>}
         {action && <div className="ml-auto">{action}</div>}
       </div>
       {intro && <div className="mt-3 max-w-2xl text-sm leading-relaxed text-sage sm:mt-4">{intro}</div>}

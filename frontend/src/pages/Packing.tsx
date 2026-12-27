@@ -103,6 +103,17 @@ function Checklist({ dogId, dogs }: { dogId: string; dogs: Dog[] }) {
       if (id === dogId) qc.setQueryData(queryKey, result);
     },
   });
+  const startFreshWalk = useMutation({
+    mutationFn: () => Promise.all(dogs.map((dog) => apiPut<PackingChecklist>("/guide/checklist", { checked: [], dog_id: dog.id }))),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: KEY });
+      toast.success("Packing list cleared for your fresh walk");
+    },
+    onError: async (e) => {
+      await qc.invalidateQueries({ queryKey: KEY });
+      toast.error(errorMessage(e));
+    },
+  });
   if (isLoading) return <div className="h-64 animate-pulse rounded-[14px] bg-cream" />;
   if (isError || !data) return <EmptyState>Your packing list couldn't load.</EmptyState>;
   const done = new Set(data.checked);
@@ -153,7 +164,7 @@ function Checklist({ dogId, dogs }: { dogId: string; dogs: Dog[] }) {
                               <label key={dog.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 hover:bg-white/70">
                                 <Checkbox
                                   checked={checked.has(item.id)}
-                                  disabled={saveDogItem.isPending || (dogs.length > 1 && !dogLists)}
+                                  disabled={saveDogItem.isPending || startFreshWalk.isPending || (dogs.length > 1 && !dogLists)}
                                   onCheckedChange={() => {
                                     const next = checked.has(item.id)
                                       ? [...checked].filter((id) => id !== item.id)
@@ -171,7 +182,7 @@ function Checklist({ dogId, dogs }: { dogId: string; dogs: Dog[] }) {
                             variant="outline"
                             size="sm"
                             className="mt-3 w-full rounded-full"
-                            disabled={allPacked || saveDogItem.isPending || (dogs.length > 1 && !dogLists)}
+                            disabled={allPacked || saveDogItem.isPending || startFreshWalk.isPending || (dogs.length > 1 && !dogLists)}
                             onClick={() => lists.filter(({ checked }) => !checked.has(item.id)).forEach(({ dog, checked }) =>
                               saveDogItem.mutate({ id: dog.id, checked: [...checked, item.id] }))}
                             data-testid={`dog-kit-mark-all-${item.id}`}
@@ -212,7 +223,7 @@ function Checklist({ dogId, dogs }: { dogId: string; dogs: Dog[] }) {
                 {g.items.map((i) => (
                   <li key={i.id}>
                     <label className="flex cursor-pointer items-start gap-2.5 rounded-lg px-1.5 py-1 text-sm transition-colors hover:bg-cream/60" data-testid={`packing-row-${i.id}`}>
-                      <Checkbox className="mt-0.5" checked={done.has(i.id)} onCheckedChange={() => toggle(i.id)} data-testid={`packing-item-${i.id}`} />
+                      <Checkbox className="mt-0.5" checked={done.has(i.id)} disabled={save.isPending || startFreshWalk.isPending} onCheckedChange={() => toggle(i.id)} data-testid={`packing-item-${i.id}`} />
                       <span className={cn("transition-colors", done.has(i.id) ? "text-sage" : "text-forest")}>{i.label}</span>
                     </label>
                   </li>
@@ -224,6 +235,9 @@ function Checklist({ dogId, dogs }: { dogId: string; dogs: Dog[] }) {
       </Panel>
     );
   };
+  const hasChecks = data.checked.length > 0 || dogs.some((dog) =>
+    (dogLists?.[dog.id]?.checked ?? []).some((id) => id.startsWith("dog.")),
+  );
   return (
     <div className="grid gap-5">
       <PrintSheet data={data} />
@@ -232,9 +246,9 @@ function Checklist({ dogId, dogs }: { dogId: string; dogs: Dog[] }) {
         <Button variant="outline" size="sm" className="ml-auto" onClick={() => printSheet("print-sheet")} data-testid="packing-print-button">
           <Printer className="size-4" /> Print one-page sheet
         </Button>
-        <Button variant="outline" size="sm" disabled={!data.checked.length || save.isPending}
-          onClick={() => window.confirm("Untick everything for your next walk?") && save.mutate([])} data-testid="packing-reset-button">
-          <RotateCcw className="size-4" /> Start a fresh walk
+        <Button variant="outline" size="sm" disabled={!hasChecks || save.isPending || saveDogItem.isPending || startFreshWalk.isPending}
+          onClick={() => window.confirm("Start a fresh walk? This clears each dog’s kit, plus the shared Human Kit and Pre-walk checks.") && startFreshWalk.mutate()} data-testid="packing-reset-button">
+          <RotateCcw className="size-4" /> {startFreshWalk.isPending ? "Preparing…" : "Start a fresh walk"}
         </Button>
       </div>
       <div className="hidden items-start gap-5 lg:grid lg:grid-cols-3" data-testid="packing-sections-desktop">

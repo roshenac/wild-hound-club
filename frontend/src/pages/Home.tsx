@@ -5,9 +5,9 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { DogFormDialog } from "@/components/DogFormDialog";
 import { useDogSkills } from "@/components/SkillBadges";
 import { DogAvatar } from "@/components/DogAvatar";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { EmptyState, PageHeader, Panel, ProgressBar, StatTile } from "@/components/ui-kit";
-import { useActiveDog, useMe, useOverview } from "@/lib/hooks";
+import { useActiveDog, useConfig, useMe, useOverview } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 import type { MembershipStatus } from "@/lib/types";
 
@@ -28,7 +28,7 @@ function NoDogs() {
       </span>
       <div className="flex-1">
         <h2 className="text-xl font-semibold text-forest">Add your first dog to start the trail</h2>
-        <p className="mt-1 text-sm text-sage">Your trail points and rewards are shared across your dogs. Each dog keeps its own skills, practice history and Adventure Passport.</p>
+        <p className="mt-1 text-sm text-sage">Each dog keeps its own skills, practice history and Adventure Passport.</p>
       </div>
       <Button onClick={() => setOpen(true)} data-testid="home-add-first-dog-button">
         Add a dog
@@ -55,7 +55,9 @@ function SkillsDogSelector() {
         {label}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuLabel>Choose a dog</DropdownMenuLabel>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Choose a dog</DropdownMenuLabel>
+        </DropdownMenuGroup>
         {dogs.map((dog) => (
           <DropdownMenuItem key={dog.id} onClick={() => setActiveDogId(dog.id)} data-testid={`dashboard-dog-option-${dog.id}`}>
             <DogAvatar dog={dog} className="size-6" />
@@ -69,6 +71,7 @@ function SkillsDogSelector() {
 
 export default function Home() {
   const { data: me } = useMe();
+  const { data: cfg } = useConfig();
   const { activeDog, dogs, isLoading } = useActiveDog();
   const { data: ov, isError } = useOverview(activeDog?.id);
   const { data: skillCards, isPending: skillsLoading, isError: skillsError, refetch: refetchSkills } = useDogSkills(activeDog?.id);
@@ -97,8 +100,10 @@ export default function Home() {
               </Link>
             }
           />
-          <StatTile label="Your Trail Rank" value={o?.rank.title ?? "No Rank Yet"} testId="home-rank-value" />
-          <StatTile label="Total Points" value={<span className="font-serif-num">{o?.points ?? 0}</span>} testId="home-points-value" />
+          {cfg?.rewards_visible && <>
+            <StatTile label="Your Trail Rank" value={o?.rank.title ?? "No Rank Yet"} testId="home-rank-value" />
+            <StatTile label="Total Points" value={<span className="font-serif-num">{o?.points ?? 0}</span>} testId="home-points-value" />
+          </>}
           <StatTile
             label="Skills Unlocked"
             value={<span className="font-serif-num">{o ? `${o.skills_unlocked} / ${o.skills_total}` : "— / 14"}</span>}
@@ -115,15 +120,17 @@ export default function Home() {
             }
           />
         </div>
-        <div className="mt-4 flex items-center justify-between text-xs text-sage">
-          <span data-testid="home-next-rank-text">
-            {o?.next_rank ? `${o.next_rank.points_to_go} pts to ${o.next_rank.title}` : o ? "Top rank reached" : "75 pts to Trail Dog Starter"}
-          </span>
-          <span>{o?.progress_pct ?? 0}%</span>
-        </div>
-        <div className="mt-2">
-          <ProgressBar pct={o?.progress_pct ?? 0} testId="home-rank-progress" />
-        </div>
+        {cfg?.rewards_visible && <>
+          <div className="mt-4 flex items-center justify-between text-xs text-sage">
+            <span data-testid="home-next-rank-text">
+              {o?.next_rank ? `${o.next_rank.points_to_go} pts to ${o.next_rank.title}` : o ? "Top rank reached" : "75 pts to Trail Dog Starter"}
+            </span>
+            <span>{o?.progress_pct ?? 0}%</span>
+          </div>
+          <div className="mt-2">
+            <ProgressBar pct={o?.progress_pct ?? 0} testId="home-rank-progress" />
+          </div>
+        </>}
       </Panel>
 
       <Panel className="mt-5 animate-rise" testId="home-unlocked-skills">

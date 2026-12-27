@@ -42,6 +42,12 @@ def set_adventures_visibility(request):
     return AppConfig(**catalogue.get_config())
 
 
+@endpoint("PUT", access="admin", body=ShopVisibilityIn, response=AppConfig)
+def set_rewards_visibility(request):
+    catalogue.set_config(rewards_visible=request.payload.visible)
+    return AppConfig(**catalogue.get_config())
+
+
 urlpatterns = [
     api_path("config", get_config),
     api_path("milestones", list_milestones),
@@ -49,4 +55,5 @@ urlpatterns = [
     api_path("skills/<str:slug>", get_skill),
     api_path("admin/config/shop-visibility", set_shop_visibility),
     api_path("admin/config/adventures-visibility", set_adventures_visibility),
+    api_path("admin/config/rewards-visibility", set_rewards_visibility),
 ]

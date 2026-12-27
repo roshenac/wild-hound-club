@@ -28,7 +28,7 @@ function AuthLayout({ children }: { children: React.ReactNode }) {
       <div className="relative z-10 flex items-center gap-3"><BrandMark className="ring-1 ring-cream/20" /><span className="font-heading text-xl">Wild Hound Club</span></div>
       <div className="relative z-10 max-w-md"><img src="/api/brand/logo-512.png" alt="Wild Hound Club" className="mb-6 size-20 rounded-xl shadow-lg ring-1 ring-cream/15" data-testid="auth-hero-logo" />
         <h1 className="text-4xl leading-tight font-semibold">Train for the trail, one skill at a time.</h1>
-        <p className="mt-4 text-cream/80">Fourteen structured skills, four levels each, practice logs and trail rewards for every dog in your pack.</p>
+        <p className="mt-4 text-cream/80">Fourteen structured skills, four levels each, and practice logs for every dog in your pack.</p>
       </div>
     </aside>
     <main className="flex flex-col items-center justify-center gap-6 px-4 py-10">

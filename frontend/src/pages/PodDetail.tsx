@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { DogAvatar } from "@/components/DogAvatar";
+import { MembershipRequired } from "@/components/MembershipRequired";
 import { EmptyState, Panel, ProgressBar } from "@/components/ui-kit";
 import { apiBlob, apiDelete, apiGet, apiPatch, apiPost, apiUpload, errorMessage } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
@@ -394,7 +395,9 @@ export default function PodDetail() {
   const { podId } = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { data: pod, isError, isLoading } = useQuery({ queryKey: ["pod", podId], queryFn: () => apiGet<Pod>(`/pods/${podId}`) });
+  const { data: me } = useMe();
+  const hasAccess = me?.membership_status === "active" || me?.role === "admin";
+  const { data: pod, isError, isLoading } = useQuery({ queryKey: ["pod", podId], queryFn: () => apiGet<Pod>(`/pods/${podId}`), enabled: hasAccess });
   const share = useMutation({
     mutationFn: (v: boolean) => apiPatch(`/pods/${podId}/me`, { share_progress: v }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["pod", podId] }),
@@ -417,6 +420,7 @@ export default function PodDetail() {
       <Link to="/connect" className="mb-4 inline-flex items-center gap-1.5 text-sm text-sage hover:text-forest" data-testid="pod-back-link">
         <ArrowLeft className="size-4" /> Training Pods
       </Link>
+      {!hasAccess ? <MembershipRequired feature="Training Pods" /> : <>
       {isLoading && <div className="h-40 animate-pulse rounded-[14px] bg-cream/60" />}
       {isError && <EmptyState testId="pod-not-found">This pod couldn't be found, or you're not a member.</EmptyState>}
       {pod && (
@@ -534,6 +538,7 @@ export default function PodDetail() {
           </Dialog>
         </>
       )}
+      </>}
     </div>
   );
 }

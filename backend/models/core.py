@@ -136,6 +136,7 @@ class AppConfig(BaseModel):
     reward_delivery_note: str = ""
     shop_visible: bool = False
     adventures_visible: bool = False
+    rewards_visible: bool = False
 
 
 class ShopVisibilityIn(BaseModel):

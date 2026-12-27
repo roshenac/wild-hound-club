@@ -42,7 +42,7 @@ export function BadgeShelf({ dog }: { dog: Dog }) {
             </span>
           ))}
           {earned.length > shown.length && <span className="text-xs font-semibold text-sage">+{earned.length - shown.length}</span>}
-          <Link to="/rewards" className="ml-auto text-xs font-semibold text-forest hover:underline" data-testid={`dog-badges-link-${dog.id}`}>See all</Link>
+          <Link to="/progress/passport" className="ml-auto text-xs font-semibold text-forest hover:underline" data-testid={`dog-badges-link-${dog.id}`}>View passport</Link>
         </div>
       )}
     </div>

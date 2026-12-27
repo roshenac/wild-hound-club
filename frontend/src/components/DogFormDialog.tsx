@@ -88,7 +88,7 @@ export function DogFormDialog({ open, onOpenChange, dog }: { open: boolean; onOp
       <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-md" data-testid="dog-form-dialog">
         <DialogHeader>
           <DialogTitle className="font-heading text-xl text-forest">{dog ? `Edit ${dog.name}` : "Add a dog"}</DialogTitle>
-          <DialogDescription>Each dog keeps its own skills, practice history and Adventure Passport. Your trail points and milestone rewards are shared across your dogs.</DialogDescription>
+              <DialogDescription>Each dog keeps its own skills, practice history and Adventure Passport.</DialogDescription>
         </DialogHeader>
         <form
           className="grid gap-4"

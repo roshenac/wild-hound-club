@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, ChevronDown, Lock, Star } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { EmptyState, PageHeader } from "@/components/ui-kit";
 import { DogAvatar } from "@/components/DogAvatar";
 import { apiGet, apiPut, errorMessage } from "@/lib/api";
@@ -60,7 +60,9 @@ export default function Skills() {
               <ChevronDown className="size-4 shrink-0 text-sage" aria-hidden />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuLabel>Choose a dog</DropdownMenuLabel>
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Choose a dog</DropdownMenuLabel>
+              </DropdownMenuGroup>
               {dogs.map((dog) => (
                 <DropdownMenuItem key={dog.id} onClick={() => setActiveDogId(dog.id)} data-testid={`skills-dog-option-${dog.id}`}>
                   <DogAvatar dog={dog} className="size-6" />
@@ -133,7 +135,7 @@ export default function Skills() {
                   >
                     {pay.isPending && pay.variables?.kind === "skill_unlock" && pay.variables.skill_slug === s.slug
                       ? "Opening checkout…"
-                      : `Unlock for ${gbp(cfg?.skill_unlock_price_gbp)} (+${cfg?.unlock_skill_points ?? 10} pts)`}
+                      : `Unlock for ${gbp(cfg?.skill_unlock_price_gbp)}${cfg?.rewards_visible ? ` (+${cfg.unlock_skill_points ?? 10} pts)` : ""}`}
                   </Button>
                   <AdminFreeButton label="unlock free" disabled={pay.isPending} onClick={() => pay.mutate({ kind: "skill_unlock", skill_slug: s.slug, admin_free: true })}
                     testId={`skill-admin-free-unlock-${s.slug}`} />

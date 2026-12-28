@@ -4,9 +4,9 @@ The Xcode project is `WildHoundClub.xcodeproj`. It opens the Wild Hound website 
 
 ## App Store Connect
 
-1. Register the bundle identifier `club.wildhoundclub.ios` in the Wild Hound Apple Developer account and create an iOS app record with that exact identifier.
-2. Create an auto-renewable subscription with product ID `club.wildhoundclub.membership.monthly`, in a subscription group, priced at £15 per month. Configure the name, description, review screenshot, and localization in App Store Connect.
-3. Complete the paid-app agreement, tax and banking information, and the subscription review metadata.
+1. The bundle identifier `club.wildhoundclub.ios` and app record are registered. The App Store Connect Apple App ID is `6852920442`.
+2. The auto-renewable subscription is created in the `Wild Hound Club Membership` group. Product ID: `club.wildhoundclub.membership.monthly`; duration: one month; UK price: £15.00. Apple’s calculated prices are configured for all 175 storefronts. The English (U.K.) display name is `Wild Hound Club` and the description is `Monthly club membership`.
+3. The Paid Apps Agreement, tax forms, and UK bank account are active. Subscription and app review metadata still need completion before submission.
 4. Set the app’s server notifications URL to `https://wildhound.club/api/payments/apple/notifications` for both production and sandbox.
 5. Configure Xcode signing for the registered app identifier and the Apple Developer team. The current Xcode project uses a placeholder automatic-signing team selection.
 

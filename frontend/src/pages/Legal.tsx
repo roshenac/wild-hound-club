@@ -2,7 +2,7 @@ import { Link, useParams } from "react-router-dom";
 import { BrandMark } from "@/components/BrandMark";
 
 // DRAFT legal wording — the club owner must review it (ideally with a solicitor) and fill in the [placeholders].
-export const TERMS_VERSION = "2026-12-27.1";
+export const TERMS_VERSION = "2026-12-28.1";
 const BIZ = "Wild Hound Club";
 const EMAIL = "wildhoundclub@hotmail.com";
 const ADDRESS = "1A Roberton Mains, Dolphinton, EH46 7AB";
@@ -50,7 +50,7 @@ const DOCS: Record<string, Doc> = {
     intro: `These terms apply when you use the ${BIZ} app, buy a membership, book an event or place an order in our shop.`,
     sections: [
       ["Business details", <>{BIZ}, {ADDRESS}. Email <a className="underline" href={`mailto:${EMAIL}`}>{EMAIL}</a>.</>],
-      ["Membership", <>Membership costs £15 per month and renews automatically until you cancel. Cancel website memberships in My Account or iPhone memberships in your Apple account settings. It unlocks every training skill for all your dogs and free places on hill walks. Skills you unlock stay unlocked even if your membership later ends. Individual skill unlocks are a one-off £4.99 per dog.</>],
+      ["Membership", <>Membership costs £15 per month and renews automatically until you cancel. Cancel website memberships in My Account or iPhone memberships in your Apple account settings. It unlocks every training skill for all your dogs and free places on hill walks. Skills you unlock stay unlocked even if your membership later ends. Individual skill unlocks are a one-off £0.99 per dog.</>],
       ["Cancelling membership", <>
         Cancel through the service where you joined: use Manage or cancel membership in My Account for website billing, or your Apple account subscription settings for iPhone billing. You keep access until the end of the paid period.
         To exercise your cooling-off right, tell us within 14 days after agreeing to the membership. If you asked for immediate access,

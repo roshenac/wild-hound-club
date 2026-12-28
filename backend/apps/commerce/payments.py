@@ -33,13 +33,13 @@ CATALOG = [
     {"catalog_id": "whc_membership", "name": "Wild Hound Club Membership", "tax_code": "txcd_10103001",
      "prices": [{"lookup_key": "whc_membership_monthly", "amount": 1500, "currency": CURRENCY, "interval": "month"}]},
     {"catalog_id": "whc_skill_unlock", "name": "Wild Hound Skill Unlock", "tax_code": "txcd_10302000",
-     "prices": [{"lookup_key": "whc_skill_unlock", "amount": 499, "currency": CURRENCY}]},
+     "prices": [{"lookup_key": "whc_skill_unlock", "amount": 99, "currency": CURRENCY}]},
 ]
 LOOKUP = {"membership": "whc_membership_monthly", "skill_unlock": "whc_skill_unlock"}
-PRICE_PENCE = {"membership": 1500, "skill_unlock": 499}
+PRICE_PENCE = {"membership": 1500, "skill_unlock": 99}
 MEMBERSHIP_STATUS = {"active": "active", "trialing": "active", "past_due": "past_due", "unpaid": "past_due",
                      "canceled": "cancelled", "incomplete_expired": "expired", "paused": "cancelled"}
-TERMS_VERSION = "2026-12-27.1"
+TERMS_VERSION = "2026-12-28.1"
 IMMEDIATE = {
     "membership": "I request immediate membership access during the 14-day cancellation period. If I cancel during that period, I may owe a proportionate amount for services provided.",
     "skill_unlock": "I consent to immediate supply of this digital skill and acknowledge that I lose my 14-day right to cancel once supply begins.",

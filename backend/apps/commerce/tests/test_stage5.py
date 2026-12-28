@@ -41,7 +41,7 @@ def test_terms_version_matches_react():
 
 
 def paid_tx(sid, uid, **kw):
-    payments.tx_create({"session_id": sid, "user_id": uid, "amount_cents": 499, "currency": "gbp", "status": "initiated",
+    payments.tx_create({"session_id": sid, "user_id": uid, "amount_cents": 99, "currency": "gbp", "status": "initiated",
                         "payment_status": "pending", "fulfilled": False, **kw})
 
 
@@ -51,7 +51,7 @@ def test_unlock_is_handed_over_exactly_once_even_when_concurrent(client):
     signin(client, "user_member")
     dog = new_dog(client, "user_member")
     paid_tx("cs_test_1", "user_member", kind="skill_unlock", dog_id=dog["id"], skill_slug="reliable-recalls", description="x")
-    s = {"id": "cs_test_1", "payment_status": "paid", "amount_total": 499, "payment_intent": "pi_1"}
+    s = {"id": "cs_test_1", "payment_status": "paid", "amount_total": 99, "payment_intent": "pi_1"}
     results = []
     threads = [Thread(target=lambda: results.append(payments.mark_paid(s))) for _ in range(4)]
     [t.start() for t in threads]
@@ -61,7 +61,7 @@ def test_unlock_is_handed_over_exactly_once_even_when_concurrent(client):
     assert SkillUnlock.objects.filter(dog_id=dog["id"], skill_slug_id="reliable-recalls").count() == 1
     assert PointsEntry.objects.filter(source_key=f"unlock:{dog['id']}:reliable-recalls").count() == 1
     tx = PaymentTransaction.objects.get(session_id="cs_test_1")
-    assert (tx.fulfilled, tx.status, tx.amount_paid_cents, tx.stripe_payment_intent_id) == (True, "completed", 499, "pi_1")
+    assert (tx.fulfilled, tx.status, tx.amount_paid_cents, tx.stripe_payment_intent_id) == (True, "completed", 99, "pi_1")
 
 
 def test_failed_hand_over_is_recorded_and_retried(client, monkeypatch):

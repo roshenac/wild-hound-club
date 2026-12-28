@@ -51,7 +51,7 @@ MILESTONES = [
 CONFIG = {
     "key": "main",
     "membership_price_gbp": 15.0,
-    "skill_unlock_price_gbp": 4.99,
+    "skill_unlock_price_gbp": 0.99,
     "walk_price_gbp": 25.0,
     "assessment_price_gbp": 40.0,
     "unlock_skill_points": 10,

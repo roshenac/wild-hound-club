@@ -2,7 +2,7 @@ import { Link, useParams } from "react-router-dom";
 import { BrandMark } from "@/components/BrandMark";
 
 // DRAFT legal wording — the club owner must review it (ideally with a solicitor) and fill in the [placeholders].
-export const TERMS_VERSION = "2026-12-23.1";
+export const TERMS_VERSION = "2026-12-27.1";
 const BIZ = "Wild Hound Club";
 const EMAIL = "wildhoundclub@hotmail.com";
 const ADDRESS = "1A Roberton Mains, Dolphinton, EH46 7AB";

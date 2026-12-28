@@ -15,9 +15,10 @@ def purchase(settings, monkeypatch, enabled=True, kind="membership"):
     settings.RECEIPTS_ENABLED = enabled
     settings.DEFAULT_FROM_EMAIL = "billing@example.org"
     monkeypatch.setattr(payments, "fulfil", lambda *_: None)
+    amount = payments.PRICE_PENCE.get(kind, 3500)
     payments.tx_create(dict(user_id="user_member", kind=kind, meta={"acceptance": payments.acceptance("booking" if kind == "walk" else kind)},
-                            session_id="cs_private", amount_cents=3500))
-    return {"id": "cs_private", "amount_total": 3500, "payment_status": "paid"}
+                            session_id="cs_private", amount_cents=amount))
+    return {"id": "cs_private", "amount_total": amount, "payment_status": "paid"}
 
 
 @pytest.mark.parametrize("kind", ["membership", "skill_unlock", "shop", "booking"])
@@ -31,7 +32,8 @@ def test_automatic_receipt(settings, monkeypatch, kind):
     assert receipts.deliver_batch()["sent"] == 0
     assert len(mail.outbox) == 1
     message = mail.outbox[0]
-    assert message.to == [MEMBER] and "£15.00" in message.body and "cs_private" not in message.body
+    expected = {"membership": "£15.00", "skill_unlock": "£4.99", "shop": "£35.00", "booking": "£35.00"}
+    assert message.to == [MEMBER] and f"Paid {expected[kind]}" in message.body and "cs_private" not in message.body
     assert payments.PURCHASE_TERMS[kind] in message.body
     if kind in payments.IMMEDIATE:
         assert payments.IMMEDIATE[kind] in message.body

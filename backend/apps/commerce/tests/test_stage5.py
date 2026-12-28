@@ -191,24 +191,46 @@ def test_checkout_requires_specific_consent(client, kind, field, monkeypatch):
     body[field] = True
     assert client.post(path, {**body, "origin_url": "http://testserver:9090"}, content_type=J, **cookie).status_code == 400
     monkeypatch.setenv("STRIPE_SECRET_KEY", "test-only")
-    price = NS(product=NS(name=payments.CATALOG[0 if kind == "membership" else 1]["name"]),
-               currency="gbp", unit_amount=1, id="price",
-               recurring=NS(interval="month", interval_count=1) if kind == "membership" else None)
-    monkeypatch.setattr(payments.stripe.Price, "list", lambda **kw: NS(data=[price]))
-    monkeypatch.setattr(payments, "create_session", lambda *args: NS(id="receipt", url="https://example.org/pay"))
-    assert client.post(path, body, content_type=J, **cookie).status_code == 503
-    price.unit_amount = payments.PRICE_PENCE[kind]
-    if kind == "skill_unlock":
+    sessions = []
+
+    def capture_session(kwargs, tax_mode):
+        sessions.append(kwargs)
+        return NS(id="receipt", url="https://example.org/pay")
+
+    monkeypatch.setattr(payments, "create_session", capture_session)
+    if kind == "membership":
+        def unexpected_lookup(**kwargs):
+            pytest.fail("Membership checkout must use inline recurring pricing")
+        monkeypatch.setattr(payments.stripe.Price, "list", unexpected_lookup)
+    else:
+        price = NS(product=NS(name=payments.CATALOG[1]["name"]), currency="gbp",
+                   unit_amount=1, id="price", recurring=None)
+        monkeypatch.setattr(payments.stripe.Price, "list", lambda **kw: NS(data=[price]))
+        assert client.post(path, body, content_type=J, **cookie).status_code == 503
+        assert not sessions and not PaymentTransaction.objects.exists()
+        price.unit_amount = payments.PRICE_PENCE[kind]
         seed_all()
         body.update(dog_id=new_dog(client, "user_member")["id"], skill_slug="reliable-recalls")
     assert client.post(path, body, content_type=J, **cookie).status_code == 200
     payment = PaymentTransaction.objects.get(session_id="receipt")
+    assert len(sessions) == 1
+    assert payment.amount_cents == payments.PRICE_PENCE[kind]
+    if kind == "membership":
+        assert sessions[0]["mode"] == "subscription"
+        item, = sessions[0]["line_items"]
+        assert item["quantity"] == 1
+        inline = item["price_data"]
+        assert inline["currency"] == "gbp" and inline["unit_amount"] == payment.amount_cents == 1500
+        assert inline["recurring"] == {"interval": "month"}
+        assert inline["product_data"]["name"] == payments.CATALOG[0]["name"]
+    else:
+        assert sessions[0]["line_items"] == [{"price": price.id, "quantity": 1}]
     assert payment.meta["acceptance"]["request"] == payments.IMMEDIATE[kind]
     assert payment.meta["acceptance"]["terms_version"] == payments.TERMS_VERSION
     url = "/api/payments/confirmations"
     assert client.get(url, **cookie).status_code == 404
     PaymentTransaction.objects.filter(pk=payment.pk).update(payment_status="paid", paid_at=NOW,
-        amount_paid_cents=price.unit_amount, fulfilled=True)
+        amount_paid_cents=payment.amount_cents, fulfilled=True)
     response = client.get(url, **cookie)
     assert response.status_code == 200 and payments.IMMEDIATE[kind] in response.content.decode()
     assert client.get(url, **H("user_other")).status_code == 404

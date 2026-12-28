@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DogAvatar } from "@/components/DogAvatar";
+import { PhotoCropDialog } from "@/components/PhotoCropDialog";
 import { apiPost, apiPut, apiUpload, errorMessage } from "@/lib/api";
 import { useActiveDog } from "@/lib/hooks";
 import type { Dog, DogIn } from "@/lib/types";
@@ -24,6 +25,8 @@ export function DogFormDialog({ open, onOpenChange, dog }: { open: boolean; onOp
   const [breed, setBreed] = useState(dog?.breed ?? "");
   const [dob, setDob] = useState(dog?.date_of_birth ?? "");
   const [file, setFile] = useState<File | null>(null);
+  const [cropFile, setCropFile] = useState<File | null>(null);
+  const [cropOpen, setCropOpen] = useState(false);
   const [photoVersion, setPhotoVersion] = useState(0);
   const EMPTY_H: Required<MedicalCardIn> = { microchip: "", owner_phone: "", insurer: "", policy_no: "", allergies: "", medication: "", conditions: "", vet_name: "", vet_phone: "" };
   const [health, setHealth] = useState<Required<MedicalCardIn>>(EMPTY_H);
@@ -80,10 +83,14 @@ export function DogFormDialog({ open, onOpenChange, dog }: { open: boolean; onOp
       toast.error("That photo is too large. Please choose one under 30 MB.");
       return;
     }
-    setFile(f);
+    if (f) {
+      setCropFile(f);
+      setCropOpen(true);
+    }
   };
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-md" data-testid="dog-form-dialog">
         <DialogHeader>
@@ -110,7 +117,7 @@ export function DogFormDialog({ open, onOpenChange, dog }: { open: boolean; onOp
                 type="file"
                 accept="image/*"
                 data-testid="dog-form-photo-input"
-                onChange={(e) => onFile(e.target.files?.[0] ?? null)}
+                onChange={(e) => { onFile(e.target.files?.[0] ?? null); e.target.value = ""; }}
               />
             </div>
           </div>
@@ -165,5 +172,9 @@ export function DogFormDialog({ open, onOpenChange, dog }: { open: boolean; onOp
         </form>
       </DialogContent>
     </Dialog>
+      <PhotoCropDialog file={cropFile} open={cropOpen} title="dog photo"
+        onCancel={() => { setCropOpen(false); setCropFile(null); }}
+        onCrop={(cropped) => { setFile(cropped); setCropOpen(false); setCropFile(null); }} />
+    </>
   );
 }

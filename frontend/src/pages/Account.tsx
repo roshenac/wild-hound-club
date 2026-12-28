@@ -22,10 +22,13 @@ import type { Profile, ProfileUpdate } from "@/lib/types";
 import { MY_PHOTO_KEY, MyAvatar } from "@/components/MyAvatar";
 import { compress } from "@/lib/image";
 import { apiDelete, apiUpload } from "@/lib/api";
+import { PhotoCropDialog } from "@/components/PhotoCropDialog";
 
 function ProfilePhotoPanel() {
   const qc = useQueryClient();
   const { data: me } = useMe();
+  const [cropFile, setCropFile] = useState<File | null>(null);
+  const [cropOpen, setCropOpen] = useState(false);
   const done = async (p: Profile) => {
     qc.setQueryData(["me"], p);
     await qc.invalidateQueries({ queryKey: ["me"] });
@@ -46,6 +49,7 @@ function ProfilePhotoPanel() {
     onError: (e) => toast.error(errorMessage(e)),
   });
   return (
+    <>
     <Panel title="Profile photo" testId="account-photo-panel">
       <div className="flex flex-wrap items-center gap-4">
         <MyAvatar className="size-20 text-xl" />
@@ -55,7 +59,7 @@ function ProfilePhotoPanel() {
             <label className={buttonVariants({ size: "sm", className: "cursor-pointer" })} data-testid="account-photo-upload-label">
               {upload.isPending ? "Uploading…" : me?.has_photo ? "Change photo" : "Add photo"}
               <input type="file" accept="image/*" className="sr-only" disabled={upload.isPending} data-testid="account-photo-input"
-                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) upload.mutate(f); }} />
+                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) { setCropFile(f); setCropOpen(true); } }} />
             </label>
             {me?.has_photo && (
               <Button size="sm" variant="ghost" disabled={remove.isPending} onClick={() => remove.mutate()} data-testid="account-photo-remove-button">Remove</Button>
@@ -64,6 +68,10 @@ function ProfilePhotoPanel() {
         </div>
       </div>
     </Panel>
+    <PhotoCropDialog file={cropFile} open={cropOpen} title="profile photo"
+      onCancel={() => { setCropOpen(false); setCropFile(null); }}
+      onCrop={(cropped) => { setCropOpen(false); setCropFile(null); upload.mutate(cropped); }} />
+    </>
   );
 }
 

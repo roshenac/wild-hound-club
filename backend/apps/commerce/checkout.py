@@ -60,9 +60,11 @@ def admin_end_membership(request):
     """Admins can switch off a membership they gave themselves (no Stripe subscription) to see the non-member view."""
     me = request.member
     require_admin_free(me, True)
-    if me.get("stripe_subscription_id") and me.get("membership_status") in ("active", "past_due"):
-        raise ApiError(409, "This membership is a real Stripe subscription. Cancel it from Manage membership.")
-    User.objects.filter(user_id=me["user_id"]).update(membership_status="cancelled", membership_renews_at=None)
+    if (me.get("membership_status") in ("active", "past_due")
+            and me.get("membership_provider") in ("stripe", "apple")):
+        raise ApiError(409, "This is a paid membership. Cancel it with the service that bills you.")
+    User.objects.filter(user_id=me["user_id"]).update(membership_status="cancelled", membership_renews_at=None,
+                                                       membership_provider="admin")
 
 
 def _passed_all_previous(dog_id: str, skills: list[dict], skill: dict) -> bool:

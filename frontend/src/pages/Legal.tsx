@@ -23,7 +23,7 @@ const DOCS: Record<string, Doc> = {
         <li><b>Dog health and behaviour notes</b> — temperament, behaviour notes, allergies, medication, conditions, microchip and insurance details you choose to add.</li>
         <li><b>Safety information</b> — emergency plan details (vet, emergency contact name and phone number, routes, parking, grid references, expected return time).</li>
         <li><b>Location</b> — your postcode for pack matching (only the area, e.g. BB7, is shown to your pack) and, only when you tap "use my location", your device's coordinates.</li>
-        <li><b>Bookings, orders and payments</b> — what you book or buy, delivery address and payment status. Card details are handled by Stripe; we never see or store your full card number.</li>
+        <li><b>Bookings, orders and payments</b> — what you book or buy, delivery address and payment status. Card details are handled by Stripe or Apple; we never see or store your full card number.</li>
         <li><b>Community content</b> — pack and pod messages, photos and reports.</li>
       </ul>],
       ["Why we use it (lawful basis)", <ul>
@@ -34,7 +34,7 @@ const DOCS: Record<string, Doc> = {
       </ul>],
       ["Who we share it with", <ul>
         <li>Your pack or pod sees your first name, area, dogs and anything you choose to share (behaviour details only if you opt in).</li>
-        <li>Service providers used by the club: hosting and database, payments (Stripe), and a weather service (which receives walk locations, not your identity). We use Authentik for sign-in. Email delivery providers, including DuoCircle when configured, process email addresses and message content.</li>
+        <li>Service providers used by the club: hosting and database, payments (Stripe and Apple), and a weather service (which receives walk locations, not your identity). We use Authentik for sign-in. Email delivery providers, including DuoCircle when configured, process email addresses and message content.</li>
         <li>We never sell your data or use it for third-party advertising.</li>
       </ul>],
       ["Registration and deletion", <>We normally remove pending requests after 90 days and declined requests 90 days after review. Requests linked to invitations may take longer. We keep approved registrations to authorise sign-in. Deleting a member account also removes its registration and, for new deletion requests, its dedicated Wild Hound sign-in. Protected or shared sign-ins require separate review. Copies may remain in restricted backups until they are replaced.</>],
@@ -50,9 +50,9 @@ const DOCS: Record<string, Doc> = {
     intro: `These terms apply when you use the ${BIZ} app, buy a membership, book an event or place an order in our shop.`,
     sections: [
       ["Business details", <>{BIZ}, {ADDRESS}. Email <a className="underline" href={`mailto:${EMAIL}`}>{EMAIL}</a>.</>],
-      ["Membership", <>Membership costs £15 per month and renews automatically until you cancel from My Account. It unlocks every training skill for all your dogs and free places on hill walks. Skills you unlock stay unlocked even if your membership later ends. Individual skill unlocks are a one-off £4.99 per dog.</>],
+      ["Membership", <>Membership costs £15 per month and renews automatically until you cancel. Cancel website memberships in My Account or iPhone memberships in your Apple account settings. It unlocks every training skill for all your dogs and free places on hill walks. Skills you unlock stay unlocked even if your membership later ends. Individual skill unlocks are a one-off £4.99 per dog.</>],
       ["Cancelling membership", <>
-        Use Manage or cancel membership in My Account to stop automatic renewal. You keep access until the end of the paid period.
+        Cancel through the service where you joined: use Manage or cancel membership in My Account for website billing, or your Apple account subscription settings for iPhone billing. You keep access until the end of the paid period.
         To exercise your cooling-off right, tell us within 14 days after agreeing to the membership. If you asked for immediate access,
         we may deduct a proportionate amount for services already provided. Cancelling renewal alone does not request a cooling-off refund.
       </>],

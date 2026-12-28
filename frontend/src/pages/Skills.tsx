@@ -9,7 +9,8 @@ import { EmptyState, PageHeader } from "@/components/ui-kit";
 import { DogAvatar } from "@/components/DogAvatar";
 import { apiGet, apiPut, errorMessage } from "@/lib/api";
 import { startCheckout } from "@/lib/payments";
-import { gbp, useActiveDog, useConfig } from "@/lib/hooks";
+import { purchaseAppleMembership, isAppleApp } from "@/lib/appleStore";
+import { gbp, useActiveDog, useConfig, useMe } from "@/lib/hooks";
 import type { SkillCard } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -23,6 +24,8 @@ const STATUS_LABEL: Record<SkillCard["status"], string> = {
 export default function Skills() {
   const { activeDog, dogs, setActiveDogId } = useActiveDog();
   const { data: cfg } = useConfig();
+  const { data: me } = useMe();
+  const appleApp = isAppleApp();
   const { data: skills, isError } = useQuery({
     queryKey: ["dog-skills", activeDog?.id],
     queryFn: () => apiGet<SkillCard[]>(`/dogs/${activeDog!.id}/skills`),
@@ -34,6 +37,17 @@ export default function Skills() {
     onError: (e) => toast.error(errorMessage(e)),
   });
   const qc = useQueryClient();
+  const joinApple = useMutation({
+    mutationFn: purchaseAppleMembership,
+    onSuccess: async (result) => {
+      if (result === "purchased") {
+        await qc.invalidateQueries({ queryKey: ["me"] });
+        await qc.invalidateQueries({ queryKey: ["dog-skills"] });
+        toast.success("Membership is active. Skills are unlocked for your dogs.");
+      } else if (result === "pending") toast.message("Apple is still approving the purchase");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
   const key = ["dog-skills", activeDog?.id];
   const fav = useMutation({
     mutationFn: (v: { slug: string; favourite: boolean }) => apiPut<void>(`/skills/${v.slug}/favourite`, { favourite: v.favourite }),
@@ -127,16 +141,22 @@ export default function Skills() {
                   </>
                 ) : (
                   <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    disabled={pay.isPending}
-                    onClick={() => pay.mutate({ kind: "skill_unlock", skill_slug: s.slug })}
-                    data-testid={`skill-unlock-${s.slug}`}
-                  >
-                    {pay.isPending && pay.variables?.kind === "skill_unlock" && pay.variables.skill_slug === s.slug
-                      ? "Opening checkout…"
-                      : `Unlock for ${gbp(cfg?.skill_unlock_price_gbp)}${cfg?.rewards_visible ? ` (+${cfg.unlock_skill_points ?? 10} pts)` : ""}`}
-                  </Button>
+                  {appleApp && me?.membership_status !== "active" ? (
+                    <Button variant="outline" disabled={joinApple.isPending} onClick={() => joinApple.mutate()} data-testid={`skill-join-membership-${s.slug}`}>
+                      {joinApple.isPending ? "Opening Apple purchase…" : "Join for £15/month to unlock skills"}
+                    </Button>
+                  ) : !appleApp ? (
+                    <Button
+                      variant="outline"
+                      disabled={pay.isPending}
+                      onClick={() => pay.mutate({ kind: "skill_unlock", skill_slug: s.slug })}
+                      data-testid={`skill-unlock-${s.slug}`}
+                    >
+                      {pay.isPending && pay.variables?.kind === "skill_unlock" && pay.variables.skill_slug === s.slug
+                        ? "Opening checkout…"
+                        : `Unlock for ${gbp(cfg?.skill_unlock_price_gbp)}${cfg?.rewards_visible ? ` (+${cfg.unlock_skill_points ?? 10} pts)` : ""}`}
+                    </Button>
+                  ) : null}
                   <AdminFreeButton label="unlock free" disabled={pay.isPending} onClick={() => pay.mutate({ kind: "skill_unlock", skill_slug: s.slug, admin_free: true })}
                     testId={`skill-admin-free-unlock-${s.slug}`} />
                   </div>

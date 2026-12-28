@@ -28,6 +28,7 @@ from apps.community.weather import urlpatterns as weather_urls
 from apps.commerce.shop import urlpatterns as shop_urls
 from apps.commerce.checkout import urlpatterns as checkout_urls
 from apps.commerce.payments import urlpatterns as payment_urls
+from apps.commerce.apple_iap import urlpatterns as apple_iap_urls
 from apps.commerce.bookings import urlpatterns as booking_urls
 from apps.community.pods import urlpatterns as pod_urls
 from apps.training.claims import urlpatterns as claim_urls
@@ -70,6 +71,7 @@ urlpatterns = [
     *shop_urls,
     *checkout_urls,
     *payment_urls,
+    *apple_iap_urls,
     *booking_urls,
     path("api/auth/csrf", local_auth.csrf),
     path("api/auth/session", local_auth.session),

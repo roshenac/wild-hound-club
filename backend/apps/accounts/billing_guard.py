@@ -1,5 +1,6 @@
 """Check every linked membership before removing access to the billing portal."""
 import stripe
+from django.utils import timezone
 
 from apps.core.api import ApiError
 from apps.data.models import PaymentTransaction
@@ -10,6 +11,9 @@ PENDING = "A membership checkout is still open or processing. Wait for it to exp
 
 
 def require_settled(member):
+    if (getattr(member, "membership_provider", "none") == "apple" and member.membership_status in ("active", "past_due")
+            and member.membership_renews_at and member.membership_renews_at > timezone.now()):
+        raise ApiError(409, "Cancel your Apple membership from iPhone Settings before deleting your account, then wait for it to end.")
     from apps.commerce.payments import stripe_ready
     subscriptions = set()
     if member.stripe_subscription_id:

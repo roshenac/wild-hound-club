@@ -16,6 +16,7 @@ import { apiBlob, apiPatch, apiPost, errorMessage } from "@/lib/api";
 import { OFFLINE_BOOT } from "@/lib/offline";
 import { gbp, useConfig, useMe } from "@/lib/hooks";
 import { openBillingPortal, startCheckout } from "@/lib/payments";
+import { isAppleApp, purchaseAppleMembership, restoreAppleMembership } from "@/lib/appleStore";
 import { endSession } from "@/lib/session";
 import type { Profile, ProfileUpdate } from "@/lib/types";
 import { MY_PHOTO_KEY, MyAvatar } from "@/components/MyAvatar";
@@ -166,7 +167,7 @@ export default function Account() {
                 <MembershipPerks className="mt-2" />
               </>
             )}
-            <MembershipActions status={me?.membership_status} />
+            <MembershipActions status={me?.membership_status} provider={me?.membership_provider ?? "none"} />
           </Panel>
 
           <Panel title="Security & privacy" testId="account-security-panel">
@@ -266,7 +267,7 @@ export function AccountSecurity() {
   );
 }
 
-function MembershipActions({ status }: { status: Profile["membership_status"] | undefined }) {
+function MembershipActions({ status, provider }: { status: Profile["membership_status"] | undefined; provider: Profile["membership_provider"] }) {
   const qc = useQueryClient();
   const join = useMutation({ mutationFn: (admin_free: boolean) => startCheckout({ kind: "membership", admin_free }), onError: (e) => toast.error(errorMessage(e)) });
   const end = useMutation({
@@ -275,22 +276,53 @@ function MembershipActions({ status }: { status: Profile["membership_status"] | 
     onError: (e) => toast.error(errorMessage(e)),
   });
   const manage = useMutation({ mutationFn: openBillingPortal, onError: (e) => toast.error(errorMessage(e)) });
+  const appleBuy = useMutation({
+    mutationFn: purchaseAppleMembership,
+    onSuccess: async (result) => {
+      if (result === "purchased") { await qc.invalidateQueries({ queryKey: ["me"] }); toast.success("Membership is active"); }
+      else if (result === "pending") toast.message("Apple is still approving the purchase");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const appleRestore = useMutation({
+    mutationFn: restoreAppleMembership,
+    onSuccess: async (restored) => {
+      if (restored) { await qc.invalidateQueries({ queryKey: ["me"] }); toast.success("Membership restored"); }
+      else toast.message("No Wild Hound membership was found on this Apple account");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
   if (!status) return null;
   if (status === "active" || status === "past_due")
     return (
       <div className="mt-3 grid gap-2">
         {status === "past_due" && <p className="text-sm text-brick">Your last payment didn't go through. Update your card to keep your membership.</p>}
-        <Button variant="outline" disabled={manage.isPending} onClick={() => manage.mutate()} data-testid="account-manage-membership-button">
-          {manage.isPending ? "Opening…" : "Manage or cancel membership"}
-        </Button>
+        {provider === "apple" ? (
+          <a className={buttonVariants({ variant: "outline" })} href="https://apps.apple.com/account/subscriptions" target="_blank" rel="noreferrer" data-testid="account-manage-apple-membership-button">Manage Apple subscription</a>
+        ) : (
+          <Button variant="outline" disabled={manage.isPending} onClick={() => manage.mutate()} data-testid="account-manage-membership-button">
+            {manage.isPending ? "Opening…" : "Manage or cancel membership"}
+          </Button>
+        )}
         <AdminFreeButton label="switch membership off" pending={end.isPending} onClick={() => end.mutate()} testId="account-admin-end-membership" className="w-fit" />
       </div>
     );
   return (
     <div className="mt-3 flex flex-wrap gap-2">
-      <Button disabled={join.isPending} onClick={() => join.mutate(false)} data-testid="account-join-membership-button">
-        {join.isPending && !join.variables ? "Opening secure checkout…" : "Become a member"}
-      </Button>
+      {isAppleApp() ? (
+        <>
+          <Button disabled={appleBuy.isPending} onClick={() => appleBuy.mutate()} data-testid="account-join-membership-button">
+            {appleBuy.isPending ? "Opening Apple purchase…" : "Join for £15 a month"}
+          </Button>
+          <Button variant="outline" disabled={appleRestore.isPending} onClick={() => appleRestore.mutate()} data-testid="account-restore-apple-membership-button">
+            {appleRestore.isPending ? "Checking Apple account…" : "Restore purchases"}
+          </Button>
+        </>
+      ) : (
+        <Button disabled={join.isPending} onClick={() => join.mutate(false)} data-testid="account-join-membership-button">
+          {join.isPending && !join.variables ? "Opening secure checkout…" : "Become a member"}
+        </Button>
+      )}
       <AdminFreeButton label="activate free" pending={join.isPending && join.variables} onClick={() => join.mutate(true)} testId="account-admin-free-membership" />
     </div>
   );

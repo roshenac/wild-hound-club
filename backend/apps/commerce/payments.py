@@ -239,7 +239,7 @@ def fulfil(tx: dict, s: dict) -> None:
             membership_status=MEMBERSHIP_STATUS.get(facts.get("status") or "active", "active"),
             membership_renews_at=facts.get("renews_at"), stripe_customer_id=s.get("customer"),
             stripe_subscription_id=s.get("subscription"), subscription_status=facts.get("status"),
-            membership_cancels_at_period_end=False)
+            membership_cancels_at_period_end=False, membership_provider="stripe")
         for dog in m.dogs_of(uid):
             grant_membership(dog)
         notify(uid, "Welcome to Wild Hound Club membership — every skill is now unlocked for your dogs.", "/skills")

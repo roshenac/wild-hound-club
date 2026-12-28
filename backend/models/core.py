@@ -22,6 +22,7 @@ class Profile(BaseModel):
     country: str = ""
     role: str
     membership_status: MembershipStatus = "none"
+    membership_provider: str = "none"
     membership_renews_at: Optional[UTCDateTime] = None
     created_at: Optional[UTCDateTime] = None
     deletion_requested_at: Optional[UTCDateTime] = None

@@ -12,6 +12,7 @@ export interface Profile {
   country: string;
   role: string;
   membership_status: MembershipStatus;
+  membership_provider: "none" | "stripe" | "apple" | "admin";
   membership_renews_at: string | null;
   created_at: string | null;
   deletion_requested_at: string | null;

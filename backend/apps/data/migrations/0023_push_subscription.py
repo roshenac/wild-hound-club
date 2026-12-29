@@ -19,7 +19,7 @@ class Migration(migrations.Migration):
                 ("endpoint", apps.data.private.PrivateTextField()),
                 ("keys", apps.data.private.PrivateTextField()),
                 ("created_at", models.DateTimeField(blank=True, db_default=apps.core.db.fields.DbSQL("now()"), default=timezone.now)),
-                ("user", models.ForeignKey(db_column="user_id", on_delete=apps.core.db.fields.DB_CASCADE, related_name="+", to="data.user")),
+                ("user", models.ForeignKey(db_column="user_id", db_index=False, on_delete=apps.core.db.fields.DB_CASCADE, related_name="+", to="data.user")),
             ],
             options={"db_table": "push_subscriptions"},
         ),

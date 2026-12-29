@@ -1,6 +1,7 @@
 import uuid
 from datetime import date, datetime, timezone
 from typing import Literal, Optional
+from urllib.parse import urlparse
 
 from typing import Annotated
 

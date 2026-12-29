@@ -137,7 +137,7 @@ def _checkout(request, me):
             kwargs["subscription_data"] = {"metadata": meta}
             kwargs["custom_text"] = {"submit": {"message": (
                 "Includes Find Your Pack: each month we match you with 2–5 nearby owners for pack walks and chat. "
-                "Plus every skill unlocked for all your dogs and free structured hill walks.")}}
+                "Plus every skill unlocked for all your dogs, free places on official Wild Hound walks and free community walks.")}}
         else:
             dog = m.get_dog(body.dog_id or "", owner_id=uid)
             if not dog:

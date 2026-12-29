@@ -39,7 +39,7 @@ LOOKUP = {"membership": "whc_membership_monthly", "skill_unlock": "whc_skill_unl
 PRICE_PENCE = {"membership": 1500, "skill_unlock": 99}
 MEMBERSHIP_STATUS = {"active": "active", "trialing": "active", "past_due": "past_due", "unpaid": "past_due",
                      "canceled": "cancelled", "incomplete_expired": "expired", "paused": "cancelled"}
-TERMS_VERSION = "2026-12-28.1"
+TERMS_VERSION = "2026-12-29.1"
 IMMEDIATE = {
     "membership": "I request immediate membership access during the 14-day cancellation period. If I cancel during that period, I may owe a proportionate amount for services provided.",
     "skill_unlock": "I consent to immediate supply of this digital skill and acknowledge that I lose my 14-day right to cancel once supply begins.",
@@ -250,7 +250,7 @@ def fulfil(tx: dict, s: dict) -> None:
             unlock(dog, skill["slug"], "purchase")
             award(dog, f"unlock:{dog['id']}:{skill['slug']}", int(get_config().get("unlock_skill_points", 10)), f"Unlocked {skill['name']}")
             notify(uid, f"{skill['name']} is now unlocked for {dog['name']}.", f"/skills/{skill['slug']}")
-    elif kind in ("walk", "assessment"):
+    elif kind in ("walk", "assessment", "workshop"):
         from apps.commerce.bookings import confirm_booking
         confirm_booking(kind, tx["booking_id"], s.get("payment_intent"))
     elif kind == "shop":
@@ -436,7 +436,7 @@ def mark_refund(payment_intent: Optional[str], state: str, refunded_pence: Optio
 def sync_refund(tx: dict, full: bool, refunded_pence: int) -> None:
     """Keep bookings and shop orders in step with refunds made in Stripe (dashboard or app). Idempotent."""
     kind, uid, amount = tx.get("kind"), tx["user_id"], f"£{refunded_pence / 100:.2f}"
-    if kind in ("walk", "assessment") and tx.get("booking_id"):
+    if kind in ("walk", "assessment", "workshop") and tx.get("booking_id"):
         b = EventBooking.objects.filter(id=tx["booking_id"], kind=kind).values("id", "status", "refunded").first()
         if not b or not full or b.get("refunded"):
             return

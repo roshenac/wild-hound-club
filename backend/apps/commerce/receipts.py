@@ -18,6 +18,7 @@ CONTRACTS = {
     "2026-12-23.1": Path(__file__).with_name("contracts") / "2026-12-23.1.txt",
     "2026-12-27.1": Path(__file__).with_name("contracts") / "2026-12-27.1.txt",
     "2026-12-28.1": Path(__file__).with_name("contracts") / "2026-12-28.1.txt",
+    "2026-12-29.1": Path(__file__).with_name("contracts") / "2026-12-29.1.txt",
 }
 DELAYS = (1, 5, 15, 60, 180, 360, 720)
 

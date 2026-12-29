@@ -33,7 +33,7 @@ export const SECTIONS = [
   {
     key: "explore", label: "Explore", icon: Mountain, to: "/booking",
     match: (p: string) => p.startsWith("/booking") || p.startsWith("/explore"),
-    tabs: [{ to: "/booking", label: "Walks", short: "Walks" }, { to: "/explore", label: "Adventures", end: true }, { to: "/explore/packing", label: "Packing List", short: "Packing" }],
+    tabs: [{ to: "/booking", label: "Events", short: "Events" }, { to: "/explore", label: "Adventures", end: true }, { to: "/explore/packing", label: "Packing List", short: "Packing" }],
   },
   {
     key: "progress", label: "Progress", icon: Award, to: "/rewards",

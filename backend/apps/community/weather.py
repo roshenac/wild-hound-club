@@ -155,7 +155,14 @@ def admin_geocode(request):
     return p.model_dump() if p else HttpResponse("null", content_type="application/json")
 
 
+@endpoint("GET", access="member", query=GeoQuery)
+def member_geocode(request):
+    p = geocode(request.params.q)
+    return p.model_dump() if p else HttpResponse("null", content_type="application/json")
+
+
 urlpatterns = [
     api_path("weather", weather),
     api_path("admin/geocode", admin_geocode),
+    api_path("events/geocode", member_geocode),
 ]

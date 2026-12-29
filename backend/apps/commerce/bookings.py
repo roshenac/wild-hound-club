@@ -15,18 +15,18 @@ from apps.commerce.checkout import check_origin, require_admin_free
 from apps.commerce.payments import acceptance, award, create_session, require_terms, stripe_ready, tx_create
 from apps.core.api import ApiError, api_path, endpoint, row
 from apps.core.notify import notify
-from apps.data.models import AssessmentWaitlistEntry, Event as EventRow, EventBooking, PointsEntry, Skill, User
+from apps.data.models import AssessmentWaitlistEntry, Event as EventRow, EventBooking, EventReport, PointsEntry, Skill, User
 from apps.training.catalogue import get_config, get_skill
 from apps.training.progress import award as raw_award, unlock
 from apps.training.stages import achieve, approve_in_person_assessment
 from models.bookings import (AssessmentWaitlistRow, AssessmentWaitlistStatus, AttendanceIn, BookIn, BookOut, Booking,
-                             CancelOut, Event, EventIn)
+                             CancelOut, Event, EventIn, EventReportIn, EventReportRow, EventReportStatusIn)
 
 logger = logging.getLogger(__name__)
-KINDS = ("walk", "assessment")
+KINDS = ("walk", "assessment", "workshop")
 HOLD = timedelta(minutes=35)          # Stripe sessions expire after 30 min
 REFUND_WINDOW = timedelta(hours=48)
-LABEL = {"walk": "hill walk", "assessment": "assessment day"}
+LABEL = {"walk": "walk", "assessment": "assessment", "workshop": "workshop"}
 EVENT_COLS = {f.column: f.attname for f in EventRow._meta.concrete_fields}
 BOOKING_COLS = {f.column: f.attname for f in EventBooking._meta.concrete_fields}
 
@@ -78,16 +78,22 @@ def hold_place(event_id: str, kind: str, dog_id: str, owner_id: str, booking_id:
         return "ok"
 
 
-def price_pence(kind: str) -> int:
+def price_pence(kind: str, ev: Optional[dict] = None) -> int:
+    if ev and ev.get("price_pence") is not None:
+        return int(ev["price_pence"])
     cfg = get_config()
-    return round(float(cfg.get("walk_price_gbp" if kind == "walk" else "assessment_price_gbp", 25 if kind == "walk" else 40)) * 100)
+    default = 10 if kind == "walk" else 40
+    config_key = "walk_price_gbp" if kind == "walk" else "assessment_price_gbp"
+    return round(float(cfg.get(config_key, default)) * 100)
 
 
 def event_out(ev: dict, me: Optional[dict] = None) -> Event:
     skill = get_skill(ev.get("skill_slug")) if ev.get("skill_slug") else None
     mine = list(EventBooking.objects.filter(live(), event_id=ev["id"], owner_id=me["user_id"]).values_list("dog_id", flat=True)) if me else []
-    return Event(**ev, skill_name=skill["name"] if skill else "", price_gbp=price_pence(ev["kind"]) / 100,
-                 member_free=ev["kind"] == "walk", spots_left=max(0, ev["capacity"] - taken(ev["id"])), booked_dog_ids=mine)
+    return Event(**ev, skill_name=skill["name"] if skill else "", price_gbp=price_pence(ev["kind"], ev) / 100,
+                 member_free=ev.get("source", "official") == "community" or (ev["kind"] == "walk" and ev.get("source", "official") == "official"),
+                 spots_left=max(0, ev["capacity"] - taken(ev["id"])), booked_dog_ids=mine,
+                 can_manage=bool(me and ev.get("source") == "community" and ev.get("created_by") == me["user_id"]))
 
 
 def event_or_404(event_id: str) -> dict:
@@ -198,8 +204,10 @@ def book(request, event_id: str):
     dog = m.get_dog(body.dog_id, owner_id=me["user_id"])
     if not dog:
         raise ApiError(404, "Dog not found")
-    free = admin_free or (ev["kind"] == "walk" and me.get("membership_status") == "active")
-    amount = 0 if free else price_pence(ev["kind"])
+    if ev.get("source") == "community" and me.get("membership_status") != "active":
+        raise ApiError(403, "An active membership is needed to join community walks")
+    free = admin_free or ev.get("source") == "community" or (ev["kind"] == "walk" and me.get("membership_status") == "active")
+    amount = 0 if free else price_pence(ev["kind"], ev)
     bid = str(uuid.uuid4())
     held = hold_place(event_id, ev["kind"], dog["id"], me["user_id"], bid, amount)
     if held == "duplicate":
@@ -257,6 +265,72 @@ def cancel_booking(request, kind: str, booking_id: str):
     else:
         msg = "Booking cancelled."
     return CancelOut(refunded=refunded, message=msg)
+
+
+def require_member_host(request) -> None:
+    if request.member.get("membership_status") != "active":
+        raise ApiError(403, "An active membership is needed to organise community walks")
+
+
+@endpoint("POST", access="member", body=EventIn, response=Event, status=201)
+def create_community_event(request):
+    require_member_host(request)
+    body = request.payload
+    if body.kind != "walk":
+        raise ApiError(422, "Members can create community walks")
+    if body.start_at <= now():
+        raise ApiError(422, "Choose a future date and time")
+    doc = {"id": str(uuid.uuid4()), **body.model_dump(exclude={"price_gbp"}), "kind": "walk", "source": "community",
+           "price_pence": 0, "skill_slug": None, "cancelled": False, "created_by": request.member["user_id"], "created_at": now()}
+    EventRow.objects.create(**{EVENT_COLS[k]: v for k, v in doc.items() if k in EVENT_COLS})
+    return event_out(doc, request.member)
+
+
+@endpoint("PUT", access="member", body=EventIn, response=Event)
+def update_community_event(request, event_id: str):
+    require_member_host(request)
+    ev = event_or_404(event_id)
+    if ev.get("source") != "community" or ev.get("created_by") != request.member["user_id"]:
+        raise ApiError(404, "Community walk not found")
+    body = request.payload
+    if body.kind != "walk" or body.start_at <= now():
+        raise ApiError(422, "Choose a future community walk date and time")
+    if body.capacity < taken(event_id):
+        raise ApiError(409, "Capacity can't be lower than the places already joined")
+    changes = {**body.model_dump(exclude={"price_gbp", "skill_slug"}), "price_pence": 0, "skill_slug": None}
+    EventRow.objects.filter(id=event_id).update(**{EVENT_COLS[k]: v for k, v in changes.items() if k in EVENT_COLS})
+    for booking in find_bookings(["confirmed"], event_id=event_id):
+        notify(booking["owner_id"], f"Details have changed for the community walk “{body.title}”. Please check the event before you travel.", "/booking")
+    return event_out({**ev, **changes}, request.member)
+
+
+@endpoint("POST", access="member", response=CancelOut)
+def cancel_community_event(request, event_id: str):
+    require_member_host(request)
+    ev = event_or_404(event_id)
+    if ev.get("source") != "community" or ev.get("created_by") != request.member["user_id"]:
+        raise ApiError(404, "Community walk not found")
+    if ev.get("cancelled"):
+        raise ApiError(409, "Already cancelled")
+    EventRow.objects.filter(id=event_id).update(cancelled=True, cancelled_at=now())
+    people = find_bookings(["confirmed"], event_id=event_id)
+    for booking in people:
+        cancel("walk", booking, refund=False, reason="event_cancelled")
+        notify(booking["owner_id"], f"The community walk “{ev['title']}” has been cancelled by its organiser.", "/booking")
+    return CancelOut(refunded=False, message=f"Walk cancelled. {len(people)} attendee(s) notified.")
+
+
+@endpoint("POST", access="member", body=EventReportIn, response=EventReportRow, status=201)
+def report_event(request, event_id: str):
+    ev = event_or_404(event_id)
+    if ev.get("cancelled"):
+        raise ApiError(409, "This event is no longer available to report")
+    report, created = EventReport.objects.get_or_create(event_id=event_id, reporter_id=request.member["user_id"], defaults={
+        "reason": request.payload.reason.strip(), "details": request.payload.details.strip()})
+    if not created:
+        raise ApiError(409, "You've already reported this event")
+    return EventReportRow(id=report.id, event_id=event_id, event_title=ev["title"], reporter_id=request.member["user_id"],
+                          reason=report.reason, details=report.details, created_at=report.created_at)
 
 
 # ---------- admin ----------
@@ -331,6 +405,23 @@ def admin_assessment_waitlist(request):
     return out
 
 
+@endpoint("GET", access="admin", response=list[EventReportRow])
+def admin_event_reports(request):
+    reports = EventReport.objects.filter(status="open").order_by("created_at")[:1000]
+    event_map = {str(event.id): event.title for event in EventRow.objects.filter(id__in=[report.event_id for report in reports])}
+    return [EventReportRow(id=report.id, event_id=report.event_id, event_title=event_map.get(str(report.event_id), "Event"),
+                           reporter_id=report.reporter_id, reason=report.reason, details=report.details, created_at=report.created_at)
+            for report in reports]
+
+
+@endpoint("PATCH", access="admin", body=EventReportStatusIn, status=204, bare_204=True)
+def dismiss_event_report(request, report_id: str):
+    if not m.is_uuid(report_id):
+        raise ApiError(404, "Event report not found")
+    if not EventReport.objects.filter(id=report_id, status="open").update(status=request.payload.status):
+        raise ApiError(404, "Event report not found")
+
+
 @endpoint("GET", access="admin", response=list[Event])
 def admin_events(request):
     return [event_out(row(x)) for x in EventRow.objects.filter(start_at__gte=now() - timedelta(days=60)).order_by("start_at")[:500]]
@@ -344,7 +435,9 @@ def create_event(request):
         if body.kind == "assessment" and body.skill_slug:
             Skill.objects.select_for_update().filter(slug=body.skill_slug).first()
         check_assessment_slot(body)
-        doc = {"id": str(uuid.uuid4()), **body.model_dump(), "skill_slug": body.skill_slug,
+        fields = body.model_dump(exclude={"price_gbp"})
+        doc = {"id": str(uuid.uuid4()), **fields, "price_pence": round(body.price_gbp * 100) if body.price_gbp is not None else None,
+               "source": "official", "skill_slug": body.skill_slug,
                "cancelled": False, "created_by": request.member["user_id"], "created_at": now()}
         EventRow.objects.create(**{EVENT_COLS[k]: v for k, v in doc.items() if k in EVENT_COLS})
     if body.kind == "assessment":
@@ -365,8 +458,11 @@ def update_event(request, event_id: str):
         if body.kind == "assessment" and body.skill_slug:
             Skill.objects.select_for_update().filter(slug=body.skill_slug).first()
         check_assessment_slot(body, event_id)
-        changes = {**body.model_dump(), "skill_slug": body.skill_slug}
+        changes = {**body.model_dump(exclude={"price_gbp"}), "price_pence": round(body.price_gbp * 100) if body.price_gbp is not None else None,
+                   "skill_slug": body.skill_slug}
         EventRow.objects.filter(id=event_id).update(**{EVENT_COLS[k]: v for k, v in changes.items() if k in EVENT_COLS})
+    for b in find_bookings(["confirmed"], event_id=event_id):
+        notify(b["owner_id"], f"Details have changed for “{body.title}”. Please check the event before you travel.", "/booking")
     if body.kind == "assessment" and body.start_at > now() and not ev.get("cancelled"):
         notify_assessment_waitlist(body.skill_slug)
     return event_out({**ev, **changes})
@@ -428,6 +524,10 @@ def mark_attendance(request, kind: str, booking_id: str):
 
 urlpatterns = [
     api_path("events", upcoming),
+    api_path("community/events", create_community_event),
+    api_path("community/events/<str:event_id>", update_community_event),
+    api_path("community/events/<str:event_id>/cancel", cancel_community_event),
+    api_path("events/<str:event_id>/report", report_event),
     api_path("dogs/<str:dog_id>/skills/<str:slug>/assessment-waitlist", assessment_waitlist_status, join_assessment_waitlist),
     api_path("events/<str:event_id>/book", book),
     api_path("bookings/<str:kind>/<str:booking_id>/checkout-cancel", cancel_checkout),
@@ -435,6 +535,8 @@ urlpatterns = [
     api_path("bookings/<str:kind>/<str:booking_id>/cancel", cancel_booking),
     api_path("admin/events", admin_events, create_event),
     api_path("admin/assessment-waitlist", admin_assessment_waitlist),
+    api_path("admin/event-reports", admin_event_reports),
+    api_path("admin/event-reports/<str:report_id>", dismiss_event_report),
     api_path("admin/events/<str:event_id>", update_event),
     api_path("admin/events/<str:event_id>/cancel", cancel_event),
     api_path("admin/events/<str:event_id>/bookings", event_bookings),

@@ -50,7 +50,7 @@ class PaymentTransaction(models.Model):
     class Meta:
         db_table = 'payment_transactions'
         constraints = [
-            RawCheck(sql="kind IN ('membership','skill_unlock','shop','walk','assessment')", name='ck_payment_transactions_kind'),
+            RawCheck(sql="kind IN ('membership','skill_unlock','shop','walk','assessment','workshop')", name='ck_payment_transactions_kind'),
             models.UniqueConstraint(fields=['session_id'], name='uq_payment_transactions_session_id'),
         ]
         indexes = [
@@ -63,6 +63,7 @@ class PaymentTransaction(models.Model):
 class Event(models.Model):
     id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
     kind = models.TextField()
+    source = models.TextField(default='official', db_default=DbSQL("'official'"), blank=True)
     title = models.TextField()
     description = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     location = models.TextField(default='', db_default=DbSQL("''"), blank=True)
@@ -71,6 +72,11 @@ class Event(models.Model):
     start_at = models.DateTimeField()
     duration_min = models.IntegerField()
     capacity = models.IntegerField()
+    distance_km = models.FloatField(null=True, blank=True)
+    difficulty = models.TextField(default='', db_default=DbSQL("''"), blank=True)
+    dog_suitability = models.TextField(default='', db_default=DbSQL("''"), blank=True)
+    lead_requirements = models.TextField(default='', db_default=DbSQL("''"), blank=True)
+    price_pence = models.IntegerField(null=True, blank=True)
     skill_slug = CascadeUpdateForeignKey('data.Skill', on_delete=DB_SET_NULL, db_column='skill_slug', related_name='+', db_index=False, null=True, blank=True)
     cancelled = models.BooleanField(default=False, db_default=DbSQL('false'), blank=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
@@ -81,11 +87,28 @@ class Event(models.Model):
         db_table = 'events'
         constraints = [
             RawCheck(sql='capacity >= 1', name='ck_events_capacity'),
-            RawCheck(sql="kind IN ('walk','assessment')", name='ck_events_kind'),
+            RawCheck(sql="kind IN ('walk','assessment','workshop')", name='ck_events_kind'),
+            RawCheck(sql="source IN ('official','community')", name='ck_events_source'),
+            RawCheck(sql='price_pence IS NULL OR price_pence >= 0', name='ck_events_price_pence'),
         ]
         indexes = [
             models.Index(fields=['start_at'], name='ix_events_start_at'),
         ]
+
+
+class EventReport(models.Model):
+    id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
+    event = models.ForeignKey('data.Event', on_delete=DB_CASCADE, db_column='event_id', related_name='+', db_index=False)
+    reporter = models.ForeignKey('data.User', on_delete=DB_CASCADE, db_column='reporter_id', related_name='+', db_index=False)
+    reason = models.TextField()
+    details = models.TextField(default='', db_default=DbSQL("''"), blank=True)
+    status = models.TextField(default='open', db_default=DbSQL("'open'"), blank=True)
+    created_at = models.DateTimeField(default=timezone.now, db_default=DbSQL('now()'), blank=True)
+
+    class Meta:
+        db_table = 'event_reports'
+        constraints = [models.UniqueConstraint(fields=['event', 'reporter'], name='uq_event_report_reporter')]
+        indexes = [models.Index(fields=['status', 'created_at'], name='ix_event_reports_status_created')]
 
 
 class EventBooking(models.Model):
@@ -113,7 +136,7 @@ class EventBooking(models.Model):
     class Meta:
         db_table = 'event_bookings'
         constraints = [
-            RawCheck(sql="kind IN ('walk','assessment')", name='ck_event_bookings_kind'),
+            RawCheck(sql="kind IN ('walk','assessment','workshop')", name='ck_event_bookings_kind'),
             RawCheck(sql="result IS NULL OR result IN ('passed','not_yet')", name='ck_event_bookings_result'),
             RawCheck(sql="status IN ('pending_payment','confirmed','cancelled')", name='ck_event_bookings_status'),
         ]

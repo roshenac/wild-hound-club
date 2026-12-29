@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 const OTHERS = [
   { icon: KeyRound, text: "Every skill unlocked for all your dogs — yours to keep, even if you cancel" },
-  { icon: Footprints, text: "Free structured hill walks, logged automatically" },
+  { icon: Footprints, text: "Free places on official Wild Hound walks and member-organised community walks" },
   { icon: BookOpen, text: "Trail-Ready guide, packing list, emergency plan and medical card" },
 ];
 

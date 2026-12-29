@@ -389,7 +389,7 @@ export default function Packing() {
                 <p className="text-sm text-sage">
                   Members get the full guide, a tickable dog kit, human kit and pre-walk checks list that saves across devices and prints on one page,
                   plus an emergency plan with tap-to-call vet and contact numbers and a printable dog medical card.
-                  Membership also unlocks every skill for all your dogs and free hill walks.
+                  Membership also unlocks every skill for all your dogs and free places on official and community walks.
                 </p>
               </div>
             </div>

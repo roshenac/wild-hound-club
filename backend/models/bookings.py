@@ -5,7 +5,8 @@ from pydantic import BaseModel, Field, field_validator
 
 from models.core import UTCDateTime
 
-EventKind = Literal["walk", "assessment"]
+EventKind = Literal["walk", "assessment", "workshop"]
+EventSource = Literal["official", "community"]
 BookingStatus = Literal["pending_payment", "confirmed", "cancelled"]
 AssessmentResult = Literal["passed", "not_yet"]
 
@@ -20,6 +21,11 @@ class EventIn(BaseModel):
     start_at: UTCDateTime
     duration_min: int = Field(120, ge=15, le=720)
     capacity: int = Field(10, ge=1, le=200)
+    distance_km: Optional[float] = Field(default=None, ge=0.1, le=100)
+    difficulty: str = Field("", max_length=40)
+    dog_suitability: str = Field("", max_length=500)
+    lead_requirements: str = Field("", max_length=500)
+    price_gbp: Optional[float] = Field(default=None, ge=0, le=5000)
     skill_slug: Optional[str] = None  # walks unlock a skill; assessments evaluate one skill
 
     @field_validator("title", "description", "location")
@@ -31,6 +37,7 @@ class EventIn(BaseModel):
 class Event(BaseModel):
     id: str
     kind: EventKind
+    source: EventSource = "official"
     title: str
     description: str = ""
     location: str = ""
@@ -39,6 +46,10 @@ class Event(BaseModel):
     start_at: UTCDateTime
     duration_min: int
     capacity: int
+    distance_km: Optional[float] = None
+    difficulty: str = ""
+    dog_suitability: str = ""
+    lead_requirements: str = ""
     skill_slug: Optional[str] = None
     skill_name: str = ""
     price_gbp: float
@@ -46,6 +57,26 @@ class Event(BaseModel):
     cancelled: bool = False
     spots_left: int
     booked_dog_ids: list[str] = []  # the signed-in member's dogs already booked
+    can_manage: bool = False
+
+
+class EventReportIn(BaseModel):
+    reason: str = Field(min_length=3, max_length=120)
+    details: str = Field("", max_length=1000)
+
+
+class EventReportRow(BaseModel):
+    id: str
+    event_id: str
+    event_title: str
+    reporter_id: str
+    reason: str
+    details: str = ""
+    created_at: UTCDateTime
+
+
+class EventReportStatusIn(BaseModel):
+    status: Literal["dismissed"]
 
 
 class BookIn(BaseModel):

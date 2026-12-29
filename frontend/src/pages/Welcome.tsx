@@ -8,7 +8,7 @@ const steps = [
   { title: "Add your dog", body: "Create a profile for your hound with their name, breed and a photo.", to: "/dogs", action: "Add your dog" },
   { title: "Start your first skill", body: "Loose-Lead Legends is free. Begin with Level 1 – Foundation and work at your own pace.", to: "/skills/loose-lead-legends", action: "Explore the skill" },
   { title: "Log your practice", body: "Record each session to build your dog's training history and earn progress.", to: "/logged", action: "Log a session" },
-  { title: "Join a hill walk", body: "Book a structured walk to explore together and practise in a new setting.", to: "/booking", action: "View walks" },
+  { title: "Find an event", body: "Join a walk, workshop or assessment and practise together.", to: "/booking", action: "View events" },
   { title: "Find your pack", body: "Opt in to monthly matching to meet nearby owners whose dogs are a good fit.", to: "/connect/pack", action: "Meet your pack" },
 ];
 

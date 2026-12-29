@@ -12,7 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Textarea } from "@/components/ui/textarea";
 import { EmptyState, Panel } from "@/components/ui-kit";
 import { apiGet, apiPatch, apiPost, apiPut, errorMessage } from "@/lib/api";
-import type { AssessmentResult, Booking, CancelOut, EventIn, SkillRef, WhcEvent } from "@/lib/types";
+import type { AssessmentResult, Booking, CancelOut, EventIn, EventReportRow, SkillRef, WhcEvent } from "@/lib/types";
 
 const NONE = "__none__";
 const toLocal = (iso: string) => format(new Date(iso), "yyyy-MM-dd'T'HH:mm");
@@ -33,8 +33,8 @@ function EventDialog({ ev, onClose }: { ev: WhcEvent | "new"; onClose: () => voi
   const editing = ev !== "new" ? ev : null;
   const [f, setF] = useState<EventIn>(
     editing
-      ? { kind: editing.kind, title: editing.title, description: editing.description, location: editing.location, lat: editing.lat, lng: editing.lng, start_at: toLocal(editing.start_at), duration_min: editing.duration_min, capacity: editing.capacity, skill_slug: editing.skill_slug }
-      : { kind: "walk", title: "", description: "", location: "", lat: null, lng: null, start_at: "", duration_min: 120, capacity: 10, skill_slug: null },
+      ? { kind: editing.kind, title: editing.title, description: editing.description, location: editing.location, lat: editing.lat, lng: editing.lng, start_at: toLocal(editing.start_at), duration_min: editing.duration_min, capacity: editing.capacity, skill_slug: editing.skill_slug, distance_km: editing.distance_km, difficulty: editing.difficulty, dog_suitability: editing.dog_suitability, lead_requirements: editing.lead_requirements, price_gbp: editing.price_gbp }
+      : { kind: "walk", title: "", description: "", location: "", lat: null, lng: null, start_at: "", duration_min: 120, capacity: 10, skill_slug: null, price_gbp: 10 },
   );
   const [lookingUp, setLookingUp] = useState(false);
   const { data: skills } = useQuery({ queryKey: ["skills"], queryFn: () => apiGet<SkillRef[]>("/skills") });
@@ -78,13 +78,14 @@ function EventDialog({ ev, onClose }: { ev: WhcEvent | "new"; onClose: () => voi
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5">
               <Label>Type</Label>
-              <Select value={f.kind} onValueChange={(v: string) => setF({ ...f, kind: v as EventIn["kind"] })} disabled={!!editing}>
+              <Select value={f.kind} onValueChange={(v: string) => setF({ ...f, kind: v as EventIn["kind"], price_gbp: v === "walk" ? 10 : 40 })} disabled={!!editing}>
                 <SelectTrigger className="w-full" data-testid="admin-event-kind-select">
-                  <SelectValue>{(v) => (v === "walk" ? "Hill walk" : "Assessment day")}</SelectValue>
+                  <SelectValue>{(v) => ({ walk: "Official walk", assessment: "Assessment", workshop: "Workshop" }[v as string] ?? "Event")}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="walk">Hill walk</SelectItem>
                   <SelectItem value="assessment">Assessment day</SelectItem>
+                  <SelectItem value="workshop">Workshop</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -117,6 +118,20 @@ function EventDialog({ ev, onClose }: { ev: WhcEvent | "new"; onClose: () => voi
               <Input id="ev-cap" type="number" min={1} max={200} value={f.capacity} onChange={(e) => setF({ ...f, capacity: Number(e.target.value) })} data-testid="admin-event-capacity-input" />
             </div>
           </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="ev-price">Price per dog (£). Member walks remain free.</Label>
+            <Input id="ev-price" type="number" min="0" max="5000" step="0.01" value={f.price_gbp ?? ""} onChange={(e) => setF({ ...f, price_gbp: e.target.value === "" ? null : Number(e.target.value) })} data-testid="admin-event-price-input" />
+          </div>
+          {f.kind === "walk" && <>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1.5"><Label htmlFor="ev-distance">Distance (km)</Label><Input id="ev-distance" type="number" min="0.1" max="100" step="0.1" value={f.distance_km ?? ""} onChange={(e) => setF({ ...f, distance_km: e.target.value ? Number(e.target.value) : null })} /></div>
+              <div className="grid gap-1.5"><Label htmlFor="ev-difficulty">Difficulty</Label><Input id="ev-difficulty" maxLength={40} value={f.difficulty ?? ""} onChange={(e) => setF({ ...f, difficulty: e.target.value })} /></div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1.5"><Label htmlFor="ev-suitability">Dog suitability</Label><Input id="ev-suitability" maxLength={500} value={f.dog_suitability ?? ""} onChange={(e) => setF({ ...f, dog_suitability: e.target.value })} /></div>
+              <div className="grid gap-1.5"><Label htmlFor="ev-lead">Lead requirements</Label><Input id="ev-lead" maxLength={500} value={f.lead_requirements ?? ""} onChange={(e) => setF({ ...f, lead_requirements: e.target.value })} /></div>
+            </div>
+          </>}
           {(f.kind === "walk" || f.kind === "assessment") && (
             <div className="grid gap-1.5">
               <Label>{f.kind === "walk" ? "Skill this walk unlocks" : "Skill this assessment is for"}</Label>
@@ -198,6 +213,12 @@ export function AdminEvents() {
   const [viewing, setViewing] = useState<WhcEvent | null>(null);
   const { data: events, isError } = useQuery({ queryKey: ["admin-events"], queryFn: () => apiGet<WhcEvent[]>("/admin/events") });
   const { data: waitlist } = useQuery({ queryKey: ["admin-assessment-waitlist"], queryFn: () => apiGet<AssessmentWaitlistRow[]>("/admin/assessment-waitlist") });
+  const { data: reports } = useQuery({ queryKey: ["admin-event-reports"], queryFn: () => apiGet<EventReportRow[]>("/admin/event-reports") });
+  const dismissReport = useMutation({
+    mutationFn: (id: string) => apiPatch<void>(`/admin/event-reports/${id}`, { status: "dismissed" }),
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ["admin-event-reports"] }); toast.success("Report dismissed"); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
   const cancel = useMutation({
     mutationFn: (id: string) => apiPost<CancelOut>(`/admin/events/${id}/cancel`),
     onSuccess: async (r) => {
@@ -210,7 +231,7 @@ export function AdminEvents() {
   return (
     <Panel testId="admin-events-panel">
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <h2 className="text-lg font-semibold text-forest">Walks &amp; assessments</h2>
+        <h2 className="text-lg font-semibold text-forest">Events</h2>
         <Button size="sm" className="ml-auto" onClick={() => setEditing("new")} data-testid="admin-event-add-button">
           <Plus className="size-4" /> New event
         </Button>
@@ -223,7 +244,7 @@ export function AdminEvents() {
             <div className="min-w-0 flex-1">
               <div className="font-medium text-forest">{e.title} {e.cancelled && <span className="text-xs text-brick">(cancelled)</span>}</div>
               <div className="text-xs text-sage">
-                {e.kind === "walk" ? "Hill walk" : "Assessment"} · {format(new Date(e.start_at), "dd/MM/yyyy HH:mm")} · {e.capacity - e.spots_left}/{e.capacity} booked{e.skill_name ? ` · ${e.kind === "walk" ? "unlocks" : "for"} ${e.skill_name}` : ""}
+                {({ walk: e.source === "community" ? "Community walk" : "Official walk", assessment: "Assessment", workshop: "Workshop" })[e.kind]} · {format(new Date(e.start_at), "dd/MM/yyyy HH:mm")} · {e.capacity - e.spots_left}/{e.capacity} booked{e.skill_name ? ` · ${e.kind === "walk" ? "unlocks" : "for"} ${e.skill_name}` : ""}
               </div>
             </div>
             <Button size="sm" variant="outline" onClick={() => setViewing(e)} data-testid={`admin-event-bookings-${e.id}`}>Bookings</Button>
@@ -247,6 +268,13 @@ export function AdminEvents() {
             </li>)}
           </ul>
         )}
+      </section>
+      <section className="mt-5 border-t border-tan pt-4" data-testid="admin-event-reports">
+        <h3 className="mb-2 font-heading text-lg text-forest">Reported events</h3>
+        {!reports?.length ? <p className="text-sm text-sage">No open event reports.</p> : <ul className="grid gap-2">{reports.map((report) => <li key={report.id} className="flex flex-wrap items-start gap-3 rounded-lg border border-tan p-3" data-testid={`admin-event-report-${report.id}`}>
+          <div className="min-w-0 flex-1"><b className="text-forest">{report.event_title}</b><p className="text-sm text-sage">{report.reason}{report.details ? ` · ${report.details}` : ""}</p><p className="text-xs text-sage">Reported {format(new Date(report.created_at), "dd/MM/yyyy HH:mm")}</p></div>
+          <Button size="sm" variant="outline" disabled={dismissReport.isPending} onClick={() => dismissReport.mutate(report.id)}>Dismiss</Button>
+        </li>)}</ul>}
       </section>
       {editing && <EventDialog key={editing === "new" ? "new" : editing.id} ev={editing} onClose={() => setEditing(null)} />}
       <Attendees ev={viewing} onClose={() => setViewing(null)} />

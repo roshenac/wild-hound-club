@@ -213,7 +213,7 @@ export default function Admin() {
             <TabsTrigger value="approvals" data-testid="admin-tab-approvals">Approvals</TabsTrigger>
             <TabsTrigger value="training" data-testid="admin-tab-training">Training</TabsTrigger>
             <TabsTrigger value="rewards" data-testid="admin-tab-rewards">Rewards</TabsTrigger>
-            <TabsTrigger value="events" data-testid="admin-tab-events">Walks &amp; assessments</TabsTrigger>
+            <TabsTrigger value="events" data-testid="admin-tab-events">Events</TabsTrigger>
             <TabsTrigger value="community" data-testid="admin-tab-community">Packs &amp; adventures</TabsTrigger>
             <TabsTrigger value="shop" data-testid="admin-tab-shop">Shop</TabsTrigger>
             <TabsTrigger value="content" data-testid="admin-tab-content">Content &amp; files</TabsTrigger>

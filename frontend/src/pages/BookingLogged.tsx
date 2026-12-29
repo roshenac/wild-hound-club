@@ -2,14 +2,17 @@ import { lazy, Suspense, useState } from "react";
 import { AdminFreeButton } from "@/components/AdminShortcut";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { CalendarDays, Clock, List, MapPin, MapPinned, Users } from "lucide-react";
+import { CalendarDays, Clock, List, MapPin, MapPinned, Plus, Users } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
-import { apiGet, apiPost, errorMessage } from "@/lib/api";
+import { apiGet, apiPost, apiPut, errorMessage } from "@/lib/api";
 import { gbp, useActiveDog, useMe } from "@/lib/hooks";
 import type { BookOut, Booking as BookingRow, CancelOut, EventKind, SkillRef, WhcEvent } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -17,7 +20,7 @@ import { WeatherChip } from "@/components/WeatherChip";
 import { confirmTerms } from "@/components/TermsDialog";
 import { TERMS_VERSION } from "@/pages/Legal";
 
-const KIND: Record<EventKind, string> = { walk: "Hill walk", assessment: "Assessment day" };
+const KIND: Record<EventKind, string> = { walk: "Walk", assessment: "Assessment", workshop: "Workshop" };
 const EventMap = lazy(() => import("@/components/EventMap"));
 
 interface AssessmentWaitlistStatus { joined: boolean; event_available: boolean }
@@ -88,7 +91,7 @@ function EventCard({ ev, memberActive }: { ev: WhcEvent; memberActive: boolean }
     <article className="flex flex-col rounded-[14px] border border-tan bg-white p-4" data-testid={`event-booking-card-${ev.id}`}>
       <div className="flex items-start justify-between gap-2">
         <div>
-          <span className="text-[11px] font-semibold tracking-[0.1em] text-sage uppercase">{KIND[ev.kind]}</span>
+          <span className="text-[11px] font-semibold tracking-[0.1em] text-sage uppercase">{ev.source === "community" ? "Community walk" : ev.kind === "walk" ? "Official walk" : KIND[ev.kind]}</span>
           <h3 className="text-lg font-semibold text-forest">{ev.title}</h3>
         </div>
       </div>
@@ -102,7 +105,7 @@ function EventCard({ ev, memberActive }: { ev: WhcEvent; memberActive: boolean }
         <li className="flex items-center gap-1.5"><Users className="size-3.5" /> {ev.capacity - ev.spots_left} dogs booked</li>
       </ul>
       <WeatherChip at={ev.start_at} place={ev.location} testId={`event-weather-${ev.id}`} />
-      {ev.skill_name && <p className="mt-2 text-sm text-forest">{ev.kind === "walk" ? <>Unlocks <b>{ev.skill_name}</b> for your dog.</> : <>Assessment for <b>{ev.skill_name}</b>.</>}</p>}
+      {ev.skill_name && <p className="mt-2 text-sm text-forest">{ev.kind === "walk" ? <>Unlocks <b>{ev.skill_name}</b> for your dog.</> : ev.kind === "assessment" ? <>Assessment for <b>{ev.skill_name}</b>.</> : <>Related training skill: <b>{ev.skill_name}</b>.</>}</p>}
       {ev.description && <p className="mt-2 text-sm text-sage">{ev.description}</p>}
       <div className="mt-auto flex flex-wrap items-center gap-2 pt-4">
         {dogs.length > 1 && (
@@ -117,8 +120,8 @@ function EventCard({ ev, memberActive }: { ev: WhcEvent; memberActive: boolean }
             </SelectContent>
           </Select>
         )}
-        <Button disabled={!dogId || already || ev.spots_left === 0 || book.isPending} onClick={() => book.mutate(false)} data-testid={`event-book-${ev.id}`}>
-          {already ? "Booked" : book.isPending ? "Booking…" : free ? `Book ${names[dogId] ?? ""} free` : `Book & pay ${gbp(ev.price_gbp)}`}
+        <Button disabled={!dogId || already || ev.spots_left === 0 || book.isPending || (ev.source === "community" && !memberActive)} onClick={() => book.mutate(false)} data-testid={`event-book-${ev.id}`}>
+          {already ? "Booked" : book.isPending ? "Booking…" : ev.source === "community" && !memberActive ? "Members only" : free ? `Book ${names[dogId] ?? ""} free` : `Book & pay ${gbp(ev.price_gbp)}`}
         </Button>
         {!free && !already && ev.spots_left > 0 && (
           <AdminFreeButton label="book free" disabled={!dogId} pending={book.isPending && book.variables} onClick={() => book.mutate(true)} testId={`event-admin-free-book-${ev.id}`} />
@@ -173,7 +176,12 @@ function EventBookingActions({ booking }: { booking: BookingRow }) {
   );
 }
 
-function EventDetails({ ev, open, onClose, memberActive, bookings }: { ev: WhcEvent | null; open: boolean; onClose: () => void; memberActive: boolean; bookings: BookingRow[] }) {
+function EventDetails({ ev, open, onClose, memberActive, bookings, onManage, onCancel }: { ev: WhcEvent | null; open: boolean; onClose: () => void; memberActive: boolean; bookings: BookingRow[]; onManage: (ev: WhcEvent) => void; onCancel: (ev: WhcEvent) => void }) {
+  const report = useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => apiPost(`/events/${id}/report`, { reason }),
+    onSuccess: () => toast.success("Thanks. The event has been reported for review."),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
   return (
     <Sheet open={open && !!ev} onOpenChange={(value) => !value && onClose()}>
       <SheetContent side="bottom" className="!top-0 !bottom-auto !h-dvh !max-h-dvh !w-full !max-w-none !rounded-none !border-0 overflow-y-auto bg-canvas p-0" data-testid="booking-event-details">
@@ -188,13 +196,23 @@ function EventDetails({ ev, open, onClose, memberActive, bookings }: { ev: WhcEv
               <div><dt className="font-heading text-lg text-brick">When</dt><dd className="mt-1 text-lg text-forest">{format(new Date(ev.start_at), "EEE d MMM · HH:mm")} – {format(new Date(new Date(ev.start_at).getTime() + ev.duration_min * 60_000), "HH:mm")}</dd></div>
               <div><dt className="font-heading text-lg text-brick">Location</dt><dd className="mt-1 text-lg text-forest">{ev.location || "Location to be confirmed"}</dd></div>
               {ev.description && <div><dt className="font-heading text-lg text-brick">About</dt><dd className="mt-1 whitespace-pre-line text-forest">{ev.description}</dd></div>}
-              <div><dt className="font-heading text-lg text-brick">Host</dt><dd className="mt-1 text-forest">Wild Hound Club</dd></div>
-              <div><dt className="font-heading text-lg text-brick">Cost</dt><dd className="mt-1 text-forest">{ev.member_free && memberActive ? "Free for members" : gbp(ev.price_gbp)}</dd></div>
+              <div><dt className="font-heading text-lg text-brick">Host</dt><dd className="mt-1 text-forest">{ev.source === "community" ? "Community member" : "Wild Hound Club"}</dd></div>
+              <div><dt className="font-heading text-lg text-brick">Cost</dt><dd className="mt-1 text-forest">{ev.source === "community" ? "Free for members" : ev.member_free && memberActive ? "Included with membership" : gbp(ev.price_gbp)}</dd></div>
+              {ev.distance_km != null && <div><dt className="font-heading text-lg text-brick">Distance</dt><dd className="mt-1 text-forest">{ev.distance_km} km{ev.difficulty ? ` · ${ev.difficulty}` : ""}</dd></div>}
+              {ev.dog_suitability && <div><dt className="font-heading text-lg text-brick">Dog suitability</dt><dd className="mt-1 text-forest">{ev.dog_suitability}</dd></div>}
+              {ev.lead_requirements && <div><dt className="font-heading text-lg text-brick">Lead requirements</dt><dd className="mt-1 text-forest">{ev.lead_requirements}</dd></div>}
               <div><dt className="font-heading text-lg text-brick">Attendees</dt><dd className="mt-1 text-forest">{ev.capacity - ev.spots_left} dogs booked · {ev.spots_left === 0 ? "Fully booked" : `${ev.spots_left} places left`}</dd></div>
             </dl>
             {bookings.filter((booking) => booking.event_id === ev.id && booking.status === "confirmed").map((booking) => (
               <EventBookingActions key={booking.id} booking={booking} />
             ))}
+            {ev.can_manage && <div className="flex gap-2"><Button variant="outline" onClick={() => onManage(ev)}>Edit walk</Button><Button variant="outline" className="text-destructive" onClick={() => {
+              if (window.confirm("Cancel this walk? Everyone who joined will be notified.")) onCancel(ev);
+            }}>Cancel walk</Button></div>}
+            {!ev.can_manage && <Button variant="ghost" className="w-fit text-sage" disabled={report.isPending} onClick={() => {
+              const reason = window.prompt("Why are you reporting this event? (for example: inaccurate details or safety concern)");
+              if (reason?.trim()) report.mutate({ id: ev.id, reason: reason.trim() });
+            }}>Report event</Button>}
             <EventCard ev={ev} memberActive={memberActive} />
           </div>
         )}
@@ -203,13 +221,66 @@ function EventDetails({ ev, open, onClose, memberActive, bookings }: { ev: WhcEv
   );
 }
 
+function CommunityWalkDialog({ ev, onClose }: { ev: WhcEvent | "new"; onClose: () => void }) {
+  const qc = useQueryClient();
+  const editing = ev !== "new" ? ev : null;
+  const [f, setF] = useState<EventIn>(() => editing ? {
+    kind: "walk", title: editing.title, description: editing.description, location: editing.location,
+    lat: editing.lat, lng: editing.lng, start_at: format(new Date(editing.start_at), "yyyy-MM-dd'T'HH:mm"),
+    duration_min: editing.duration_min, capacity: editing.capacity, skill_slug: null, distance_km: editing.distance_km,
+    difficulty: editing.difficulty, dog_suitability: editing.dog_suitability, lead_requirements: editing.lead_requirements,
+  } : { kind: "walk", title: "", description: "", location: "", lat: null, lng: null, start_at: "", duration_min: 90, capacity: 8,
+    skill_slug: null, distance_km: null, difficulty: "Easy", dog_suitability: "", lead_requirements: "" });
+  const [findingPin, setFindingPin] = useState(false);
+  const save = useMutation({
+    mutationFn: () => {
+      const body = { ...f, start_at: new Date(f.start_at).toISOString() };
+      return editing ? apiPut<WhcEvent>(`/community/events/${editing.id}`, body) : apiPost<WhcEvent>("/community/events", body);
+    },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["events"] });
+      toast.success(editing ? "Walk updated. Attendees have been notified." : "Community walk published.");
+      onClose();
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const set = <K extends keyof EventIn,>(key: K, value: EventIn[K]) => setF((prev) => ({ ...prev, [key]: value }));
+  const findPin = async () => {
+    if (!f.location.trim()) return;
+    setFindingPin(true);
+    try {
+      const result = await apiGet<{ lat: number; lng: number } | null>(`/events/geocode?q=${encodeURIComponent(f.location)}`);
+      if (result) setF((prev) => ({ ...prev, lat: result.lat, lng: result.lng }));
+      else toast.error("Couldn't find that place. Try adding a town or postcode.");
+    } catch (e) { toast.error(errorMessage(e)); } finally { setFindingPin(false); }
+  };
+  return <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <DialogContent className="max-h-[90dvh] overflow-y-auto">
+      <DialogHeader><DialogTitle className="font-heading text-xl text-forest">{editing ? "Edit community walk" : "Organise a community walk"}</DialogTitle></DialogHeader>
+      <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+        <div className="grid gap-1.5"><Label htmlFor="community-title">Walk name</Label><Input id="community-title" maxLength={120} value={f.title} onChange={(e) => set("title", e.target.value)} required /></div>
+        <div className="grid gap-1.5"><Label htmlFor="community-location">Meeting location</Label><div className="flex gap-2"><Input id="community-location" maxLength={200} value={f.location} onChange={(e) => setF({ ...f, location: e.target.value, lat: null, lng: null })} required /><Button type="button" variant="outline" onClick={() => void findPin()} disabled={!f.location.trim() || findingPin}>{findingPin ? "Finding…" : "Set map pin"}</Button></div></div>
+        <div className="grid grid-cols-2 gap-3"><div className="grid gap-1.5"><Label htmlFor="community-start">Date and time</Label><Input id="community-start" type="datetime-local" value={f.start_at} onChange={(e) => set("start_at", e.target.value)} required /></div><div className="grid gap-1.5"><Label htmlFor="community-capacity">Maximum dogs</Label><Input id="community-capacity" type="number" min={1} max={200} value={f.capacity} onChange={(e) => set("capacity", Number(e.target.value))} /></div></div>
+        <div className="grid grid-cols-2 gap-3"><div className="grid gap-1.5"><Label htmlFor="community-distance">Distance (km)</Label><Input id="community-distance" type="number" min="0.1" max="100" step="0.1" value={f.distance_km ?? ""} onChange={(e) => set("distance_km", e.target.value ? Number(e.target.value) : null)} /></div><div className="grid gap-1.5"><Label htmlFor="community-difficulty">Difficulty</Label><Input id="community-difficulty" maxLength={40} value={f.difficulty ?? ""} onChange={(e) => set("difficulty", e.target.value)} placeholder="Easy, moderate…" /></div></div>
+        <div className="grid grid-cols-2 gap-3"><div className="grid gap-1.5"><Label htmlFor="community-duration">Expected duration (minutes)</Label><Input id="community-duration" type="number" min={15} max={720} value={f.duration_min} onChange={(e) => set("duration_min", Number(e.target.value))} /></div><div className="grid gap-1.5"><Label htmlFor="community-dogs">Dog suitability</Label><Input id="community-dogs" maxLength={500} value={f.dog_suitability ?? ""} onChange={(e) => set("dog_suitability", e.target.value)} placeholder="Age, fitness, temperament…" /></div></div>
+        <div className="grid gap-1.5"><Label htmlFor="community-leads">Lead requirements</Label><Input id="community-leads" maxLength={500} value={f.lead_requirements ?? ""} onChange={(e) => set("lead_requirements", e.target.value)} placeholder="For example, dogs on lead near livestock" /></div>
+        <div className="grid gap-1.5"><Label htmlFor="community-desc">Details</Label><Input id="community-desc" maxLength={2000} value={f.description} onChange={(e) => set("description", e.target.value)} /></div>
+        <p className="text-sm text-sage">Community walks are free to join. Your membership lets you organise them for the community.</p>
+        <DialogFooter><Button type="button" variant="outline" onClick={onClose}>Close</Button><Button type="submit" disabled={save.isPending || !f.title.trim() || !f.start_at}>{save.isPending ? "Saving…" : editing ? "Save changes" : "Publish walk"}</Button></DialogFooter>
+      </form>
+    </DialogContent>
+  </Dialog>;
+}
+
 export function Booking() {
+  const qc = useQueryClient();
   const { data: me } = useMe();
   const { dogs } = useActiveDog();
   const [searchParams] = useSearchParams();
   const requestedKind = searchParams.get("kind");
-  const kind: EventKind = requestedKind === "assessment" ? "assessment" : "walk";
-  const skillFilter = kind === "assessment" ? searchParams.get("skill") : null;
+  const [kindFilter, setKindFilter] = useState<EventKind | "all">(requestedKind === "assessment" ? "assessment" : "all");
+  const [sourceFilter, setSourceFilter] = useState<"all" | "official" | "community">("all");
+  const skillFilter = requestedKind === "assessment" ? searchParams.get("skill") : null;
   const [view, setView] = useState<"map" | "list">("map");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detailsId, setDetailsId] = useState<string | null>(null);
@@ -219,46 +290,63 @@ export function Booking() {
   const confirmedBookings = (bookings ?? []).filter((booking) => booking.status === "confirmed");
   const bookedEventIds = [...new Set(confirmedBookings.map((booking) => booking.event_id))];
   const memberActive = me?.membership_status === "active";
-  const shown = (events ?? []).filter((e) => e.kind === kind && (!skillFilter || e.skill_slug === skillFilter));
+  const [editingCommunity, setEditingCommunity] = useState<WhcEvent | "new" | null>(null);
+  const cancelCommunity = useMutation({
+    mutationFn: (ev: WhcEvent) => apiPost<CancelOut>(`/community/events/${ev.id}/cancel`),
+    onSuccess: async (result) => { await qc.invalidateQueries({ queryKey: ["events"] }); await qc.invalidateQueries({ queryKey: ["bookings"] }); toast.success(result.message); setDetailsId(null); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const shown = (events ?? []).filter((e) => (kindFilter === "all" || e.kind === kindFilter) && (sourceFilter === "all" || e.source === sourceFilter) && (!skillFilter || e.skill_slug === skillFilter));
   const requestedSkill = skills?.find((skill) => skill.slug === skillFilter);
   const selected = shown.find((event) => event.id === selectedId) ?? null;
   const detailEvent = shown.find((event) => event.id === detailsId) ?? null;
   return (
     <div>
-      <PageHeader title={kind === "assessment" ? `${requestedSkill?.name ?? "Skill"} assessment` : "Walks"} />
+      <PageHeader title={skillFilter ? `${requestedSkill?.name ?? "Skill"} assessment` : "Events"} />
       <section className="mb-5" data-testid="booking-available">
         <div className="mb-3 flex flex-wrap items-center gap-3">
-          <h2 className="font-heading text-xl text-forest sm:text-2xl">{kind === "assessment" ? "In-person assessment" : "Upcoming walks"}</h2>
+          <h2 className="font-heading text-xl text-forest sm:text-2xl">Upcoming events</h2>
+          <div className="flex flex-wrap gap-1 rounded-full border border-tan bg-white p-1" role="group" aria-label="Filter events by type">
+            {([["all", "All"], ["walk", "Walks"], ["assessment", "Assessments"], ["workshop", "Workshops"]] as const).map(([value, label]) => <button key={value} type="button" onClick={() => setKindFilter(value)} aria-pressed={kindFilter === value} className={cn("rounded-full px-3 py-1.5 text-sm font-semibold", kindFilter === value ? "bg-forest text-cream" : "text-sage hover:text-forest")}>{label}</button>)}
+          </div>
+          <div className="flex gap-1 rounded-full border border-tan bg-white p-1" role="group" aria-label="Filter events by organiser">
+            {([["all", "All hosts"], ["official", "Official"], ["community", "Community"]] as const).map(([value, label]) => <button key={value} type="button" onClick={() => setSourceFilter(value)} aria-pressed={sourceFilter === value} className={cn("rounded-full px-3 py-1.5 text-sm font-semibold", sourceFilter === value ? "bg-forest text-cream" : "text-sage hover:text-forest")}>{label}</button>)}
+          </div>
+          {memberActive && <Button size="sm" className="ml-auto" onClick={() => setEditingCommunity("new")}><Plus className="size-4" /> Organise a walk</Button>}
           <div className="ml-auto flex rounded-full border border-tan bg-white p-1" role="group" aria-label="Event view">
             <button type="button" onClick={() => setView("map")} aria-pressed={view === "map"} className={cn("flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold", view === "map" ? "bg-forest text-cream" : "text-sage hover:text-forest")} data-testid="booking-view-map"><MapPinned className="size-4" /> Map</button>
             <button type="button" onClick={() => setView("list")} aria-pressed={view === "list"} className={cn("flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold", view === "list" ? "bg-forest text-cream" : "text-sage hover:text-forest")} data-testid="booking-view-list"><List className="size-4" /> List view</button>
           </div>
         </div>
-        {dogs.length === 0 && <EmptyState>Add a dog to book a walk.</EmptyState>}
+        {dogs.length === 0 && <EmptyState>Add a dog to book an event.</EmptyState>}
         {isLoading && <div className="h-40 animate-pulse rounded-xl bg-cream" />}
         {isError && <EmptyState>Events couldn't load. Please try again shortly.</EmptyState>}
         {events && shown.length === 0 && skillFilter && requestedSkill && dogs.length > 0 && <AssessmentWaitlistSignup skillSlug={skillFilter} skillName={requestedSkill.name} dogs={dogs} />}
         {events && skills && skillFilter && !requestedSkill && <EmptyState testId="booking-skill-not-found">That skill couldn’t be found.</EmptyState>}
-        {events && shown.length === 0 && !skillFilter && <EmptyState testId="booking-none">No upcoming {kind === "walk" ? "walks" : "assessments"} available right now.</EmptyState>}
-        {dogs.length > 0 && events && shown.length > 0 && view === "map" && (
+        {events && shown.length === 0 && !skillFilter && <EmptyState testId="booking-none">No upcoming events match these filters.</EmptyState>}
+        {events && shown.length > 0 && view === "map" && (
           <div className="relative">
             <Suspense fallback={<div className="h-[min(68vh,620px)] min-h-[340px] animate-pulse rounded-[24px] bg-cream" />}>
               <EventMap events={shown} bookedEventIds={bookedEventIds} selectedId={selected?.id ?? null} onSelect={(id) => { setSelectedId(id); setDetailsId(id); }} />
             </Suspense>
-            <div className="mt-3 flex flex-wrap gap-4 text-xs text-sage">
-              <span className="inline-flex items-center gap-1.5"><span className={`size-2.5 rounded-full ${kind === "walk" ? "bg-[#167D8D]" : "bg-[#C2410C]"}`} /> {kind === "walk" ? "Walk" : "Assessment"}</span>
+            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-sage">
+              <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-[#167D8D]" /> Official walk</span>
+              <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-[#2F855A]" /> Community walk</span>
+              <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-[#C2410C]" /> Assessment</span>
+              <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-[#7C3AED]" /> Workshop</span>
               <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-[#D4A72C]" /> You’re booked</span>
               <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-[#6B7280]" /> Full</span>
             </div>
           </div>
         )}
-        {dogs.length > 0 && events && shown.length > 0 && view === "list" && (
+        {events && shown.length > 0 && view === "list" && (
           <div className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 mx-auto grid max-h-[38dvh] max-w-[680px] gap-2 overflow-y-auto rounded-2xl border border-tan bg-canvas/95 p-3 shadow-xl backdrop-blur-sm md:bottom-6" data-testid="booking-event-list">
-            <h3 className="px-1 font-heading text-lg text-forest">{kind === "walk" ? "Upcoming walks" : "Assessment dates"}</h3>
+            <h3 className="px-1 font-heading text-lg text-forest">{kindFilter === "all" ? "Upcoming events" : `Upcoming ${kindFilter === "walk" ? "walks" : `${kindFilter}s`}`}</h3>
             {shown.map((event) => <EventListItem key={event.id} ev={event} bookedDogs={confirmedBookings.filter((booking) => booking.event_id === event.id).map((booking) => booking.dog_name)} onClick={() => setDetailsId(event.id)} />)}
           </div>
         )}
-        <EventDetails ev={detailEvent} open={!!detailEvent} memberActive={memberActive} bookings={bookings ?? []} onClose={() => { setDetailsId(null); setSelectedId(null); }} />
+        <EventDetails ev={detailEvent} open={!!detailEvent} memberActive={memberActive} bookings={bookings ?? []} onManage={(ev) => setEditingCommunity(ev)} onCancel={(ev) => cancelCommunity.mutate(ev)} onClose={() => { setDetailsId(null); setSelectedId(null); }} />
+        {editingCommunity && <CommunityWalkDialog ev={editingCommunity} onClose={() => setEditingCommunity(null)} />}
       </section>
     </div>
   );

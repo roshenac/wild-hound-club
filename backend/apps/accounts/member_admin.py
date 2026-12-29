@@ -147,6 +147,11 @@ def _directory_user(member, subject, *, require_membership=True, missing_ok=Fals
     return f"core/users/{row['pk']}/", row["is_active"], row["pk"], group_names, roles
 
 
+def _authentik_account_missing(member):
+    data = _request("GET", "core/users/", params={"email": member.email, "include_groups": "true"})
+    return not (data or {}).get("results") and not (data or {}).get("pagination", {}).get("next")
+
+
 def _set_members_group(member, subject, *, add):
     path, active, pk, group_names, _ = _directory_user(member, subject, require_membership=False)
     if add and not active:
@@ -242,11 +247,21 @@ def sync_suspension(uid, email, actor):
         member = _target(uid, email, actor)
         if member.access_state != "suspend_pending":
             return
-        _, subject = _auth(member)
+        local_auth = get_user_model().objects.select_for_update().filter(
+            username=member.pk, email__iexact=member.email
+        ).first()
         # An admin may have deleted this identity directly in Authentik. Wild Hound
-        # already blocked its local sign-in; move it to the normal local cleanup
-        # path instead of leaving it stuck as "sync pending" forever.
+        # already blocked its local sign-in; move it to the normal local cleanup path.
+        if local_auth is None and _authentik_account_missing(member):
+            require_settled(member)
+            _state(member, "cleanup")
+            log.info("Member %s Authentik identity already absent; local cleanup pending", uid)
+            return
+        if local_auth is None:
+            raise ApiError(409, "Authentik still has an account for this email, but Wild Hound's local sign-in record is missing. Restore the local account link before suspending it.")
+        subject = AuthentikIdentity.objects.filter(user=local_auth).values_list("subject", flat=True).first()
         if _directory_user(member, subject, require_membership=False, missing_ok=True) is None:
+            require_settled(member)
             _state(member, "cleanup")
             log.info("Member %s Authentik identity already absent; local cleanup pending", uid)
             return
@@ -264,20 +279,32 @@ def manage_member(request, user_id: str):
     with transaction.atomic():
         member = _target(user_id, body.email, actor)
         state = member.access_state
-        auth, subject = _auth(member)
         if action == "suspend":
             if state not in ("active", "suspend_pending"):
                 raise ApiError(409, "Refresh the member list before suspending.")
             if state == "active":
-                if not auth.is_active:
-                    raise ApiError(409, "This sign-in account is already disabled.")
-                # Rotate Django's session hash so old cookies stay invalid after reinstatement.
-                auth.set_unusable_password()
-                auth.is_active = False
-                auth.save(update_fields=["is_active", "password"])
-                _state(member, "suspend_pending")
-                log.info("Member blocked locally")
+                auth = get_user_model().objects.select_for_update().filter(
+                    username=member.pk, email__iexact=member.email
+                ).first()
+                if auth and (auth.is_staff or auth.is_superuser):
+                    raise ApiError(409, "Missing or protected local sign-in account.")
+                if auth is None:
+                    if not _authentik_account_missing(member):
+                        raise ApiError(409, "Authentik still has an account for this email, but Wild Hound's local sign-in record is missing. Restore the local account link before suspending it.")
+                    require_settled(member)
+                    _state(member, "cleanup")
+                    log.info("Member %s has no local sign-in or Authentik account; local cleanup pending", user_id)
+                else:
+                    if not auth.is_active:
+                        raise ApiError(409, "This sign-in account is already disabled.")
+                    # Rotate Django's session hash so old cookies stay invalid after reinstatement.
+                    auth.set_unusable_password()
+                    auth.is_active = False
+                    auth.save(update_fields=["is_active", "password"])
+                    _state(member, "suspend_pending")
+                    log.info("Member blocked locally")
         elif action == "reset":
+            auth, subject = _auth(member)
             if state != "active" or not auth.is_active:
                 raise ApiError(409, "Restore access before sending a password reset.")
             path, active, _, _, _ = _directory_user(member, subject)
@@ -285,6 +312,7 @@ def manage_member(request, user_id: str):
                 raise ApiError(409, "The Authentik account is inactive.")
             _recovery(path)
         elif action == "reinstate":
+            auth, subject = _auth(member)
             if state not in ("suspended", "suspend_pending"):
                 raise ApiError(409, "This account cannot be reinstated.")
             # Cancel a pending local block without enabling an independently disabled identity.
@@ -296,6 +324,7 @@ def manage_member(request, user_id: str):
             if state not in ("suspended", "suspend_pending", "cleanup") or body.confirmation != "DELETE":
                 raise ApiError(409, "Suspend the member first and type DELETE to confirm.")
             if state in ("suspended", "suspend_pending"):
+                auth, subject = _auth(member)
                 require_settled(member)
                 authentik_identity_deleted = remove_wildhound_authentik_access(member, subject)
                 _state(member, "cleanup")

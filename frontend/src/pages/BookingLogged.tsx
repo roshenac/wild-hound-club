@@ -2,7 +2,7 @@ import { lazy, Suspense, useState } from "react";
 import { AdminFreeButton } from "@/components/AdminShortcut";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { CalendarDays, Clock, List, MapPin, MapPinned, Plus, Users } from "lucide-react";
+import { CalendarDays, Clock, List, MapPin, MapPinned, Plus, Users, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
 import { apiGet, apiPost, apiPut, errorMessage } from "@/lib/api";
 import { gbp, useActiveDog, useMe } from "@/lib/hooks";
@@ -184,10 +184,13 @@ function EventDetails({ ev, open, onClose, memberActive, bookings, onManage, onC
   });
   return (
     <Sheet open={open && !!ev} onOpenChange={(value) => !value && onClose()}>
-      <SheetContent side="bottom" className="!top-0 !bottom-auto !h-dvh !max-h-dvh !w-full !max-w-none !rounded-none !border-0 overflow-y-auto bg-canvas p-0" data-testid="booking-event-details">
-        <SheetHeader className="border-b border-tan px-5 pt-7 pb-5 sm:px-8 sm:pt-10">
+      <SheetContent side="bottom" showCloseButton={false} className="!top-0 !bottom-auto !h-dvh !max-h-dvh !w-full !max-w-none !rounded-none !border-0 overflow-y-auto bg-canvas p-0" data-testid="booking-event-details">
+        <SheetHeader className="sticky top-0 z-20 border-b border-tan bg-canvas px-5 pt-7 pb-5 sm:px-8 sm:pt-10">
+          <SheetClose render={<Button variant="outline" className="absolute top-3 right-4 z-10 h-11 gap-2 border-2 border-forest bg-white px-4 text-forest shadow-md hover:bg-cream" aria-label="Close event details" data-testid="booking-event-details-close" />}>
+            <X className="size-5" aria-hidden="true" /> Close
+          </SheetClose>
           <span className="w-fit rounded-full border border-brick/50 px-3 py-1 text-xs font-semibold text-brick">{ev ? KIND[ev.kind] : "Event"}</span>
-          <SheetTitle className="pr-10 font-heading text-3xl text-brick sm:text-4xl">{ev?.title}</SheetTitle>
+          <SheetTitle className="pr-24 font-heading text-3xl text-brick sm:text-4xl">{ev?.title}</SheetTitle>
           <SheetDescription>Event details and booking</SheetDescription>
         </SheetHeader>
         {ev && (

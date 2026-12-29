@@ -8,7 +8,7 @@ const PERKS = [
   { icon: KeyRound, title: "All skills unlocked", text: "Unlock every training skill for all your dogs. Skills you unlock are yours to keep." },
   { icon: Footprints, title: "Walk together for free", text: "Book free places on official Wild Hound walks and community walks." },
   { icon: MapPinned, title: "Organise community walks", text: "Create and organise walks for members in your area." },
-  { icon: BookOpen, title: "Ready for the trail", text: "Get the guide, packing list, emergency plan and medical card." },
+  { icon: BookOpen, title: "Be ready for every walk", text: "Get the full guide, tickable dog and human kit lists, and pre-walk checks saved across devices and printable on one page. Your emergency plan has tap-to-call vet and contact numbers, plus a printable dog medical card." },
 ];
 
 /** A scannable overview of the ways membership helps owners and dogs. */

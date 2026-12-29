@@ -16,6 +16,7 @@ from apps.core.api import not_found
 from apps.core.views import urlpatterns as core_urls
 from apps.training.admin_rewards import urlpatterns as reward_admin_urls
 from apps.community.chat import urlpatterns as chat_urls
+from apps.community.push import urlpatterns as push_urls
 from apps.community.pod_admin import urlpatterns as pod_admin_urls
 from apps.community.packs import urlpatterns as pack_urls
 from apps.community.pack_admin import urlpatterns as pack_admin_urls
@@ -59,6 +60,7 @@ urlpatterns = [
     *report_urls,
     *pod_urls,
     *chat_urls,
+    *push_urls,
     *pod_admin_urls,
     *pack_urls,
     *pack_admin_urls,

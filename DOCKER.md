@@ -113,3 +113,17 @@ WH_SMTP_FROM=noreply@wildhound.club
 ```
 
 Enter the SMTP password privately on the server. Keep `WH_RECEIPTS_ENABLED=false` if purchase emails should stay disabled; invitation email uses the same SMTP settings but has its own enable flag. The sender address must be an authorised, verified sender for the DuoCircle service. Recreate the Wild Hound app after setting these values. Approval and Resend invitation send a fresh link automatically; existing Authentik accounts are added to `wildhound-members` without an invitation email. Check the app logs and DuoCircle delivery history if an invitation email fails. SMTP acceptance does not guarantee inbox delivery.
+
+## Phone alerts for registration requests
+
+Wild Hound uses standard Web Push for administrator registration alerts. iPhone users must add `https://wildhound.club` to the Home Screen, open that Home Screen app, sign in as an administrator, and tap **Get phone alerts** in **Admin → New sign-ups**. iOS asks for notification permission. The separate App Store wrapper does not itself subscribe to web push.
+
+Create one long-lived VAPID key pair on the server. Keep the private key in the existing persistent `/data` volume and do not put its contents in the repository or paste them into chat:
+
+```sh
+openssl ecparam -name prime256v1 -genkey -noout -out /docker/wildhound/appdata/webpush-vapid-private.pem
+chmod 600 /docker/wildhound/appdata/webpush-vapid-private.pem
+openssl ec -in /docker/wildhound/appdata/webpush-vapid-private.pem -pubout -outform DER 2>/dev/null | tail -c 65 | openssl base64 -A | tr '+/' '-_' | tr -d '='
+```
+
+Put the final command's output into `WH_WEBPUSH_PUBLIC_KEY`. In the Wild Hound app environment set `WH_WEBPUSH_PRIVATE_KEY=/data/webpush-vapid-private.pem` and `WH_WEBPUSH_SUBJECT=mailto:noreply@wildhound.club`. The subject must be a `mailto:` address or HTTPS URL. Recreate the app container after setting these values, deploy the image, then enable alerts on the iPhone Home Screen app. Subscriptions and their encryption keys are encrypted in the app database. A push contains no applicant name or email and opens the Wild Hound admin page. Only newly created pending requests trigger an alert; repeat submissions do not. Push delivery failures do not stop registration.

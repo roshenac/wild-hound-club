@@ -1,14 +1,21 @@
 import { accountError } from "@/components/DataDownload";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Check, Copy, Download, Trash2, X } from "lucide-react";
+import { BellRing, Check, Copy, Download, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { EmptyState, Panel } from "@/components/ui-kit";
 import { WaitlistMap } from "@/components/WaitlistMap";
 import { ApiError, apiDelete, apiGet, apiPost, apiPut, errorMessage } from "@/lib/api";
 import type { RegistrationRequest, SignupAdmin as SignupAdminData, SignupStatus } from "@/lib/types";
+
+function applicationServerKey(value: string): ArrayBuffer {
+  const padding = "=".repeat((4 - (value.length % 4)) % 4);
+  const binary = atob((value + padding).replace(/-/g, "+").replace(/_/g, "/"));
+  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  return bytes.buffer as ArrayBuffer;
+}
 
 /** Admin: open/close new sign-ups and view the interest waiting list. */
 export function SignupAdmin() {
@@ -26,6 +33,51 @@ export function SignupAdmin() {
     onError: (e) => toast.error(errorMessage(e)),
   });
   const [check, setCheck] = useState<{ id: string; name: string; confirmation: string } | null>(null);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    void navigator.serviceWorker.ready.then((registration) => registration.pushManager.getSubscription())
+      .then((subscription) => setPushEnabled(Boolean(subscription))).catch(() => undefined);
+  }, []);
+  const togglePhoneAlerts = async () => {
+    setPushBusy(true);
+    try {
+      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+        throw new Error("Phone notifications are not supported by this browser.");
+      }
+      const registration = await navigator.serviceWorker.ready;
+      const current = await registration.pushManager.getSubscription();
+      if (current) {
+        await apiPost<void>("/admin/push/unsubscribe", { endpoint: current.endpoint, keys: current.toJSON().keys });
+        await current.unsubscribe();
+        setPushEnabled(false);
+        toast.success("Phone notifications turned off on this device");
+        return;
+      }
+      if (/iPhone|iPad|iPod/i.test(navigator.userAgent)
+        && !window.matchMedia("(display-mode: standalone)").matches
+        && (navigator as Navigator & { standalone?: boolean }).standalone !== true) {
+        throw new Error("On iPhone, open Wild Hound from its Home Screen icon to enable notifications.");
+      }
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") throw new Error("Allow notifications for Wild Hound in your device settings, then try again.");
+      const { public_key } = await apiGet<{ public_key: string }>("/admin/push/public-key");
+      const subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: applicationServerKey(public_key),
+      });
+      const json = subscription.toJSON();
+      if (!json.keys?.p256dh || !json.keys.auth) throw new Error("This device did not provide the notification keys.");
+      await apiPost<void>("/admin/push/subscribe", { endpoint: subscription.endpoint, keys: json.keys });
+      setPushEnabled(true);
+      toast.success("Phone alerts enabled for new registration requests");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setPushBusy(false);
+    }
+  };
   const reviewError = async (error: unknown, id: string) => {
     const detail = error instanceof ApiError
       ? (error.body as { detail?: { code?: string; name: string; confirmation: string } } | null)?.detail
@@ -97,6 +149,12 @@ export function SignupAdmin() {
         <h3 className="font-semibold text-forest" data-testid="admin-registration-request-count">
           Registration requests ({pendingRequests.length} pending)
         </h3>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" disabled={pushBusy} onClick={() => void togglePhoneAlerts()} data-testid="admin-registration-push-toggle">
+            <BellRing className="size-3.5" /> {pushBusy ? "Updating…" : pushEnabled ? "Turn off phone alerts" : "Get phone alerts"}
+          </Button>
+          <span className="text-xs text-sage">Alerts are sent to this device when a new request arrives.</span>
+        </div>
         <p className="mt-1 text-xs text-sage">Approval emails an Authentik enrollment link so the applicant can create their account and password. Denied requests are simply recorded.</p>
         {data && requests.length === 0 && <EmptyState testId="admin-registration-requests-empty">No registration requests yet.</EmptyState>}
         <ul className="mt-2 grid gap-2">

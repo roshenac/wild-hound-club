@@ -17,6 +17,34 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+self.addEventListener("push", (event) => {
+  let payload = {};
+  try { payload = event.data ? event.data.json() : {}; } catch { payload = {}; }
+  const target = new URL(payload.url || "/admin", self.location.origin);
+  if (target.origin !== self.location.origin) target.href = new URL("/admin", self.location.origin).href;
+  event.waitUntil(self.registration.showNotification(payload.title || "Wild Hound Club", {
+    body: payload.body || "You have a new update.",
+    icon: "/api/brand/logo-192.png",
+    badge: "/api/brand/logo-192.png",
+    data: { url: target.href },
+  }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || "/admin", self.location.origin);
+  if (target.origin !== self.location.origin) target.href = new URL("/admin", self.location.origin).href;
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const existing = windows.find((client) => new URL(client.url).origin === self.location.origin);
+    if (existing) {
+      await existing.navigate(target.href);
+      return existing.focus();
+    }
+    return self.clients.openWindow(target.href);
+  })());
+});
+
 function offlineJson() {
   return new Response(JSON.stringify({ detail: "You're offline. This will be available once you're back online." }), {
     status: 503,

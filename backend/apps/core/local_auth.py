@@ -1,5 +1,6 @@
 """CSRF/session support and pre-account registration requests."""
 import json
+import logging
 
 from django.contrib.auth import logout
 from django.contrib.auth import get_user_model
@@ -12,6 +13,7 @@ from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 
 from apps.core.access import signups_open
+from apps.core.push import send_registration_request_notification
 from apps.data.models import RegistrationRequest as RegistrationRequestRow
 
 
@@ -69,4 +71,10 @@ def register(request):
             RegistrationRequestRow.objects.create(first_name=first, last_name=last, email=email)
     except IntegrityError:
         already_pending = True
+    if not already_pending:
+        try:
+            send_registration_request_notification()
+        except Exception as exc:
+            # Push delivery must never prevent someone from submitting a request.
+            logging.getLogger(__name__).warning("Registration push notification failed (%s)", exc.__class__.__name__)
     return JsonResponse({"request_pending": True, "already_pending": already_pending}, status=202)

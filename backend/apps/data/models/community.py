@@ -5,6 +5,7 @@ from django.utils import timezone  # noqa: F401
 
 from apps.core.db.constraints import RawCheck  # noqa: F401
 from apps.core.db.fields import BigSerialField, CascadeUpdateForeignKey, DB_CASCADE, DB_SET_NULL, DbSQL, RestrictForeignKey, UUIDStrField, new_uuid  # noqa: F401
+from apps.data.private import PrivateTextField
 
 
 class PackProfile(models.Model):
@@ -139,6 +140,21 @@ class Notification(models.Model):
         db_table = 'notifications'
         indexes = [
             models.Index(fields=['user', '-created_at'], name='ix_notifications_user_created'),
+        ]
+
+
+class PushSubscription(models.Model):
+    id = UUIDStrField(primary_key=True, default=new_uuid, db_default=DbSQL('gen_random_uuid()'))
+    user = models.ForeignKey('data.User', on_delete=DB_CASCADE, db_column='user_id', related_name='+', db_index=False)
+    endpoint_hash = models.CharField(max_length=64, unique=True)
+    endpoint = PrivateTextField()
+    keys = PrivateTextField()
+    created_at = models.DateTimeField(default=timezone.now, db_default=DbSQL('now()'), blank=True)
+
+    class Meta:
+        db_table = 'push_subscriptions'
+        indexes = [
+            models.Index(fields=['user'], name='ix_push_subscriptions_user'),
         ]
 
 

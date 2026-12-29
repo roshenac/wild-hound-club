@@ -14,7 +14,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { EmptyState, PageHeader, Panel } from "@/components/ui-kit";
 import { apiGet, apiPost, apiPut, errorMessage } from "@/lib/api";
 import { gbp, useActiveDog, useMe } from "@/lib/hooks";
-import type { BookOut, Booking as BookingRow, CancelOut, EventKind, SkillRef, WhcEvent } from "@/lib/types";
+import type { BookOut, Booking as BookingRow, CancelOut, EventIn, EventKind, SkillRef, WhcEvent } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { WeatherChip } from "@/components/WeatherChip";
 import { confirmTerms } from "@/components/TermsDialog";

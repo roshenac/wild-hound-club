@@ -124,7 +124,7 @@ function Checklist({ dogId, dogs }: { dogId: string; dogs: Dog[] }) {
     const packedItems = items.reduce((total, item) => total + lists.filter(({ checked }) => checked.has(item.id)).length, 0);
     const totalItems = items.length * dogs.length;
     return (
-      <Panel key={section.key} className="lg:col-span-2" testId={`packing-section-${section.key}`}>
+      <Panel key={section.key} testId={`packing-section-${section.key}`}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-heading text-xl text-forest">{section.title}</h2>
           <span className="text-xs text-sage" data-testid="dog-kit-total-count">{dogs.length} {dogs.length === 1 ? "dog" : "dogs"} · {packedItems} of {totalItems} packed</span>

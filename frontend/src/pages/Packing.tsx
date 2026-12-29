@@ -164,7 +164,7 @@ function Checklist({ dogId, dogs }: { dogId: string; dogs: Dog[] }) {
                           >
                             {singleDogPacked && <Check className="size-3.5" aria-hidden />}
                           </button>
-                          <span className={cn("min-w-0 font-semibold", singleDogPacked ? "text-sage line-through" : "text-forest")}>{item.label}</span>
+                          <span className={cn("min-w-0 text-sm", singleDogPacked ? "text-sage line-through" : "text-forest")}>{item.label}</span>
                           <span className="text-sm text-sage">{packed}/{dogs.length}</span>
                           <span className="col-start-2 col-end-4 mt-0.5 h-1.5 overflow-hidden rounded-full bg-cream">
                             <span className="block h-full rounded-full bg-forest transition-[width]" style={{ width: `${(packed / dogs.length) * 100}%` }} />
@@ -180,7 +180,7 @@ function Checklist({ dogId, dogs }: { dogId: string; dogs: Dog[] }) {
                           data-testid={`dog-kit-expand-${item.id}`}
                         >
                           <span className={cn("size-3.5 rounded-full", allPacked ? "bg-forest" : "bg-tan")} aria-hidden />
-                          <span className="min-w-0 font-semibold text-forest">{item.label}</span>
+                          <span className="min-w-0 text-sm text-forest">{item.label}</span>
                           <span className="text-sm text-sage">{packed}/{dogs.length}</span>
                           <ChevronDown className={cn("size-4 text-forest transition-transform", isOpen && "rotate-180")} aria-hidden />
                           <span className="col-start-2 col-end-4 mt-0.5 h-1.5 overflow-hidden rounded-full bg-cream">

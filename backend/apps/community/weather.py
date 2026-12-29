@@ -3,8 +3,10 @@
 If Open-Meteo is down, place lookups answer "couldn't find" without caching failures; forecast requests answer 502 so
 the interface can hide the weather chip."""
 import logging
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Optional
+from urllib.parse import quote
 
 import httpx
 from django.http import HttpResponse
@@ -17,6 +19,7 @@ from apps.data.models import GeoCache, WeatherCache
 
 logger = logging.getLogger(__name__)
 GEO = "https://geocoding-api.open-meteo.com/v1/search"
+POSTCODE_LOOKUP = "https://api.postcodes.io/postcodes/"
 FORECAST = "https://api.open-meteo.com/v1/forecast"
 CACHE_TTL = timedelta(hours=1)
 CODES = {0: "Clear sky", 1: "Mostly clear", 2: "Partly cloudy", 3: "Overcast", 45: "Fog", 48: "Freezing fog",
@@ -64,6 +67,32 @@ def _get(url: str, params: dict) -> dict:
 
 def geocode(q: str) -> Optional[Place]:
     """Tries the full text, then each comma/space-separated part, restricted to the UK."""
+    postcode = re.search(r"\b(?:GIR\s?0AA|[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2})\b", q, re.IGNORECASE)
+    if postcode:
+        normalized = " ".join(postcode.group(0).upper().split())
+        cached = GeoCache.objects.filter(q=normalized.lower()).values("name", "lat", "lng").first()
+        if cached:
+            if cached.get("lat") is not None:
+                return Place(name=cached["name"], lat=cached["lat"], lng=cached["lng"])
+        else:
+            try:
+                data = _get(f"{POSTCODE_LOOKUP}{quote(normalized, safe='')}", {})
+                result = data.get("result") or {}
+                if result.get("latitude") is not None and result.get("longitude") is not None:
+                    district = result.get("admin_district")
+                    if isinstance(district, list):
+                        district = district[0] if district else ""
+                    name = ", ".join(part for part in (result.get("postcode", normalized), district or "") if part)
+                    GeoCache.objects.update_or_create(q=normalized.lower(), defaults={
+                        "lat": result["latitude"], "lng": result["longitude"], "name": name,
+                        "updated_at": djtz.now(),
+                    })
+                    return Place(name=name, lat=result["latitude"], lng=result["longitude"])
+            except httpx.HTTPStatusError as e:
+                if e.response.status_code != 404:
+                    logger.warning("postcode lookup failed: HTTP %s", e.response.status_code)
+            except httpx.HTTPError as e:
+                logger.warning("postcode lookup failed: %s", e.__class__.__name__)
     tries = [q] + [p.strip() for p in q.replace(";", ",").split(",") if p.strip()] + q.split()[::-1]
     seen = set()
     for t in tries:

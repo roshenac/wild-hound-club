@@ -253,7 +253,10 @@ function CommunityWalkDialog({ ev, onClose }: { ev: WhcEvent | "new"; onClose: (
     setFindingPin(true);
     try {
       const result = await apiGet<{ lat: number; lng: number } | null>(`/events/geocode?q=${encodeURIComponent(f.location)}`);
-      if (result) setF((prev) => ({ ...prev, lat: result.lat, lng: result.lng }));
+      if (result) {
+        setF((prev) => ({ ...prev, lat: result.lat, lng: result.lng }));
+        toast.success("Map pin set for this meeting location.");
+      }
       else toast.error("Couldn't find that place. Try adding a town or postcode.");
     } catch (e) { toast.error(errorMessage(e)); } finally { setFindingPin(false); }
   };
@@ -262,7 +265,7 @@ function CommunityWalkDialog({ ev, onClose }: { ev: WhcEvent | "new"; onClose: (
       <DialogHeader><DialogTitle className="font-heading text-xl text-forest">{editing ? "Edit community walk" : "Organise a community walk"}</DialogTitle></DialogHeader>
       <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
         <div className="grid gap-1.5"><Label htmlFor="community-title">Walk name</Label><Input id="community-title" maxLength={120} value={f.title} onChange={(e) => set("title", e.target.value)} required /></div>
-        <div className="grid gap-1.5"><Label htmlFor="community-location">Meeting location</Label><div className="flex gap-2"><Input id="community-location" maxLength={200} value={f.location} onChange={(e) => setF({ ...f, location: e.target.value, lat: null, lng: null })} required /><Button type="button" variant="outline" onClick={() => void findPin()} disabled={!f.location.trim() || findingPin}>{findingPin ? "Finding…" : "Set map pin"}</Button></div></div>
+        <div className="grid gap-1.5"><Label htmlFor="community-location">Meeting location</Label><div className="flex gap-2"><Input id="community-location" maxLength={200} value={f.location} onChange={(e) => setF({ ...f, location: e.target.value, lat: null, lng: null })} required /><Button type="button" variant="outline" onClick={() => void findPin()} disabled={!f.location.trim() || findingPin}>{findingPin ? "Finding…" : f.lat != null && f.lng != null ? "Update map pin" : "Set map pin"}</Button></div>{f.lat != null && f.lng != null && <span className="text-xs text-sage" role="status">Map pin set ({f.lat.toFixed(4)}, {f.lng.toFixed(4)})</span>}</div>
         <div className="grid grid-cols-2 gap-3"><div className="grid gap-1.5"><Label htmlFor="community-start">Date and time</Label><Input id="community-start" type="datetime-local" value={f.start_at} onChange={(e) => set("start_at", e.target.value)} required /></div><div className="grid gap-1.5"><Label htmlFor="community-capacity">Maximum dogs</Label><Input id="community-capacity" type="number" min={1} max={200} value={f.capacity} onChange={(e) => set("capacity", Number(e.target.value))} /></div></div>
         <div className="grid grid-cols-2 gap-3"><div className="grid gap-1.5"><Label htmlFor="community-distance">Distance (km)</Label><Input id="community-distance" type="number" min="0.1" max="100" step="0.1" value={f.distance_km ?? ""} onChange={(e) => set("distance_km", e.target.value ? Number(e.target.value) : null)} /></div><div className="grid gap-1.5"><Label htmlFor="community-difficulty">Difficulty</Label><Input id="community-difficulty" maxLength={40} value={f.difficulty ?? ""} onChange={(e) => set("difficulty", e.target.value)} placeholder="Easy, moderate…" /></div></div>
         <div className="grid grid-cols-2 gap-3"><div className="grid gap-1.5"><Label htmlFor="community-duration">Expected duration (minutes)</Label><Input id="community-duration" type="number" min={15} max={720} value={f.duration_min} onChange={(e) => set("duration_min", Number(e.target.value))} /></div><div className="grid gap-1.5"><Label htmlFor="community-dogs">Dog suitability</Label><Input id="community-dogs" maxLength={500} value={f.dog_suitability ?? ""} onChange={(e) => set("dog_suitability", e.target.value)} placeholder="Age, fitness, temperament…" /></div></div>

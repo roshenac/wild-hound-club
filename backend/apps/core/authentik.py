@@ -13,7 +13,7 @@ import jwt
 from django.conf import settings
 from django.contrib.auth import get_user_model, login, logout
 from django.core.validators import validate_email
-from django.core.mail import EmailMultiAlternatives
+from django.core.mail import EmailMessage
 from django.db import IntegrityError, transaction
 from django.http import HttpResponseRedirect, JsonResponse
 from django.template.loader import render_to_string
@@ -146,15 +146,15 @@ def _send_registration_invitation_email(registration: RegistrationRequest, invit
         "email": registration.email,
         "invitation_url": _invitation_url(invitation_id),
     }
-    message = EmailMultiAlternatives(
+    message = EmailMessage(
         subject="You’re invited to join Wild Hound Club",
-        body=render_to_string("core/emails/member_invitation.txt", context),
+        body=render_to_string("core/emails/member_invitation.html", context),
         from_email=settings.DEFAULT_FROM_EMAIL,
         to=[registration.email],
         headers={"Message-ID": f"<whc-invitation-{registration.pk}@{settings.DEFAULT_FROM_EMAIL.rsplit('@', 1)[-1]}>",
                  "X-Wild-Hound-Invitation": str(registration.pk)},
     )
-    message.attach_alternative(render_to_string("core/emails/member_invitation.html", context), "text/html")
+    message.content_subtype = "html"
     if message.send(fail_silently=False) != 1:
         raise RuntimeError("Invitation email was not accepted by SMTP")
 

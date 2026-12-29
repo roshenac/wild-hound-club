@@ -68,7 +68,7 @@ function AuthForm({ mode, closed = false }: { mode: "sign-in" | "sign-up"; close
     } finally { setBusy(false); }
   }
   return <AuthLayout><div className="w-full max-w-sm rounded-2xl border border-sand bg-white p-6 shadow-sm" data-testid={signingUp ? "sign-up-form" : "sign-in-form"}>
-    {requestSubmitted ? <><h2 className="mb-3 font-heading text-2xl text-forest">Request sent</h2><p className="text-sm text-sage">Your registration request has been sent to the club admins for review. Please allow up to 48 hours for your request to be reviewed. If approved, we’ll email you the next steps to set up your account.</p></> : <>
+    {requestSubmitted ? <><h2 className="mb-3 font-heading text-2xl text-forest">Request sent</h2><p className="text-sm text-sage">Your registration request has been sent to the club admins for review.</p><p className="my-4 rounded-xl border-2 border-[#D9B451] bg-[#FBF1CE] px-4 py-3 text-center text-base font-bold text-forest">Please allow up to 48 hours for review.</p><p className="text-sm text-sage">If approved, we’ll email you the next steps to set up your account.</p></> : <>
     <h2 className="mb-5 font-heading text-2xl text-forest">{signingUp ? "Join the pack" : "Welcome back"}</h2>
     <form className="grid gap-4" onSubmit={submit}>
       {signingUp && <div className="grid grid-cols-2 gap-3"><div className="grid gap-1.5"><Label htmlFor="auth-first">First name</Label><Input id="auth-first" value={first} onChange={e => setFirst(e.target.value)} maxLength={60} required /></div><div className="grid gap-1.5"><Label htmlFor="auth-last">Last name</Label><Input id="auth-last" value={last} onChange={e => setLast(e.target.value)} maxLength={60} /></div></div>}

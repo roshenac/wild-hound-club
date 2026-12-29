@@ -14,7 +14,7 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="PushSubscription",
             fields=[
-                ("id", apps.core.db.fields.UUIDStrField(db_default=apps.core.db.fields.DbSQL("gen_random_uuid()"), default=apps.core.db.fields.new_uuid, editable=False, primary_key=True, serialize=False)),
+                ("id", apps.core.db.fields.UUIDStrField(db_default=apps.core.db.fields.DbSQL("gen_random_uuid()"), default=apps.core.db.fields.new_uuid, primary_key=True, serialize=False)),
                 ("endpoint_hash", models.CharField(max_length=64, unique=True)),
                 ("endpoint", apps.data.private.PrivateTextField()),
                 ("keys", apps.data.private.PrivateTextField()),

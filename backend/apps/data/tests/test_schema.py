@@ -10,7 +10,7 @@ from apps.data.management.commands.seed import seed_all
 
 @pytest.mark.django_db
 def test_no_missing_migrations():
-    call_command("makemigrations", "data", "--check", "--dry-run", verbosity=1)
+    call_command("makemigrations", "data", "--check", "--dry-run", verbosity=0)
 
 
 @pytest.mark.django_db(transaction=True)

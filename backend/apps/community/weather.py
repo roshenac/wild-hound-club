@@ -6,7 +6,7 @@ import logging
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Optional
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 import httpx
 from django.http import HttpResponse
@@ -58,6 +58,40 @@ class GeoQuery(BaseModel):
     q: str = Field(min_length=2, max_length=200)
 
 
+def _coordinate_place(value: str) -> Optional[Place]:
+    """Read a latitude/longitude pair, including common Google Maps URL formats."""
+    value = unquote(value)
+    pair = re.search(r"(?<![\d.])([+-]?\d{1,2}(?:\.\d+)?),\s*([+-]?\d{1,3}(?:\.\d+)?)(?![\d.])", value)
+    if not pair:
+        pair = re.search(r"!3d([+-]?\d{1,2}(?:\.\d+)?)!4d([+-]?\d{1,3}(?:\.\d+)?)", value, re.IGNORECASE)
+    if not pair:
+        return None
+    lat, lng = float(pair.group(1)), float(pair.group(2))
+    if not -90 <= lat <= 90 or not -180 <= lng <= 180:
+        return None
+    return Place(name=f"{lat:.6f}, {lng:.6f}", lat=lat, lng=lng)
+
+
+def _google_maps_search(value: str) -> Optional[str]:
+    """Extract a readable place or coordinate query from a full Google Maps URL."""
+    try:
+        parsed = urlsplit(value.strip())
+    except ValueError:
+        return None
+    host = (parsed.hostname or "").lower()
+    if host not in {"google.com", "www.google.com", "maps.google.com", "maps.google.co.uk", "www.google.co.uk"}:
+        return None
+    query = parse_qs(parsed.query)
+    for key in ("query", "q", "destination"):
+        candidate = (query.get(key) or [""])[0].strip()
+        if candidate:
+            return candidate[:200]
+    path_match = re.search(r"/maps/(?:place|search)/([^/?]+)", parsed.path, re.IGNORECASE)
+    if path_match:
+        return unquote(path_match.group(1)).replace("+", " ")[:200]
+    return None
+
+
 def _get(url: str, params: dict) -> dict:
     with httpx.Client(timeout=8) as c:
         r = c.get(url, params=params)
@@ -67,6 +101,15 @@ def _get(url: str, params: dict) -> dict:
 
 def geocode(q: str) -> Optional[Place]:
     """Tries the full text, then each comma/space-separated part, restricted to the UK."""
+    coordinate_place = _coordinate_place(q)
+    if coordinate_place:
+        return coordinate_place
+    maps_search = _google_maps_search(q)
+    if maps_search:
+        coordinate_place = _coordinate_place(maps_search)
+        if coordinate_place:
+            return coordinate_place
+        q = maps_search
     postcode = re.search(r"\b(?:GIR\s?0AA|[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2})\b", q, re.IGNORECASE)
     if postcode:
         normalized = " ".join(postcode.group(0).upper().split())
@@ -118,6 +161,44 @@ def geocode(q: str) -> Optional[Place]:
         if hit:
             return Place(name=name, lat=lat, lng=lng)
     return None
+
+
+def suggest_places(q: str) -> list[Place]:
+    """Return selectable UK place suggestions with coordinates for walk locations."""
+    q = q.strip()
+    if len(q) < 3:
+        return []
+    coordinate_place = _coordinate_place(q)
+    if coordinate_place:
+        return [coordinate_place]
+    maps_search = _google_maps_search(q)
+    if maps_search:
+        coordinate_place = _coordinate_place(maps_search)
+        if coordinate_place:
+            return [coordinate_place]
+        q = maps_search
+    if re.search(r"\b(?:GIR\s?0AA|[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2})\b", q, re.IGNORECASE):
+        place = geocode(q)
+        return [place] if place else []
+    try:
+        data = _get(GEO, {"name": q, "count": 6, "countryCode": "GB", "language": "en"})
+    except httpx.HTTPError as e:
+        logger.warning("place suggestions failed: %s", e.__class__.__name__)
+        return []
+    places: list[Place] = []
+    seen: set[tuple[float, float]] = set()
+    for hit in data.get("results") or []:
+        lat, lng = hit.get("latitude"), hit.get("longitude")
+        name = hit.get("name")
+        if not isinstance(lat, (int, float)) or not isinstance(lng, (int, float)) or not name:
+            continue
+        point = (float(lat), float(lng))
+        if point in seen:
+            continue
+        seen.add(point)
+        label = ", ".join(str(part) for part in (name, hit.get("admin1"), hit.get("country")) if part)
+        places.append(Place(name=label, lat=point[0], lng=point[1]))
+    return places
 
 
 def tips(temp: float, rain: int, wind: float, code: int) -> list[str]:
@@ -190,8 +271,14 @@ def member_geocode(request):
     return p.model_dump() if p else HttpResponse("null", content_type="application/json")
 
 
+@endpoint("GET", access="member", query=GeoQuery, response=list[Place])
+def member_location_suggestions(request):
+    return suggest_places(request.params.q)
+
+
 urlpatterns = [
     api_path("weather", weather),
     api_path("admin/geocode", admin_geocode),
     api_path("events/geocode", member_geocode),
+    api_path("events/locations", member_location_suggestions),
 ]

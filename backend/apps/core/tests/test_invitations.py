@@ -72,7 +72,8 @@ def test_approval(client, signup):
     assert mail.outbox[0].to == [EMAIL]
     assert mail.outbox[0].from_email == "noreply@wildhound.club"
     assert "https://auth.example.org/if/flow/wildhound-member-enrollment/?itoken="+INVITE in mail.outbox[0].body
-    assert mail.outbox[0].alternatives[0][1] == "text/html"
+    assert mail.outbox[0].content_subtype == "html"
+    assert "Set your password" in mail.outbox[0].body
     assert not User.objects.filter(email=EMAIL).exists()
     authentik._member_session({"email": EMAIL, "sub": "test-subject"})
     assert client.post(url+"approve", **H("user_admin")).status_code == 409

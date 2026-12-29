@@ -1,6 +1,6 @@
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { MyAvatar } from "@/components/MyAvatar";
-import { Compass, ShoppingBag, Mountain, Settings, Shield, LogOut, Dog as DogIcon, Users, Award } from "lucide-react";
+import { ArrowUpRight, Compass, ShoppingBag, Mountain, Settings, Shield, LogOut, Dog as DogIcon, Users, Award } from "lucide-react";
 import { NotificationBell } from "@/components/NotificationBell";
 import { DeletionPending, OfflineSync } from "@/components/OfflineSync";
 import { BrandMark } from "@/components/BrandMark";
@@ -156,11 +156,22 @@ export default function AppShell() {
 
       {cfg?.ad_banner_enabled && cfg.ad_banner_title && cfg.ad_banner_url && (
         <div className="mx-auto max-w-[1120px] px-3 pt-3 sm:px-4 md:px-6" data-testid="advert-banner">
-          <a href={cfg.ad_banner_url} target="_blank" rel="noopener noreferrer sponsored" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-tan bg-white px-4 py-3 text-forest shadow-sm transition-colors hover:bg-cream/50">
-            <span className="rounded-full bg-cream px-2 py-1 text-[10px] font-bold tracking-wide text-sage uppercase">Advertisement</span>
-            <span className="font-semibold">{cfg.ad_banner_title}</span>
-            {cfg.ad_banner_text && <span className="min-w-0 flex-1 text-sm text-sage">{cfg.ad_banner_text}</span>}
-            <span className="ml-auto text-sm font-semibold underline underline-offset-2">Learn more</span>
+          <a href={cfg.ad_banner_url} target="_blank" rel={cfg.ad_banner_label === "advertisement" ? "noopener noreferrer sponsored" : "noopener noreferrer"}
+            className="group grid overflow-hidden rounded-[24px] border border-tan/90 bg-white text-forest shadow-[0_3px_12px_rgba(29,53,37,0.08)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_22px_rgba(29,53,37,0.12)] sm:grid-cols-[minmax(190px,0.72fr)_minmax(0,1.28fr)]">
+            <span className="relative block h-32 overflow-hidden sm:h-full sm:min-h-[148px]" aria-hidden="true">
+              <img src="/featured-dog-walk.jpg" alt="" className="absolute inset-0 size-full object-cover object-[70%_center] transition-transform duration-500 group-hover:scale-[1.03]" />
+              <span className="absolute inset-0 bg-gradient-to-t from-forest/45 via-transparent to-transparent sm:bg-gradient-to-r sm:from-transparent sm:to-forest/10" />
+              <span className="absolute bottom-3 left-3 rounded-full border border-white/70 bg-white/90 px-3 py-1.5 text-[10px] font-bold tracking-[0.12em] text-forest uppercase shadow-sm sm:bottom-auto sm:top-3">
+                {cfg.ad_banner_label === "recommendation" ? "Independent recommendation" : "Advertisement"}
+              </span>
+            </span>
+            <span className="flex min-w-0 flex-col justify-center gap-2 p-4 sm:p-5 md:p-6">
+              <span className="font-heading text-xl leading-tight sm:text-2xl">{cfg.ad_banner_title}</span>
+              {cfg.ad_banner_text && <span className="text-sm leading-relaxed text-sage sm:text-[15px]">{cfg.ad_banner_text}</span>}
+              <span className="mt-1 inline-flex w-fit items-center gap-1.5 rounded-full bg-forest px-4 py-2 text-sm font-semibold text-cream transition-colors group-hover:bg-forest/90">
+                Explore <ArrowUpRight className="size-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+              </span>
+            </span>
           </a>
         </div>
       )}

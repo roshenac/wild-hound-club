@@ -140,9 +140,9 @@ function RewardsVisibility({ cfg }: { cfg: AppConfig | undefined }) {
 
 function AdBannerSettings({ cfg }: { cfg: AppConfig | undefined }) {
   const qc = useQueryClient();
-  const [draft, setDraft] = useState({ enabled: false, title: "", text: "", url: "" });
+  const [draft, setDraft] = useState({ enabled: false, label: "advertisement" as AppConfig["ad_banner_label"], title: "", text: "", url: "" });
   useEffect(() => {
-    if (cfg) setDraft({ enabled: cfg.ad_banner_enabled, title: cfg.ad_banner_title, text: cfg.ad_banner_text, url: cfg.ad_banner_url });
+    if (cfg) setDraft({ enabled: cfg.ad_banner_enabled, label: cfg.ad_banner_label, title: cfg.ad_banner_title, text: cfg.ad_banner_text, url: cfg.ad_banner_url });
   }, [cfg]);
   const update = useMutation({
     mutationFn: () => apiPut<AppConfig>("/admin/config/ad-banner", draft),
@@ -156,16 +156,29 @@ function AdBannerSettings({ cfg }: { cfg: AppConfig | undefined }) {
     <Panel testId="admin-ad-banner-settings">
       <form className="grid gap-3" onSubmit={(event) => { event.preventDefault(); update.mutate(); }}>
         <div>
-          <h2 className="text-lg font-semibold text-forest">Website advert banner</h2>
-          <p className="mt-1 text-sm text-sage">Publish one clearly labelled advert for another business across the member website. The banner stays hidden until enabled.</p>
+          <h2 className="text-lg font-semibold text-forest">Featured business banner</h2>
+          <p className="mt-1 text-sm text-sage">Feature a business for members. Choose an advertisement or an independent recommendation, and keep the banner hidden until enabled.</p>
         </div>
         <label className="flex items-center gap-2 text-sm font-medium text-forest">
-          <input type="checkbox" checked={draft.enabled} onChange={(event) => setDraft({ ...draft, enabled: event.target.checked })} /> Show advert
+          <input type="checkbox" checked={draft.enabled} onChange={(event) => setDraft({ ...draft, enabled: event.target.checked })} /> Show banner
         </label>
-        <Input aria-label="Advert title" placeholder="Business or offer name" maxLength={100} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
-        <Textarea aria-label="Advert description" placeholder="Short advert text" maxLength={240} value={draft.text} onChange={(event) => setDraft({ ...draft, text: event.target.value })} />
-        <Input aria-label="Advert destination URL" placeholder="https://business.example/offer" maxLength={500} value={draft.url} onChange={(event) => setDraft({ ...draft, url: event.target.value })} />
-        <Button type="submit" className="w-fit" disabled={!cfg || update.isPending}>{update.isPending ? "Saving…" : "Save advert"}</Button>
+        <div className="grid gap-1.5">
+          <label className="text-sm font-medium text-forest">Disclosure</label>
+          <Select value={draft.label} onValueChange={(value: string) => setDraft({ ...draft, label: value as AppConfig["ad_banner_label"] })}>
+            <SelectTrigger aria-label="Banner disclosure" data-testid="admin-ad-banner-label">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="advertisement">Advertisement</SelectItem>
+              <SelectItem value="recommendation">Independent recommendation</SelectItem>
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-sage">Choose the accurate label. Use independent recommendation when it is unpaid and unaffiliated.</p>
+        </div>
+        <Input aria-label="Featured business title" placeholder="Business or offer name" maxLength={100} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
+        <Textarea aria-label="Featured business description" placeholder="A short recommendation or advert" maxLength={240} value={draft.text} onChange={(event) => setDraft({ ...draft, text: event.target.value })} />
+        <Input aria-label="Featured business destination URL" placeholder="https://business.example/offer" maxLength={500} value={draft.url} onChange={(event) => setDraft({ ...draft, url: event.target.value })} />
+        <Button type="submit" className="w-fit" disabled={!cfg || update.isPending}>{update.isPending ? "Saving…" : "Save banner"}</Button>
       </form>
     </Panel>
   );

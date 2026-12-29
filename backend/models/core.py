@@ -140,6 +140,7 @@ class AppConfig(BaseModel):
     adventures_visible: bool = False
     rewards_visible: bool = False
     ad_banner_enabled: bool = False
+    ad_banner_label: Literal["advertisement", "recommendation"] = "advertisement"
     ad_banner_title: str = ""
     ad_banner_text: str = ""
     ad_banner_url: str = ""
@@ -147,6 +148,7 @@ class AppConfig(BaseModel):
 
 class AdBannerIn(BaseModel):
     enabled: bool = False
+    label: Literal["advertisement", "recommendation"] = "advertisement"
     title: str = Field("", max_length=100)
     text: str = Field("", max_length=240)
     url: str = Field("", max_length=500)

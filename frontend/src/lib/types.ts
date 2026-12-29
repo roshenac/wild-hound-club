@@ -97,6 +97,7 @@ export interface AppConfig {
   adventures_visible: boolean;
   rewards_visible: boolean;
   ad_banner_enabled: boolean;
+  ad_banner_label: "advertisement" | "recommendation";
   ad_banner_title: string;
   ad_banner_text: string;
   ad_banner_url: string;

@@ -1,7 +1,6 @@
 import { Link, useParams } from "react-router-dom";
 import { BrandMark } from "@/components/BrandMark";
 
-// DRAFT legal wording — the club owner must review it (ideally with a solicitor) and fill in the [placeholders].
 export const TERMS_VERSION = "2026-12-29.1";
 const BIZ = "Wild Hound Club";
 const EMAIL = "wildhoundclub@hotmail.com";
@@ -137,9 +136,6 @@ export default function Legal() {
         </div>
       </header>
       <main className="mx-auto max-w-3xl px-4 py-10">
-        <p className="mb-4 rounded-lg border border-dashed border-honey/50 bg-honey-soft px-3 py-2 text-xs text-honey" data-testid="legal-draft-banner">
-          Draft wording — to be reviewed by Wild Hound Club before relying on it.
-        </p>
         <button type="button" className="mb-3 text-sm font-semibold underline print:hidden" onClick={() => window.print()}>Print or save as PDF</button>
         <h1 className="text-3xl font-semibold text-forest md:text-4xl" data-testid="legal-title">{d.title}</h1>
         <p className="mt-1 text-sm text-sage">Last updated {UPDATED}</p>

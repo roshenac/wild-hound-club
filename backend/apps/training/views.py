@@ -51,7 +51,7 @@ def set_rewards_visibility(request):
 @endpoint("PUT", access="admin", body=AdBannerIn, response=AppConfig)
 def set_ad_banner(request):
     banner = request.payload
-    catalogue.set_config(ad_banner_enabled=banner.enabled, ad_banner_title=banner.title,
+    catalogue.set_config(ad_banner_enabled=banner.enabled, ad_banner_label=banner.label, ad_banner_title=banner.title,
                          ad_banner_text=banner.text, ad_banner_url=banner.url)
     return AppConfig(**catalogue.get_config())
 

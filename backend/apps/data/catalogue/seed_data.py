@@ -58,6 +58,7 @@ CONFIG = {
     "membership_points": 20,
     "walk_booking_points": 12,
     "rewards_visible": False,
+    "ad_banner_label": "advertisement",
     "reward_delivery_note": "Physical rewards are currently available to UK residents only. Non-UK members receive certificates as digital email versions.",
 }
 

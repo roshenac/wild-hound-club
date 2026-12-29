@@ -307,12 +307,13 @@ function MembershipActions({ status, provider }: { status: Profile["membership_s
         {status === "past_due" && <p className="text-sm text-brick">Your last payment didn't go through. Update your card to keep your membership.</p>}
         {provider === "apple" ? (
           <a className={buttonVariants({ variant: "outline" })} href="https://apps.apple.com/account/subscriptions" target="_blank" rel="noreferrer" data-testid="account-manage-apple-membership-button">Manage Apple subscription</a>
-        ) : (
+        ) : provider === "stripe" ? (
           <Button variant="outline" disabled={manage.isPending} onClick={() => manage.mutate()} data-testid="account-manage-membership-button">
             {manage.isPending ? "Opening…" : "Manage or cancel membership"}
           </Button>
+        ) : (
+          <AdminFreeButton label="switch membership off" pending={end.isPending} onClick={() => end.mutate()} testId="account-admin-end-membership" className="w-fit" />
         )}
-        <AdminFreeButton label="switch membership off" pending={end.isPending} onClick={() => end.mutate()} testId="account-admin-end-membership" className="w-fit" />
       </div>
     );
   return (

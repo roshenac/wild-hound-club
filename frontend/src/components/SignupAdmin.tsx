@@ -35,26 +35,35 @@ export function SignupAdmin() {
   const [check, setCheck] = useState<{ id: string; name: string; confirmation: string } | null>(null);
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
-  useEffect(() => {
-    if (!("serviceWorker" in navigator)) return;
-    void navigator.serviceWorker.ready.then((registration) => registration.pushManager.getSubscription())
-      .then((subscription) => setPushEnabled(Boolean(subscription))).catch(() => undefined);
-  }, []);
+  const { data: pushStatus, refetch: refreshPushStatus } = useQuery({
+    queryKey: ["admin-push-status"],
+    queryFn: () => apiGet<{ configured: boolean; subscribed: boolean }>("/admin/push/status"),
+  });
+  const testPush = useMutation({
+    mutationFn: () => apiPost<{ sent: boolean }>("/admin/push/test"),
+    onSuccess: () => toast.success("Test alert sent to this phone"),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  useEffect(() => { if (pushStatus) setPushEnabled(pushStatus.subscribed); }, [pushStatus]);
   const togglePhoneAlerts = async () => {
     setPushBusy(true);
+    let createdSubscription: PushSubscription | null = null;
     try {
       if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
         throw new Error("Phone notifications are not supported by this browser.");
       }
       const registration = await navigator.serviceWorker.ready;
       const current = await registration.pushManager.getSubscription();
-      if (current) {
-        await apiPost<void>("/admin/push/unsubscribe", { endpoint: current.endpoint, keys: current.toJSON().keys });
-        await current.unsubscribe();
+      if (pushEnabled) {
+        if (current) {
+          await apiPost<void>("/admin/push/unsubscribe", { endpoint: current.endpoint, keys: current.toJSON().keys });
+          await current.unsubscribe();
+        }
         setPushEnabled(false);
         toast.success("Phone notifications turned off on this device");
         return;
       }
+      if (!pushStatus?.configured) throw new Error("Phone alerts need the Web Push keys added to the Wild Hound server first.");
       if (/iPhone|iPad|iPod/i.test(navigator.userAgent)
         && !window.matchMedia("(display-mode: standalone)").matches
         && (navigator as Navigator & { standalone?: boolean }).standalone !== true) {
@@ -63,16 +72,18 @@ export function SignupAdmin() {
       const permission = await Notification.requestPermission();
       if (permission !== "granted") throw new Error("Allow notifications for Wild Hound in your device settings, then try again.");
       const { public_key } = await apiGet<{ public_key: string }>("/admin/push/public-key");
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: applicationServerKey(public_key),
+      const subscription = current ?? await registration.pushManager.subscribe({
+        userVisibleOnly: true, applicationServerKey: applicationServerKey(public_key),
       });
+      if (!current) createdSubscription = subscription;
       const json = subscription.toJSON();
       if (!json.keys?.p256dh || !json.keys.auth) throw new Error("This device did not provide the notification keys.");
       await apiPost<void>("/admin/push/subscribe", { endpoint: subscription.endpoint, keys: json.keys });
       setPushEnabled(true);
+      await refreshPushStatus();
       toast.success("Phone alerts enabled for new registration requests");
     } catch (error) {
+      if (createdSubscription) await createdSubscription.unsubscribe().catch(() => undefined);
       toast.error(errorMessage(error));
     } finally {
       setPushBusy(false);
@@ -153,8 +164,10 @@ export function SignupAdmin() {
           <Button size="sm" variant="outline" disabled={pushBusy} onClick={() => void togglePhoneAlerts()} data-testid="admin-registration-push-toggle">
             <BellRing className="size-3.5" /> {pushBusy ? "Updating…" : pushEnabled ? "Turn off phone alerts" : "Get phone alerts"}
           </Button>
+          {pushEnabled && <Button size="sm" variant="outline" disabled={testPush.isPending} onClick={() => testPush.mutate()} data-testid="admin-registration-push-test">{testPush.isPending ? "Sending…" : "Send test alert"}</Button>}
           <span className="text-xs text-sage">Alerts are sent to this device when a new request arrives.</span>
         </div>
+        {pushStatus?.configured === false && <p className="mt-1 text-xs text-brick">Phone alerts need Web Push keys configured in the Wild Hound server environment.</p>}
         <p className="mt-1 text-xs text-sage">Approval emails an Authentik enrollment link so the applicant can create their account and password. Denied requests are simply recorded.</p>
         {data && requests.length === 0 && <EmptyState testId="admin-registration-requests-empty">No registration requests yet.</EmptyState>}
         <ul className="mt-2 grid gap-2">

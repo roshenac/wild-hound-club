@@ -100,7 +100,7 @@ def _checkout(request, me):
     meta = {"user_id": uid, "kind": body.kind}
     tx: dict = {"kind": body.kind}
     kwargs: dict = dict(success_url=f"{origin}/payment/success?session_id={{CHECKOUT_SESSION_ID}}",
-                        cancel_url=f"{origin}/payment/cancel?kind={body.kind}")
+                        cancel_url=f"{origin}/payment/cancel?kind={body.kind}", allow_promotion_codes=True)
     if me.get("stripe_customer_id"):
         kwargs["customer"] = me["stripe_customer_id"]
     elif me.get("email"):

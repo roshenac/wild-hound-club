@@ -219,7 +219,7 @@ def book(request, event_id: str):
         return BookOut(status="confirmed", booking_id=bid)
     stripe_ready()
     kind = ev["kind"]
-    kwargs = dict(mode="payment", line_items=[{"quantity": 1, "price_data": {
+    kwargs = dict(mode="payment", allow_promotion_codes=True, line_items=[{"quantity": 1, "price_data": {
         "currency": "gbp", "unit_amount": amount, "product_data": {"name": f"{ev['title']} — {dog['name']}", "tax_code": "txcd_20030000"}}}],
         success_url=f"{origin}/payment/success?session_id={{CHECKOUT_SESSION_ID}}",
         cancel_url=f"{origin}/payment/cancel?kind={kind}&booking_id={bid}",

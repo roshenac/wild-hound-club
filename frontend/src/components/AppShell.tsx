@@ -154,6 +154,17 @@ export default function AppShell() {
         </div>
       </header>
 
+      {cfg?.ad_banner_enabled && cfg.ad_banner_title && cfg.ad_banner_url && (
+        <div className="mx-auto max-w-[1120px] px-3 pt-3 sm:px-4 md:px-6" data-testid="advert-banner">
+          <a href={cfg.ad_banner_url} target="_blank" rel="noopener noreferrer sponsored" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-tan bg-white px-4 py-3 text-forest shadow-sm transition-colors hover:bg-cream/50">
+            <span className="rounded-full bg-cream px-2 py-1 text-[10px] font-bold tracking-wide text-sage uppercase">Advertisement</span>
+            <span className="font-semibold">{cfg.ad_banner_title}</span>
+            {cfg.ad_banner_text && <span className="min-w-0 flex-1 text-sm text-sage">{cfg.ad_banner_text}</span>}
+            <span className="ml-auto text-sm font-semibold underline underline-offset-2">Learn more</span>
+          </a>
+        </div>
+      )}
+
       <main className="mx-auto min-w-0 max-w-[1120px] px-3 pt-4 pb-24 sm:px-4 sm:pt-5 md:px-6 md:pt-6 lg:pb-16">
         <OfflineSync />
         {hidden && me ? (

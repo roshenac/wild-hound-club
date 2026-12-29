@@ -112,7 +112,7 @@ def render_certificate(*, dog_name: str, owner_name: str, pod_name: str, categor
     c.drawString(80, 70, f"Awarded {completed_at.strftime('%d/%m/%Y')}")
     c.drawRightString(w - 80, 70, f"Certificate ID {certificate_id[:8].upper()}")
     c.setFont("Times-Italic", 12)
-    c.drawCentredString(w / 2, 70, "Train together. Explore together. Grow together.")
+    c.drawCentredString(w / 2, 70, "Walk together. Train together. Explore together.")
 
     c.showPage()
     c.save()

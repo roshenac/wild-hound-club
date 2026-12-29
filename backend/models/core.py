@@ -4,7 +4,7 @@ from typing import Literal, Optional
 
 from typing import Annotated
 
-from pydantic import computed_field, AfterValidator, BaseModel, Field, field_validator
+from pydantic import computed_field, AfterValidator, BaseModel, Field, field_validator, model_validator
 
 # Datetimes are stored as UTC; tag any naive value so JSON always carries the offset.
 UTCDateTime = Annotated[datetime, AfterValidator(lambda d: d if d.tzinfo else d.replace(tzinfo=timezone.utc))]
@@ -138,6 +138,30 @@ class AppConfig(BaseModel):
     shop_visible: bool = False
     adventures_visible: bool = False
     rewards_visible: bool = False
+    ad_banner_enabled: bool = False
+    ad_banner_title: str = ""
+    ad_banner_text: str = ""
+    ad_banner_url: str = ""
+
+
+class AdBannerIn(BaseModel):
+    enabled: bool = False
+    title: str = Field("", max_length=100)
+    text: str = Field("", max_length=240)
+    url: str = Field("", max_length=500)
+
+    @field_validator("title", "text", "url")
+    @classmethod
+    def _strip_ad_field(cls, value: str) -> str:
+        return value.strip()
+
+    @model_validator(mode="after")
+    def _valid_enabled_ad(self):
+        if self.enabled:
+            parts = urlparse(self.url)
+            if not self.title or parts.scheme not in ("http", "https") or not parts.netloc:
+                raise ValueError("An enabled advert needs a title and an http(s) destination URL")
+        return self
 
 
 class ShopVisibilityIn(BaseModel):

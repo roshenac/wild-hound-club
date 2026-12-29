@@ -1,7 +1,7 @@
 import { accountError } from "@/components/DataDownload";
 import { MemberControls, accessLabel } from "@/components/MemberControls";
 import { Button } from "@/components/ui/button";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { SignupAdmin } from "@/components/SignupAdmin";
 import { StuckPayments } from "@/components/StuckPayments";
 import { Link, Navigate } from "react-router-dom";
@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { BrandMark } from "@/components/BrandMark";
 import { DogAvatar } from "@/components/DogAvatar";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -137,6 +138,39 @@ function RewardsVisibility({ cfg }: { cfg: AppConfig | undefined }) {
   );
 }
 
+function AdBannerSettings({ cfg }: { cfg: AppConfig | undefined }) {
+  const qc = useQueryClient();
+  const [draft, setDraft] = useState({ enabled: false, title: "", text: "", url: "" });
+  useEffect(() => {
+    if (cfg) setDraft({ enabled: cfg.ad_banner_enabled, title: cfg.ad_banner_title, text: cfg.ad_banner_text, url: cfg.ad_banner_url });
+  }, [cfg]);
+  const update = useMutation({
+    mutationFn: () => apiPut<AppConfig>("/admin/config/ad-banner", draft),
+    onSuccess: (next) => {
+      qc.setQueryData(["config"], next);
+      toast.success(next.ad_banner_enabled ? "Advert banner published" : "Advert banner saved and hidden");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <Panel testId="admin-ad-banner-settings">
+      <form className="grid gap-3" onSubmit={(event) => { event.preventDefault(); update.mutate(); }}>
+        <div>
+          <h2 className="text-lg font-semibold text-forest">Website advert banner</h2>
+          <p className="mt-1 text-sm text-sage">Publish one clearly labelled advert for another business across the member website. The banner stays hidden until enabled.</p>
+        </div>
+        <label className="flex items-center gap-2 text-sm font-medium text-forest">
+          <input type="checkbox" checked={draft.enabled} onChange={(event) => setDraft({ ...draft, enabled: event.target.checked })} /> Show advert
+        </label>
+        <Input aria-label="Advert title" placeholder="Business or offer name" maxLength={100} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
+        <Textarea aria-label="Advert description" placeholder="Short advert text" maxLength={240} value={draft.text} onChange={(event) => setDraft({ ...draft, text: event.target.value })} />
+        <Input aria-label="Advert destination URL" placeholder="https://business.example/offer" maxLength={500} value={draft.url} onChange={(event) => setDraft({ ...draft, url: event.target.value })} />
+        <Button type="submit" className="w-fit" disabled={!cfg || update.isPending}>{update.isPending ? "Saving…" : "Save advert"}</Button>
+      </form>
+    </Panel>
+  );
+}
+
 export default function Admin() {
   const { data: me, isLoading: meLoading } = useMe();
   const { data: cfg } = useConfig();
@@ -203,6 +237,7 @@ export default function Admin() {
         <ShopVisibility cfg={cfg} />
         <AdventuresVisibility cfg={cfg} />
         <RewardsVisibility cfg={cfg} />
+        <AdBannerSettings cfg={cfg} />
         <Tabs defaultValue="members" className="min-w-0">
           <div className="-mx-3 overflow-x-auto px-3 pb-1 [scrollbar-width:none] sm:-mx-4 sm:px-4 lg:mx-0 lg:px-0">
           <TabsList className="h-auto w-max flex-nowrap lg:w-auto lg:flex-wrap" data-testid="admin-tabs">

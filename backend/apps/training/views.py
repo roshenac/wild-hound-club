@@ -1,7 +1,7 @@
 """Training catalogue endpoints."""
 from apps.core.api import ApiError, api_path, endpoint
 from apps.training import catalogue
-from models.core import AdventuresVisibilityIn, AppConfig, Milestone, ShopVisibilityIn, SkillDetail, SkillRef
+from models.core import AdBannerIn, AdventuresVisibilityIn, AppConfig, Milestone, ShopVisibilityIn, SkillDetail, SkillRef
 
 
 @endpoint("GET", response=AppConfig)
@@ -48,6 +48,14 @@ def set_rewards_visibility(request):
     return AppConfig(**catalogue.get_config())
 
 
+@endpoint("PUT", access="admin", body=AdBannerIn, response=AppConfig)
+def set_ad_banner(request):
+    banner = request.payload
+    catalogue.set_config(ad_banner_enabled=banner.enabled, ad_banner_title=banner.title,
+                         ad_banner_text=banner.text, ad_banner_url=banner.url)
+    return AppConfig(**catalogue.get_config())
+
+
 urlpatterns = [
     api_path("config", get_config),
     api_path("milestones", list_milestones),
@@ -56,4 +64,5 @@ urlpatterns = [
     api_path("admin/config/shop-visibility", set_shop_visibility),
     api_path("admin/config/adventures-visibility", set_adventures_visibility),
     api_path("admin/config/rewards-visibility", set_rewards_visibility),
+    api_path("admin/config/ad-banner", set_ad_banner),
 ]

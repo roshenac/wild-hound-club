@@ -243,6 +243,13 @@ def sync_suspension(uid, email, actor):
         if member.access_state != "suspend_pending":
             return
         _, subject = _auth(member)
+        # An admin may have deleted this identity directly in Authentik. Wild Hound
+        # already blocked its local sign-in; move it to the normal local cleanup
+        # path instead of leaving it stuck as "sync pending" forever.
+        if _directory_user(member, subject, require_membership=False, missing_ok=True) is None:
+            _state(member, "cleanup")
+            log.info("Member %s Authentik identity already absent; local cleanup pending", uid)
+            return
         _set_members_group(member, subject, add=False)
         _state(member, "suspended")
         log.info("Member %s suspended in Authentik by %s", uid, actor)

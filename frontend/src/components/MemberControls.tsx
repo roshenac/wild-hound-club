@@ -42,7 +42,7 @@ export function MemberControls({ member, onDeleted }: { member: MemberRow; onDel
       action, email: member.email, confirmation: action === "delete" ? text : "",
     }),
     onSuccess: (_, action) => {
-      toast.success({ suspend: "Member suspended", reset: "Password reset requested", delete: "Member deleted",
+      toast.success({ suspend: "Wild Hound access updated", reset: "Password reset requested", delete: "Member deleted",
         reinstate: pending ? "Local block lifted" : "Member reinstated" }[action]);
       if (action === "delete") {
         onDeleted();

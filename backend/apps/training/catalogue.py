@@ -8,11 +8,14 @@ from django.utils import timezone
 
 from apps.core.api import row
 from apps.data.models import AppConfig, Milestone, Skill
+from apps.data.catalogue.seed_data import CONFIG as DEFAULT_CONFIG
 
 
 def get_config() -> dict:
     value = AppConfig.objects.filter(key="main").values_list("value", flat=True).first()
-    return {"key": "main", **(value or {})}
+    # Older installations and endpoints that create a partial row must still
+    # produce a complete config response. Stored values override seed defaults.
+    return {**{k: v for k, v in DEFAULT_CONFIG.items() if k != "key"}, **(value or {}), "key": "main"}
 
 
 def set_config(**changes: Any) -> None:

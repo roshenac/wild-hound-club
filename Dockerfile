@@ -6,7 +6,7 @@ RUN yarn install --frozen-lockfile --network-timeout 600000 && yarn cache clean
 COPY frontend/ ./
 RUN yarn lint && yarn build
 
-FROM python:3.13-slim AS app-base
+FROM python:3.15-slim AS app-base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

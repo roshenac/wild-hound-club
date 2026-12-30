@@ -83,18 +83,23 @@ export default function SkillDetail() {
       </Link>
       <PageHeader title={p?.skill.name ?? "Skill"} intro={p?.skill.description} />
       {slug === "livestock-calm" && (
-        <Panel className="mb-5 bg-gradient-to-br from-white to-cream/60" title="Suggested sheep-awareness trainers" testId="sheep-awareness-trainers">
-          <p className="mb-3 text-sm text-sage">For extra support with sheep awareness, you could contact either of these trainers directly:</p>
-          <div className="flex flex-wrap gap-2">
-            <a href="https://www.harburndogacademy.co.uk/about-4" target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-tan bg-white px-3 py-2 text-sm font-semibold text-forest underline-offset-2 hover:bg-cream hover:underline" data-testid="sheep-trainer-harburn-link">
-              Harburn Dog Academy <ExternalLink className="size-4" aria-hidden />
-            </a>
-            <a href="https://www.facebook.com/p/K9s-On-The-Wildside-100067528243833/?locale=en_GB" target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-tan bg-white px-3 py-2 text-sm font-semibold text-forest underline-offset-2 hover:bg-cream hover:underline" data-testid="sheep-trainer-k9s-link">
-              K9s On The Wildside <ExternalLink className="size-4" aria-hidden />
-            </a>
-          </div>
-          <p className="mt-3 text-xs text-sage">These are independent suggestions. Please check each trainer’s approach, availability and suitability for your dog.</p>
-        </Panel>
+        <>
+          <Panel className="mb-4 border-[#DCCB9E] bg-cream/60" title="Give wildlife space" testId="livestock-calm-wildlife-note">
+            <p className="text-sm leading-relaxed text-sage">Even a well-trained dog can disturb wildlife when curiosity takes over. When you’re unsure whether animals are nearby, keep your dog in sight so you can see what they’re doing, or keep them on a lead. Deer can be hidden in woodland and hares can be hunkered down in fields, but your dog may smell them before you spot them.</p>
+          </Panel>
+          <Panel className="mb-5 bg-gradient-to-br from-white to-cream/60" title="Suggested sheep-awareness trainers" testId="sheep-awareness-trainers">
+            <p className="mb-3 text-sm text-sage">For extra support with sheep awareness, you could contact either of these trainers directly:</p>
+            <div className="flex flex-wrap gap-2">
+              <a href="https://www.harburndogacademy.co.uk/about-4" target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-tan bg-white px-3 py-2 text-sm font-semibold text-forest underline-offset-2 hover:bg-cream hover:underline" data-testid="sheep-trainer-harburn-link">
+                Harburn Dog Academy <ExternalLink className="size-4" aria-hidden />
+              </a>
+              <a href="https://www.facebook.com/p/K9s-On-The-Wildside-100067528243833/?locale=en_GB" target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-tan bg-white px-3 py-2 text-sm font-semibold text-forest underline-offset-2 hover:bg-cream hover:underline" data-testid="sheep-trainer-k9s-link">
+                K9s On The Wildside <ExternalLink className="size-4" aria-hidden />
+              </a>
+            </div>
+            <p className="mt-3 text-xs text-sage">These are independent suggestions. Please check each trainer’s approach, availability and suitability for your dog.</p>
+          </Panel>
+        </>
       )}
       {!activeDog && <EmptyState>Add a dog to start this skill.</EmptyState>}
       {isLoading && <div className="h-40 animate-pulse rounded-[14px] bg-cream/60" />}

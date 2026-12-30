@@ -10,7 +10,7 @@ gunicorn>=23.0,<24
 psycopg[binary]>=3.3,<4
 
 # Request/response schemas (the existing API contract models, reused inside DRF views)
-pydantic>=2.14,<3
+pydantic>=2.14.4,<3
 email-validator>=2.4,<3
 
 # Payments

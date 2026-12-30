@@ -82,6 +82,20 @@ export default function SkillDetail() {
         <ArrowLeft className="size-4" /> All skills
       </Link>
       <PageHeader title={p?.skill.name ?? "Skill"} intro={p?.skill.description} />
+      {slug === "livestock-calm" && (
+        <Panel className="mb-5 bg-gradient-to-br from-white to-cream/60" title="Suggested sheep-awareness trainers" testId="sheep-awareness-trainers">
+          <p className="mb-3 text-sm text-sage">For extra support with sheep awareness, you could contact either of these trainers directly:</p>
+          <div className="flex flex-wrap gap-2">
+            <a href="https://www.harburndogacademy.co.uk/about-4" target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-tan bg-white px-3 py-2 text-sm font-semibold text-forest underline-offset-2 hover:bg-cream hover:underline" data-testid="sheep-trainer-harburn-link">
+              Harburn Dog Academy <ExternalLink className="size-4" aria-hidden />
+            </a>
+            <a href="https://www.facebook.com/p/K9s-On-The-Wildside-100067528243833/?locale=en_GB" target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-tan bg-white px-3 py-2 text-sm font-semibold text-forest underline-offset-2 hover:bg-cream hover:underline" data-testid="sheep-trainer-k9s-link">
+              K9s On The Wildside <ExternalLink className="size-4" aria-hidden />
+            </a>
+          </div>
+          <p className="mt-3 text-xs text-sage">These are independent suggestions. Please check each trainer’s approach, availability and suitability for your dog.</p>
+        </Panel>
+      )}
       {!activeDog && <EmptyState>Add a dog to start this skill.</EmptyState>}
       {isLoading && <div className="h-40 animate-pulse rounded-[14px] bg-cream/60" />}
       {isError && <EmptyState>This skill couldn't be found.</EmptyState>}

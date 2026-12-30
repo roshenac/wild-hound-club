@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Backpack, Check, ChevronDown, Download, Lock, Printer, RotateCcw } from "lucide-react";
+import { ArrowUpRight, Backpack, Check, ChevronDown, Download, Lock, Printer, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { MedicalCardPanel } from "@/components/MedicalCardPanel";
@@ -373,6 +373,17 @@ export default function Packing() {
   return (
     <div>
       <PageHeader title="Packing List" intro="Everything from the Trail-Ready Dog Starter Guide, ready to tick off the night before you head out." />
+      <Panel className="mb-5 bg-cream/50" title="Know the outdoor access guidance" testId="packing-access-guidance">
+        <p className="mb-3 text-sm text-sage">Follow the code for the country you’re walking in. Scotland has its own access code.</p>
+        <div className="flex flex-wrap gap-2">
+          <a href="https://www.outdooraccess-scotland.scot/" target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-tan bg-white px-3 py-2 text-sm font-semibold text-forest underline-offset-2 hover:bg-cream hover:underline" data-testid="packing-scottish-access-code-link">
+            Scottish Outdoor Access Code <ArrowUpRight className="size-4" aria-hidden />
+          </a>
+          <a href="https://www.gov.uk/government/publications/the-countryside-code/the-countryside-code-advice-for-countryside-visitors" target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-tan bg-white px-3 py-2 text-sm font-semibold text-forest underline-offset-2 hover:bg-cream hover:underline" data-testid="packing-countryside-code-link">
+            Countryside Code (England &amp; Wales) <ArrowUpRight className="size-4" aria-hidden />
+          </a>
+        </div>
+      </Panel>
       <div className="grid gap-5">
         {me && <GuideCard member={member} />}
         {me && member && <EmergencyPlanCard />}

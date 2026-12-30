@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronDown, Dog as DogIcon, Mountain } from "lucide-react";
+import { ChevronDown, Dog as DogIcon, Mountain, Smartphone } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DogFormDialog } from "@/components/DogFormDialog";
 import { useDogSkills } from "@/components/SkillBadges";
@@ -8,6 +8,7 @@ import { DogAvatar } from "@/components/DogAvatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { EmptyState, PageHeader, Panel, ProgressBar, StatTile } from "@/components/ui-kit";
 import { useActiveDog, useConfig, useMe, useOverview } from "@/lib/hooks";
+import { useInstallPrompt } from "@/lib/pwa";
 import { cn } from "@/lib/utils";
 import type { MembershipStatus } from "@/lib/types";
 
@@ -70,6 +71,7 @@ function SkillsDogSelector() {
 }
 
 export default function Home() {
+  const { canInstall, installed, install } = useInstallPrompt();
   const { data: me } = useMe();
   const { data: cfg } = useConfig();
   const { activeDog, dogs, isLoading } = useActiveDog();
@@ -187,6 +189,27 @@ export default function Home() {
         <Link to="/skills" className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "ml-auto hidden sm:inline-flex")} data-testid="home-view-skills-link">
           View skills
         </Link>
+      </Panel>
+
+      <Panel className="mt-5 bg-gradient-to-br from-white to-cream/60" title="Add Wild Hound Club to your phone" testId="home-install-guide">
+        <p className="mb-3 text-sm text-sage">Open it from your Home Screen for an app-like experience.</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="rounded-xl border border-tan bg-white p-3">
+            <h3 className="font-semibold text-forest">iPhone</h3>
+            <p className="mt-1 text-sm leading-relaxed text-sage">Open this page in Safari, tap the Share button, choose <b>Add to Home Screen</b>, then tap <b>Add</b>.</p>
+          </div>
+          <div className="rounded-xl border border-tan bg-white p-3">
+            <h3 className="font-semibold text-forest">Android</h3>
+            <p className="mt-1 text-sm leading-relaxed text-sage">Open this page in Chrome, tap the ⋮ menu, then choose <b>Install app</b> or <b>Add to Home screen</b>.</p>
+          </div>
+        </div>
+        {installed ? (
+          <p className="mt-3 text-sm font-medium text-forest" role="status">Wild Hound Club is already added to this device.</p>
+        ) : canInstall && (
+          <Button className="mt-3" size="sm" onClick={() => void install()} data-testid="home-install-button">
+            <Smartphone className="size-4" /> Install Wild Hound Club
+          </Button>
+        )}
       </Panel>
     </div>
   );

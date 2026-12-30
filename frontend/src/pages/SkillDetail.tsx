@@ -85,7 +85,7 @@ export default function SkillDetail() {
       {slug === "livestock-calm" && (
         <>
           <Panel className="mb-4 border-[#DCCB9E] bg-cream/60" title="Give wildlife space" testId="livestock-calm-wildlife-note">
-            <p className="text-sm leading-relaxed text-sage">Even a well-trained dog can disturb wildlife when curiosity takes over. When you’re unsure whether animals are nearby, keep your dog in sight so you can see what they’re doing, or keep them on a lead. Deer can be hidden in woodland and hares can be hunkered down in fields, but your dog may smell them before you spot them.</p>
+            <p className="text-sm leading-relaxed text-sage">Even a well-trained dog can disturb wildlife when curiosity takes over. When you’re unsure whether animals are nearby, keep your dog in sight so you can see what they’re doing, or keep them on a lead.</p>
           </Panel>
           <Panel className="mb-5 bg-gradient-to-br from-white to-cream/60" title="Suggested sheep-awareness trainers" testId="sheep-awareness-trainers">
             <p className="mb-3 text-sm text-sage">For extra support with sheep awareness, you could contact either of these trainers directly:</p>

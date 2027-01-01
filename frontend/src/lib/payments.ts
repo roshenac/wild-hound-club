@@ -20,9 +20,15 @@ export async function startCheckout(body: Omit<CheckoutIn, "origin_url" | "terms
   window.location.href = res.checkout_url;
 }
 
-export async function openBillingPortal(): Promise<void> {
-  const res = await apiPost<PortalOut>("/payments/portal", { origin_url: window.location.origin });
-  window.location.href = res.url;
+export async function openBillingPortal(portalTab: Window | null = null): Promise<void> {
+  try {
+    const res = await apiPost<PortalOut>("/payments/portal", { origin_url: window.location.origin });
+    if (portalTab) portalTab.location.replace(res.url);
+    else window.location.href = res.url;
+  } catch (error) {
+    portalTab?.close();
+    throw error;
+  }
 }
 
 // ---- basket (per browser) ----

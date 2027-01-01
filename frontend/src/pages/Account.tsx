@@ -283,7 +283,7 @@ function MembershipActions({ status, provider }: { status: Profile["membership_s
     onSuccess: async () => { await qc.invalidateQueries(); toast.success("Membership switched off (admin shortcut)"); },
     onError: (e) => toast.error(errorMessage(e)),
   });
-  const manage = useMutation({ mutationFn: openBillingPortal, onError: (e) => toast.error(errorMessage(e)) });
+  const manage = useMutation({ mutationFn: (portalTab: Window | null) => openBillingPortal(portalTab), onError: (e) => toast.error(errorMessage(e)) });
   const appleBuy = useMutation({
     mutationFn: purchaseAppleMembership,
     onSuccess: async (result) => {
@@ -308,7 +308,13 @@ function MembershipActions({ status, provider }: { status: Profile["membership_s
         {provider === "apple" ? (
           <a className={buttonVariants({ variant: "outline" })} href="https://apps.apple.com/account/subscriptions" target="_blank" rel="noreferrer" data-testid="account-manage-apple-membership-button">Manage Apple subscription</a>
         ) : provider === "stripe" ? (
-          <Button variant="outline" disabled={manage.isPending} onClick={() => manage.mutate()} data-testid="account-manage-membership-button">
+          <Button variant="outline" disabled={manage.isPending} onClick={() => {
+            const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+              || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+            const portalTab = mobile ? null : window.open("about:blank", "_blank");
+            if (portalTab) portalTab.opener = null;
+            manage.mutate(portalTab);
+          }} data-testid="account-manage-membership-button">
             {manage.isPending ? "Opening…" : "Manage or cancel membership"}
           </Button>
         ) : (

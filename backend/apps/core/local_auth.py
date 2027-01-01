@@ -14,6 +14,7 @@ from django.views.decorators.http import require_http_methods
 
 from apps.core.access import signups_open
 from apps.core.push import send_registration_request_notification
+from apps.core.registration_email import send_registration_request_email
 from apps.data.models import RegistrationRequest as RegistrationRequestRow
 from models.names import capitalize_name
 
@@ -73,6 +74,11 @@ def register(request):
     except IntegrityError:
         already_pending = True
     if not already_pending:
+        try:
+            send_registration_request_email(first, last, email)
+        except Exception as exc:
+            # A mail alert must never stop a member from submitting their request.
+            logging.getLogger(__name__).warning("Registration email notification failed (%s)", exc.__class__.__name__)
         try:
             send_registration_request_notification()
         except Exception as exc:

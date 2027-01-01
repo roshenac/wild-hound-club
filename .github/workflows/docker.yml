@@ -37,6 +37,7 @@ jobs:
                 REDIS_ID: 7
               volumes:
                 - appdata:/data
+                - .:/source:ro
               ports:
                 - "127.0.0.1:8080:8080"
               depends_on: [postgres, redis]
@@ -70,7 +71,7 @@ jobs:
             sh -c 'npm install --no-save --prefix /tmp/browser-tools playwright@1.58.2 && PLAYWRIGHT_MODULE=/tmp/browser-tools/node_modules/playwright BROWSER_TEST_BASE_URL=http://127.0.0.1:8080 node --test /src/frontend/tests/browser/*.test.mjs'
       - name: Run Django tests
         run: |
-          docker compose -f compose.ci.yml exec -T wildhound python -c 'import config.settings.combined; import os; os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings.test"; import pytest; raise SystemExit(pytest.main(["-c", "pytest-django.ini", "-q", "-p", "no:cacheprovider"]))'
+          docker compose -f compose.ci.yml exec -T -e WH_FRONTEND_TYPES_PATH=/source/frontend/src/lib/types.ts wildhound python -c 'import config.settings.combined; import os; os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings.test"; import pytest; raise SystemExit(pytest.main(["-c", "pytest-django.ini", "-q", "-p", "no:cacheprovider"]))'
       - if: failure()
         run: docker compose -f compose.ci.yml logs --tail 100
       - if: always()

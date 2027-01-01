@@ -11,6 +11,7 @@ from apps.core import authentik, middleware
 from apps.core.tests.test_stage1 import H
 from apps.data.management.commands.seed import seed_all
 from apps.data.models import RegistrationRequest, User
+from models.names import capitalize_name
 
 pytestmark = pytest.mark.django_db
 INVITE = str(uuid.uuid4())
@@ -245,7 +246,7 @@ def test_expired_confirmation_preserves_link(client, forbidden_invitation, monke
 
 
 @pytest.mark.parametrize("first,last", [("Mary Jane", "de la Cruz"), ("Jo", "")])
-def test_first_login_preserves_registration_names(signup, first, last):
+def test_first_login_capitalizes_registration_names(signup, first, last):
     RegistrationRequest.objects.filter(email=EMAIL).update(status="approved", first_name=first, last_name=last)
     claims = {"email": EMAIL.upper(), "sub": "new-subject",
               "given_name": f"{first} {last}".strip(), "family_name": "provider fallback"}
@@ -254,7 +255,7 @@ def test_first_login_preserves_registration_names(signup, first, last):
     auth.refresh_from_db()
     member = User.objects.get(user_id=uid)
     assert (auth.first_name, auth.last_name) == (first, last)
-    assert (member.first_name, member.last_name) == (first, last)
+    assert (member.first_name, member.last_name) == (capitalize_name(first), capitalize_name(last))
 
     User.objects.filter(user_id=uid).update(first_name="Edited", last_name="Profile")
     assert not authentik._member_session(claims)[2]

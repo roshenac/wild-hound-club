@@ -1,5 +1,6 @@
 """Catch drift between the Pydantic API models and frontend TypeScript interfaces."""
 import re
+import os
 from pathlib import Path
 
 from models.bookings import Event
@@ -7,7 +8,10 @@ from models.core import Dog, DogIn, Profile, ProfileUpdate
 from models.payments import PaymentStatus
 
 
-FRONTEND_TYPES = Path(__file__).resolve().parents[4] / "frontend" / "src" / "lib" / "types.ts"
+FRONTEND_TYPES = Path(os.environ.get(
+    "WH_FRONTEND_TYPES_PATH",
+    str(Path(__file__).resolve().parents[4] / "frontend" / "src" / "lib" / "types.ts"),
+))
 
 
 def _typescript_fields(source: str, interface: str) -> set[str]:

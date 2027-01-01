@@ -122,7 +122,7 @@ export default function Account() {
       <div className="flex items-center gap-1.5">
         <Label htmlFor={`acc-${key}`}>{label}</Label>
         <Popover>
-          <PopoverTrigger aria-label={`More information about ${label}`} data-testid={`account-${key.replace("_", "-")}-info`}
+          <PopoverTrigger type="button" aria-label={`More information about ${label}`} data-testid={`account-${key.replace("_", "-")}-info`}
             className="inline-flex size-6 items-center justify-center rounded-full text-sage transition-colors hover:bg-cream hover:text-forest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest">
             <Info className="size-4" />
           </PopoverTrigger>
@@ -160,7 +160,7 @@ export default function Account() {
               <div className="flex items-center gap-1.5">
                 <Label>Email</Label>
                 <Popover>
-                  <PopoverTrigger aria-label="More information about Email" data-testid="account-email-info"
+                  <PopoverTrigger type="button" aria-label="More information about Email" data-testid="account-email-info"
                     className="inline-flex size-6 items-center justify-center rounded-full text-sage transition-colors hover:bg-cream hover:text-forest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest">
                     <Info className="size-4" />
                   </PopoverTrigger>

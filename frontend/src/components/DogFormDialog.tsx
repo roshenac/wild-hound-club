@@ -11,12 +11,29 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DogAvatar } from "@/components/DogAvatar";
 import { PhotoCropDialog } from "@/components/PhotoCropDialog";
+import { Info } from "lucide-react";
 import { apiPost, apiPut, apiUpload, errorMessage } from "@/lib/api";
 import { useActiveDog, useMe } from "@/lib/hooks";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { Dog, DogIn } from "@/lib/types";
 
 
 // Downscale large photos on the device before upload (keeps uploads quick on mobile data).
+
+function DogFieldLabel({ htmlFor, label, note }: { htmlFor: string; label: string; note: string }) {
+  return (
+    <div className="flex items-center gap-1.5">
+      <Label htmlFor={htmlFor}>{label}</Label>
+      <Popover>
+        <PopoverTrigger type="button" aria-label={`More information about ${label}`} data-testid={`dog-info-${htmlFor}`}
+          className="inline-flex size-6 items-center justify-center rounded-full text-sage transition-colors hover:bg-cream hover:text-forest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest">
+          <Info className="size-4" />
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-64 text-sm leading-relaxed text-forest">{note}</PopoverContent>
+      </Popover>
+    </div>
+  );
+}
 
 export function DogFormDialog({ open, onOpenChange, dog }: { open: boolean; onOpenChange: (o: boolean) => void; dog?: Dog }) {
   const qc = useQueryClient();
@@ -119,7 +136,7 @@ export function DogFormDialog({ open, onOpenChange, dog }: { open: boolean; onOp
               <DogAvatar dog={dog} className="size-16" version={photoVersion} />
             )}
             <div className="grid gap-1.5">
-              <Label htmlFor="dog-photo">Photograph</Label>
+              <DogFieldLabel htmlFor="dog-photo" label="Photograph" note="Used as your dog’s picture around the app and on their medical card." />
               <Input
                 id="dog-photo"
                 type="file"
@@ -127,23 +144,19 @@ export function DogFormDialog({ open, onOpenChange, dog }: { open: boolean; onOp
                 data-testid="dog-form-photo-input"
                 onChange={(e) => { onFile(e.target.files?.[0] ?? null); e.target.value = ""; }}
               />
-              <p className="text-xs leading-relaxed text-sage">Used as your dog’s picture around the app and on their medical card.</p>
             </div>
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="dog-name">Name</Label>
+            <DogFieldLabel htmlFor="dog-name" label="Name" note="Shown across your dog’s profile, skills, logs, pack and walk details." />
             <Input id="dog-name" required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} data-testid="dog-form-name-input" />
-            <p className="text-xs leading-relaxed text-sage">Shown across your dog’s profile, skills, logs, pack and walk details.</p>
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="dog-breed">Breed</Label>
+            <DogFieldLabel htmlFor="dog-breed" label="Breed" note="Shown on your dog’s profile, medical card and where your dog appears in community areas." />
             <BreedInput id="dog-breed" value={breed} onChange={setBreed} testId="dog-form-breed-input" />
-            <p className="text-xs leading-relaxed text-sage">Shown on your dog’s profile, medical card and where your dog appears in community areas.</p>
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="dog-dob">Date of birth</Label>
+            <DogFieldLabel htmlFor="dog-dob" label="Date of birth" note="Used to show your dog’s age and birth date on their profile and medical card." />
             <Input id="dog-dob" type="date" value={dob} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setDob(e.target.value)} data-testid="dog-form-dob-input" />
-            <p className="text-xs leading-relaxed text-sage">Used to show your dog’s age and birth date on their profile and medical card.</p>
           </div>
           <details className="group rounded-xl border border-tan p-3" data-testid="dog-form-health-section"
             onToggle={e => { if (!e.currentTarget.open) setShowHealth(false); }}>
@@ -158,12 +171,7 @@ export function DogFormDialog({ open, onOpenChange, dog }: { open: boolean; onOp
               {([["microchip", "Microchip number"], ["owner_phone", "Owner phone (if found)"], ["vet_name", "Vet practice"], ["vet_phone", "Vet phone"],
                 ["insurer", "Insurer"], ["policy_no", "Policy number"], ["allergies", "Allergies"], ["medication", "Medication"]] as [keyof MedicalCardIn, string][]).map(([k, label]) => (
                 <div key={k} className="grid min-w-0 gap-1.5">
-                  <Label htmlFor={`dog-h-${k}`}>{label}</Label>
-                  {!showHealth && (k.endsWith("phone") || k === "microchip" || k === "policy_no") ?
-                    <Input id={`dog-h-${k}`} readOnly value={health[k] ? "••••••" : ""} placeholder="Reveal to edit" onClick={() => setShowHealth(true)} /> :
-                  <Input id={`dog-h-${k}`} autoComplete="off" type={k.endsWith("phone") ? "tel" : "text"}
-                    maxLength={200} value={health[k] ?? ""} onChange={setH(k)} data-testid={`dog-form-${k}`} />}
-                  <p className="text-xs leading-relaxed text-sage">{({
+                  <DogFieldLabel htmlFor={`dog-h-${k}`} label={label} note={({
                     microchip: "Printed on the dog’s medical card if you choose to include it.",
                     owner_phone: "Starts with your account phone number. You can change it for this dog only; it’s printed on the medical card if your dog is found.",
                     vet_name: "Printed on the medical card and shared with your emergency plan.",
@@ -173,13 +181,16 @@ export function DogFormDialog({ open, onOpenChange, dog }: { open: boolean; onOp
                     allergies: "Printed on the dog’s medical card for emergencies.",
                     medication: "Printed on the dog’s medical card for emergencies.",
                     conditions: "Printed on the dog’s medical card for a vet in an emergency.",
-                  } as Record<keyof MedicalCardIn, string>)[k]}</p>
+                  } as Record<keyof MedicalCardIn, string>)[k]} />
+                  {!showHealth && (k.endsWith("phone") || k === "microchip" || k === "policy_no") ?
+                    <Input id={`dog-h-${k}`} readOnly value={health[k] ? "••••••" : ""} placeholder="Reveal to edit" onClick={() => setShowHealth(true)} /> :
+                  <Input id={`dog-h-${k}`} autoComplete="off" type={k.endsWith("phone") ? "tel" : "text"}
+                    maxLength={200} value={health[k] ?? ""} onChange={setH(k)} data-testid={`dog-form-${k}`} />}
                 </div>
               ))}
               <div className="grid gap-1.5 sm:col-span-2">
-                <Label htmlFor="dog-h-conditions">Conditions / notes for a vet</Label>
+                <DogFieldLabel htmlFor="dog-h-conditions" label="Conditions / notes for a vet" note="Printed on the dog’s medical card for a vet in an emergency." />
                 <Input id="dog-h-conditions" maxLength={300} value={health.conditions} onChange={setH("conditions")} data-testid="dog-form-conditions" />
-                <p className="text-xs leading-relaxed text-sage">Printed on the dog’s medical card for a vet in an emergency.</p>
               </div>
               <p className="text-xs text-sage sm:col-span-2">Vet details are shared by all your dogs and your emergency plan. These details are private to your account and appear on printed cards.</p>
             </div>

@@ -145,7 +145,7 @@ export default function Account() {
             </div>
             {field("phone", "Phone", "tel")}
             {field("country", "Country")}
-            {field("instagram_handle", "Instagram handle (optional)")}
+            {field("instagram_handle", "Instagram handle")}
             <p className="-mt-2 text-xs text-sage sm:col-span-2">Shown to club admins only. Enter your handle with or without @.</p>
             <div className="sticky bottom-24 z-10 flex items-center gap-3 rounded-xl bg-white/95 py-2 sm:col-span-2 lg:static lg:bg-transparent">
               <Button type="submit" disabled={save.isPending || !me || !dirty} data-testid="account-save-button">

@@ -265,10 +265,10 @@ export function AccountSecurity() {
         <ArrowLeft className="size-4" /> My account
       </Link>
       <div className="mx-auto w-full max-w-lg rounded-2xl border border-sand bg-white p-6" data-testid="security-user-profile">
-        <h1 className="font-heading text-xl text-forest">Password and sessions</h1>
-        <p className="mt-2 text-sm text-sage">Authentik manages your password, recovery options, and active sign-in sessions.</p>
-        <a className={buttonVariants({ variant: "outline", className: "mt-4" })} href="/api/auth/user-settings" data-testid="authentik-user-settings-link">
-          Open Authentik account settings
+        <h1 className="font-heading text-xl text-forest">Password help</h1>
+        <p className="mt-2 text-sm text-sage">Wild Hound Club uses Authentik for sign-in. External member accounts can’t open Authentik’s account settings, but you can reset your password here.</p>
+        <a className={buttonVariants({ variant: "outline", className: "mt-4" })} href="/api/auth/recovery" data-testid="authentik-password-recovery-link">
+          Reset your password
         </a>
       </div>
     </div>

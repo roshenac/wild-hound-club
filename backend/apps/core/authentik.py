@@ -469,6 +469,11 @@ def user_settings(request):
 @require_GET
 def password_recovery(request):
     target = os.environ.get("AUTHENTIK_RECOVERY_URL", "").strip()
+    if not target:
+        discovery = urlsplit(os.environ.get("AUTHENTIK_DISCOVERY_URL", "").strip())
+        if discovery.scheme == "https" and discovery.hostname and discovery.username is None:
+            target = urlunsplit((discovery.scheme, discovery.netloc,
+                                 "/if/flow/wildhound-recovery-flow/", "", ""))
     if not target.startswith("https://"):
         return JsonResponse({"detail": "Authentik password recovery is not configured."}, status=503)
     return HttpResponseRedirect(target)

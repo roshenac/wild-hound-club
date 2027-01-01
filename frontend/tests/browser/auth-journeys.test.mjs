@@ -12,17 +12,21 @@ test("a new member can submit a registration request and sees the review timefra
     const page = await browser.newPage();
     let submitted;
     await page.route("**/api/signup-status", (route) => route.fulfill({ json: { open: true } }));
-    await page.route("**/api/auth/register", async (route) => {
+    await page.route("**/api/auth/csrf**", (route) => route.fulfill({ json: { csrfToken: "browser-test-token" } }));
+    await page.route("**/api/auth/register**", async (route) => {
       submitted = route.request().postDataJSON();
-      await route.fulfill({ status: 201, json: { request_pending: true, already_pending: false } });
+      await route.fulfill({ status: 202, json: { request_pending: true, already_pending: false } });
     });
 
     await page.goto(`${baseUrl}/sign-up`);
     await page.getByLabel("First name").fill("Molly");
     await page.getByLabel("Last name").fill("Example");
     await page.getByLabel("Email").fill("molly@example.test");
+    const response = page.waitForResponse((candidate) => candidate.url().includes("/api/auth/register") && candidate.request().method() === "POST");
     await page.getByRole("button", { name: "Send registration request" }).click();
-    await page.getByText("Please allow up to 48 hours for review.").waitFor();
+    assert.equal((await response).status(), 202);
+    await page.getByRole("heading", { name: "Request sent" }).waitFor();
+    await page.getByText("Please allow up to 48 hours for review").waitFor();
     assert.deepEqual(submitted, { email: "molly@example.test", first_name: "Molly", last_name: "Example" });
   } finally {
     await browser.close();

@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronDown, Dog as DogIcon, Mountain, Smartphone } from "lucide-react";
+import { ChevronDown, Dog as DogIcon, Footprints, Mountain, Smartphone } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DogFormDialog } from "@/components/DogFormDialog";
+import { MembershipPerks } from "@/components/MembershipPerks";
 import { useDogSkills } from "@/components/SkillBadges";
 import { DogAvatar } from "@/components/DogAvatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { EmptyState, PageHeader, Panel, ProgressBar, StatTile } from "@/components/ui-kit";
-import { useActiveDog, useConfig, useMe, useOverview } from "@/lib/hooks";
+import { gbp, useActiveDog, useConfig, useMe, useOverview } from "@/lib/hooks";
 import { useInstallPrompt } from "@/lib/pwa";
 import { cn } from "@/lib/utils";
 import type { MembershipStatus } from "@/lib/types";
@@ -134,6 +135,29 @@ export default function Home() {
           </div>
         </>}
       </Panel>
+
+      {me && me.membership_status !== "active" && (
+        <Panel className="mt-5 border-honey/50 bg-gradient-to-br from-[#FBF1CE] via-white to-cream" testId="home-membership-invitation">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <span className="grid size-11 shrink-0 place-items-center rounded-full bg-forest text-cream">
+                <Footprints className="size-5" aria-hidden />
+              </span>
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wide text-sage">Make more of the club</p>
+                <h2 className="mt-0.5 font-heading text-xl text-forest">Bring your pack together</h2>
+                <p className="mt-1 text-sm text-sage">
+                  Membership is {gbp(cfg?.membership_price_gbp)}/month and brings skills, people and walks together for you and all your dogs.
+                </p>
+              </div>
+            </div>
+            <Link to="/account" className={cn(buttonVariants(), "shrink-0 sm:self-center")} data-testid="home-join-membership-link">
+              Explore membership
+            </Link>
+          </div>
+          <MembershipPerks className="mt-4" compact />
+        </Panel>
+      )}
 
       <Panel className="mt-5 animate-rise" testId="home-unlocked-skills">
         <div className="mb-3 flex items-center justify-between gap-3">

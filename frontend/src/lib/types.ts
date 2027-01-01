@@ -10,6 +10,7 @@ export interface Profile {
   last_name: string;
   phone: string;
   country: string;
+  instagram_handle: string;
   role: string;
   membership_status: MembershipStatus;
   membership_provider: "none" | "stripe" | "apple" | "admin";
@@ -25,6 +26,7 @@ export interface ProfileUpdate {
   last_name: string;
   phone: string;
   country: string;
+  instagram_handle: string;
 }
 
 export interface DogIn {
@@ -132,6 +134,7 @@ export interface MemberRow {
   email: string;
   first_name: string;
   last_name: string;
+  instagram_handle: string;
   role: string;
   membership_status: MembershipStatus;
   dog_count: number;

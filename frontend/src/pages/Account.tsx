@@ -87,23 +87,23 @@ export default function Account() {
   const { data: me } = useMe();
   const { data: cfg } = useConfig();
   const qc = useQueryClient();
-  const [form, setForm] = useState<ProfileUpdate>({ first_name: "", last_name: "", phone: "", country: "" });
+  const [form, setForm] = useState<ProfileUpdate>({ first_name: "", last_name: "", phone: "", country: "", instagram_handle: "" });
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
 
   // Fill the form once per account; background refetches never overwrite what's being typed.
   useEffect(() => {
     if (me && loadedFor !== me.user_id) {
-      setForm({ first_name: me.first_name, last_name: me.last_name, phone: me.phone, country: me.country });
+      setForm({ first_name: me.first_name, last_name: me.last_name, phone: me.phone, country: me.country, instagram_handle: me.instagram_handle ?? "" });
       setLoadedFor(me.user_id);
     }
   }, [me, loadedFor]);
-  const dirty = !!me && (["first_name", "last_name", "phone", "country"] as const).some((k) => form[k].trim() !== (me[k] ?? ""));
+  const dirty = !!me && (["first_name", "last_name", "phone", "country", "instagram_handle"] as const).some((k) => form[k].trim().replace(/^@/, "") !== (me[k] ?? ""));
 
   const save = useMutation({
     mutationFn: () => apiPatch<Profile>("/me", form),
     onSuccess: (p) => {
       qc.setQueryData(["me"], p);
-      setForm({ first_name: p.first_name, last_name: p.last_name, phone: p.phone, country: p.country });
+      setForm({ first_name: p.first_name, last_name: p.last_name, phone: p.phone, country: p.country, instagram_handle: p.instagram_handle ?? "" });
       toast.success("Your details have been saved");
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -116,7 +116,7 @@ export default function Account() {
         id={`acc-${key}`}
         type={type}
         value={form[key]}
-        maxLength={60}
+        maxLength={key === "instagram_handle" ? 30 : 60}
         onChange={(e) => setForm({ ...form, [key]: e.target.value })}
         data-testid={`account-${key.replace("_", "-")}-input`}
       />
@@ -145,6 +145,8 @@ export default function Account() {
             </div>
             {field("phone", "Phone", "tel")}
             {field("country", "Country")}
+            {field("instagram_handle", "Instagram handle (optional)")}
+            <p className="-mt-2 text-xs text-sage sm:col-span-2">Shown to club admins only. Enter your handle with or without @.</p>
             <div className="sticky bottom-24 z-10 flex items-center gap-3 rounded-xl bg-white/95 py-2 sm:col-span-2 lg:static lg:bg-transparent">
               <Button type="submit" disabled={save.isPending || !me || !dirty} data-testid="account-save-button">
                 {save.isPending ? "Saving…" : "Save details"}

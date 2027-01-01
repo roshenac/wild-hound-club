@@ -1,3 +1,4 @@
+import re
 import uuid
 from datetime import date, datetime, timezone
 from typing import Literal, Optional
@@ -21,6 +22,7 @@ class Profile(BaseModel):
     last_name: str = ""
     phone: str = ""
     country: str = ""
+    instagram_handle: str = ""
     role: str
     membership_status: MembershipStatus = "none"
     membership_provider: str = "none"
@@ -42,6 +44,15 @@ class ProfileUpdate(BaseModel):
     last_name: str = Field("", max_length=60)
     phone: str = Field("", max_length=30)
     country: str = Field("", max_length=60)
+    instagram_handle: str = Field("", max_length=30)
+
+    @field_validator("instagram_handle")
+    @classmethod
+    def _instagram_handle(cls, value: str) -> str:
+        value = value.strip().removeprefix("@").strip()
+        if value and not re.fullmatch(r"[A-Za-z0-9._]{1,30}", value):
+            raise ValueError("Enter an Instagram handle using letters, numbers, periods or underscores")
+        return value
 
 
 # ---------- Dogs ----------
@@ -219,6 +230,7 @@ class MemberRow(BaseModel):
     email: str = ""
     first_name: str = ""
     last_name: str = ""
+    instagram_handle: str = ""
     role: str
     membership_status: MembershipStatus = "none"
     dog_count: int = 0

@@ -209,7 +209,7 @@ export default function Admin() {
   if (!meLoading && me && !isAdmin) return <Navigate to="/" replace />;
 
   const rows = (data?.members ?? []).filter((m) =>
-    `${m.first_name} ${m.last_name} ${m.email}`.toLowerCase().includes(q.toLowerCase()),
+    `${m.first_name} ${m.last_name} ${m.email} ${m.instagram_handle}`.toLowerCase().includes(q.toLowerCase()),
   );
   const active = data?.members.filter((m) => m.membership_status === "active").length ?? 0;
 
@@ -294,6 +294,7 @@ export default function Admin() {
             <TableHeader>
               <TableRow className="bg-cream/60">
                 <TableHead>Member</TableHead>
+                <TableHead>Instagram</TableHead>
                 <TableHead>Joined</TableHead>
                 <TableHead>Current membership status</TableHead>
                 <TableHead>Dogs</TableHead>
@@ -309,6 +310,9 @@ export default function Admin() {
                       <div className="font-medium text-forest">{[m.first_name, m.last_name].filter(Boolean).join(" ") || "—"}</div>
                       <div className="text-xs text-sage">{m.email}</div>
                     </button>
+                  </TableCell>
+                  <TableCell>
+                    {m.instagram_handle ? <a className="text-sm text-forest underline" href={`https://www.instagram.com/${encodeURIComponent(m.instagram_handle)}/`} target="_blank" rel="noreferrer" data-testid={`admin-member-instagram-${m.user_id}`}>@{m.instagram_handle}</a> : <span className="text-sm text-sage">—</span>}
                   </TableCell>
                   <TableCell className="text-sm text-sage">{m.created_at ? format(new Date(m.created_at), "dd/MM/yyyy") : "—"}</TableCell>
                   <TableCell>

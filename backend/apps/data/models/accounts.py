@@ -16,6 +16,7 @@ class User(models.Model):
     last_name = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     phone = models.TextField(default='', db_default=DbSQL("''"), blank=True)
     country = models.TextField(default='', db_default=DbSQL("''"), blank=True)
+    instagram_handle = models.CharField(max_length=30, default='', db_default=DbSQL("''"), blank=True)
     role = models.TextField(null=True, blank=True)
     env = models.TextField(null=True, blank=True)
     membership_status = models.TextField(default='none', db_default=DbSQL("'none'"), blank=True)

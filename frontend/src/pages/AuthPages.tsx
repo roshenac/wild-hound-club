@@ -44,6 +44,7 @@ function AuthForm({ mode, closed = false }: { mode: "sign-in" | "sign-up"; close
   const [email, setEmail] = useState("");
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
+  const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [requestSubmitted, setRequestSubmitted] = useState(false);
@@ -54,7 +55,7 @@ function AuthForm({ mode, closed = false }: { mode: "sign-in" | "sign-up"; close
       if (!signingUp) {
         const redirect = params.get("redirect_url");
         const safeRedirect = redirect?.startsWith("/") && !redirect.startsWith("//") ? redirect : "/";
-        window.location.assign(`/api/auth/login?email=${encodeURIComponent(email)}&redirect_url=${encodeURIComponent(safeRedirect)}`);
+        window.location.assign(`/api/auth/login?email=${encodeURIComponent(email)}&redirect_url=${encodeURIComponent(safeRedirect)}&remember=${rememberMe ? "1" : "0"}`);
         return;
       }
       if (signingUp) {
@@ -73,6 +74,10 @@ function AuthForm({ mode, closed = false }: { mode: "sign-in" | "sign-up"; close
     <form className="grid gap-4" onSubmit={submit}>
       {signingUp && <div className="grid grid-cols-2 gap-3"><div className="grid gap-1.5"><Label htmlFor="auth-first">First name</Label><Input id="auth-first" value={first} onChange={e => setFirst(e.target.value)} maxLength={60} required /></div><div className="grid gap-1.5"><Label htmlFor="auth-last">Last name</Label><Input id="auth-last" value={last} onChange={e => setLast(e.target.value)} maxLength={60} /></div></div>}
       <div className="grid gap-1.5"><Label htmlFor="auth-email">Email</Label><Input id="auth-email" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required /></div>
+      {!signingUp && <label className="flex items-center gap-2 text-sm text-forest">
+        <input type="checkbox" checked={rememberMe} onChange={e => setRememberMe(e.target.checked)} className="size-4 accent-forest" data-testid="remember-me-checkbox" />
+        Keep me signed in on this device for 30 days
+      </label>}
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
       {!signingUp && params.get("auth_error") && <p className="text-sm text-destructive" role="alert">{AUTH_ERRORS[params.get("auth_error")!] || "Sign-in could not be completed. Please try again."}</p>}
       <Button type="submit" disabled={busy}>{busy ? "Please wait…" : signingUp ? "Send registration request" : "Log in"}</Button>

@@ -264,7 +264,7 @@ def login_start(request):
         redirect = "/"
     request.session["authentik_oidc"] = {
         "state": state, "nonce": nonce, "verifier": verifier, "redirect": redirect,
-        "email": email,
+        "email": email, "remember": request.GET.get("remember") == "1",
     }
     params = {
         "client_id": config["client_id"], "response_type": "code", "scope": "openid profile email",
@@ -410,6 +410,8 @@ def callback(request):
         auth_user, uid, created = _member_session(claims)
         stage = "create_session"
         login(request, auth_user, backend="django.contrib.auth.backends.ModelBackend")
+        if pending.get("remember") is True:
+            request.session.set_expiry(30 * 24 * 60 * 60)
         record("login", 200, uid, uid)
         if expected:
             request.session.cycle_key()

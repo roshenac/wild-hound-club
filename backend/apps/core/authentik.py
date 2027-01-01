@@ -477,3 +477,18 @@ def password_recovery(request):
     if not target.startswith("https://"):
         return JsonResponse({"detail": "Authentik password recovery is not configured."}, status=503)
     return HttpResponseRedirect(target)
+
+
+@require_GET
+def password_change(request):
+    if not request.user.is_authenticated:
+        return HttpResponseRedirect("/sign-in")
+    target = os.environ.get("AUTHENTIK_PASSWORD_CHANGE_URL", "").strip()
+    if not target:
+        discovery = urlsplit(os.environ.get("AUTHENTIK_DISCOVERY_URL", "").strip())
+        if discovery.scheme == "https" and discovery.hostname and discovery.username is None:
+            target = urlunsplit((discovery.scheme, discovery.netloc,
+                                 "/if/flow/default-password-change/", "", ""))
+    if not target.startswith("https://"):
+        return JsonResponse({"detail": "Authentik password change is not configured."}, status=503)
+    return HttpResponseRedirect(target)

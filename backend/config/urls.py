@@ -83,6 +83,7 @@ urlpatterns = [
     path("api/auth/logout", authentik.logout_start),
     path("api/auth/user-settings", authentik.user_settings),
     path("api/auth/recovery", authentik.password_recovery),
+    path("api/auth/change-password", authentik.password_change),
     path(ADMIN.lstrip("/") + "login/", local_admin_login, name="django-admin-login"),
     path(ADMIN.lstrip("/"), admin.site.urls),
     *staticfiles_urlpatterns(),  # dev only (DEBUG); Docker's nginx serves /django-static/ from collectstatic

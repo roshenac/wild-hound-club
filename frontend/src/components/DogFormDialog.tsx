@@ -11,28 +11,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DogAvatar } from "@/components/DogAvatar";
 import { PhotoCropDialog } from "@/components/PhotoCropDialog";
-import { Info } from "lucide-react";
 import { apiPost, apiPut, apiUpload, errorMessage } from "@/lib/api";
 import { useActiveDog, useMe } from "@/lib/hooks";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { FieldInfoLabel } from "@/components/FieldInfoLabel";
 import type { Dog, DogIn } from "@/lib/types";
 
 
 // Downscale large photos on the device before upload (keeps uploads quick on mobile data).
 
 function DogFieldLabel({ htmlFor, label, note }: { htmlFor: string; label: string; note: string }) {
-  return (
-    <div className="flex items-center gap-1.5">
-      <Label htmlFor={htmlFor}>{label}</Label>
-      <Popover>
-        <PopoverTrigger type="button" aria-label={`More information about ${label}`} data-testid={`dog-info-${htmlFor}`}
-          className="inline-flex size-6 items-center justify-center rounded-full text-sage transition-colors hover:bg-cream hover:text-forest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest">
-          <Info className="size-4" />
-        </PopoverTrigger>
-        <PopoverContent align="start" className="w-64 text-sm leading-relaxed text-forest">{note}</PopoverContent>
-      </Popover>
-    </div>
-  );
+  return <FieldInfoLabel htmlFor={htmlFor} label={label} note={note} testId={`dog-info-${htmlFor}`} />;
 }
 
 export function DogFormDialog({ open, onOpenChange, dog }: { open: boolean; onOpenChange: (o: boolean) => void; dog?: Dog }) {

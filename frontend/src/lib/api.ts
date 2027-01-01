@@ -7,12 +7,14 @@ const BASE = "/api";
 export class ApiError extends Error {
   status: number;
   body: unknown;
+  requestId?: string;
 
-  constructor(status: number, body: unknown) {
+  constructor(status: number, body: unknown, requestId?: string) {
     super(`request failed with ${status}`);
     this.name = "ApiError";
     this.status = status;
     this.body = body;
+    this.requestId = requestId;
   }
 }
 
@@ -39,7 +41,7 @@ async function request<T>(method: string, path: string, body?: JsonBody): Promis
   if (!res.ok) {
     const errBody = await res.json().catch(() => null);
     if (res.status === 422) highlightInvalidFields(errBody);
-    throw new ApiError(res.status, errBody);
+    throw new ApiError(res.status, errBody, res.headers.get("X-Request-ID") ?? undefined);
   }
 
   if (res.status === 204) return undefined as T;
@@ -62,14 +64,14 @@ async function authHeaders(): Promise<Record<string, string>> {
 // multipart upload (no Content-Type: the browser adds the boundary)
 export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
   const res = await fetch(`${BASE}${path}`, { method: "POST", headers: await authHeaders(), body: form, credentials: "same-origin" });
-  if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null));
+  if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null), res.headers.get("X-Request-ID") ?? undefined);
   return (await res.json()) as T;
 }
 
 // binary download through the backend (e.g. private dog photos)
 export async function apiBlob(path: string): Promise<Blob> {
   const res = await fetch(`${BASE}${path}`, { credentials: "same-origin" });
-  if (!res.ok) throw new ApiError(res.status, null);
+  if (!res.ok) throw new ApiError(res.status, null, res.headers.get("X-Request-ID") ?? undefined);
   return res.blob();
 }
 
@@ -125,12 +127,14 @@ export function errorMessage(err: unknown, fallback = "Something went wrong. Ple
   if (err instanceof ApiError) {
     const body = err.body as { detail?: unknown } | null;
     const d = body?.detail;
-    if (typeof d === "string") return d;
+    const reference = err.requestId ? ` (reference ${err.requestId})` : "";
+    if (typeof d === "string") return `${d}${reference}`;
     if (Array.isArray(d) && d[0] && typeof d[0] === "object") {
       const e = d[0] as FieldError;
       const f = human(fieldName(e));
-      return f ? `${f} ${friendly(e)} — check the highlighted field` : friendly(e);
+      return `${f ? `${f} ${friendly(e)} — check the highlighted field` : friendly(e)}${reference}`;
     }
+    return `${fallback}${reference}`;
   }
   return fallback;
 }

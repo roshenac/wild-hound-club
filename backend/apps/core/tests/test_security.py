@@ -89,6 +89,7 @@ def test_migrate_legacy_private_data_and_reverse():
 
 def test_request_logs_omit_private_values():
     import logging
+    from types import SimpleNamespace
     from apps.core.request_log import RequestSummary
     try:
         raise ValueError("private-value")
@@ -96,5 +97,9 @@ def test_request_logs_omit_private_values():
         record = logging.LogRecord("django.request", logging.ERROR, "", 0, "GET %s", ("/private-value",),
                                    (ValueError, exc, exc.__traceback__))
     record.status_code = 500
+    record.request = SimpleNamespace(whc_request_id="safe-correlation-id")
     assert RequestSummary().filter(record)
-    assert logging.Formatter().format(record) == "ValueError request error (status 500)"
+    message = logging.Formatter().format(record)
+    assert "ValueError request error (status 500, request_id=safe-correlation-id," in message
+    assert "test_request_logs_omit_private_values" in message
+    assert "private-value" not in message

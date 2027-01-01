@@ -114,13 +114,17 @@ class ApiMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
+        # Generate the ID here instead of trusting a client-supplied header, so it is safe to log.
+        request.whc_request_id = uuid.uuid4().hex
         origins = _origins()
         allow_all = "*" in origins
         credentials = not allow_all
         origin = request.headers.get("origin")
         allowed = origin is not None and (allow_all or origin in origins)
         if request.method == "OPTIONS" and origin is not None and request.headers.get("access-control-request-method"):
-            return self._preflight(request, origin, allowed, allow_all, credentials)
+            resp = self._preflight(request, origin, allowed, allow_all, credentials)
+            resp["X-Request-ID"] = request.whc_request_id
+            return resp
         wait = check_rate(request)
         if wait:
             resp = HttpResponse(json.dumps({"detail": "Too many requests. Please wait a moment and try again."}),
@@ -131,6 +135,7 @@ class ApiMiddleware:
             resp = self.get_response(request)
             from apps.core.audit import audit_request
             audit_request(request, resp)
+        resp["X-Request-ID"] = request.whc_request_id
         for h, v in (("X-Content-Type-Options", "nosniff"), ("X-Frame-Options", "DENY"),
                      ("Referrer-Policy", "strict-origin-when-cross-origin"),
                      ("Permissions-Policy", "camera=(), microphone=(), geolocation=(self), payment=(self)"),

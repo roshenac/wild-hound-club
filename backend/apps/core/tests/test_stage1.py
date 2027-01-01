@@ -91,6 +91,7 @@ def test_error_shapes(client):
     r = client.put("/api/admin/config/shop-visibility", "", content_type="application/json", **H("user_admin"))
     assert r.json() == {"detail": [{"type": "missing", "loc": ["body"], "msg": "Field required", "input": None}]}
     assert r["Cache-Control"] == "no-store" and r["X-Frame-Options"] == "DENY"
+    assert len(r["X-Request-ID"]) == 32 and all(c in "0123456789abcdef" for c in r["X-Request-ID"])
 
 
 @pytest.mark.django_db

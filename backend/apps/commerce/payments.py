@@ -5,13 +5,12 @@ webhook deliveries."""
 import json
 import logging
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from typing import Optional
 
 import stripe
 from django.conf import settings
 from django.db import transaction
-from django.db.models import F, Q
 
 from apps.accounts import members as m
 from apps.commerce import shop
@@ -19,6 +18,7 @@ from apps.commerce.mailers import send_order_confirmation
 from apps.core.api import ApiError, api_path, endpoint, row
 from apps.core.notify import notify
 from apps.data.models import EventBooking, PaymentTransaction as T, User
+from apps.commerce.payment_records import claim_fulfilment, now, set_tx, tx_create, tx_get, unfulfilled
 from apps.training.catalogue import get_config, get_skill, list_skills
 from apps.training.progress import award as _award, award_membership_points, unlock, unlocked_slugs
 from models.payments import PaymentStatus, PortalIn, PortalOut, StuckPayment
@@ -75,11 +75,6 @@ def purchase_copy(tx):
     )))
 
 MAX_AUTO_RETRIES, CLAIM_MINUTES = 12, 5
-COLS = {f.column: f.attname for f in T._meta.concrete_fields}
-
-
-def now() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 def sync_catalog() -> None:
@@ -156,54 +151,6 @@ def create_session(kwargs: dict, tax_mode: str):
 
 def delivery_pence() -> int:
     return int(get_config().get("shop_delivery_pence", DEFAULT_DELIVERY_PENCE))
-
-
-# ---------- payment records ----------
-def _tx(d: dict) -> dict:
-    return {**d, "lines": (d.get("meta") or {}).get("lines", [])}
-
-
-def _vals(doc: dict) -> dict:
-    return {COLS[k]: v for k, v in doc.items() if k in COLS}
-
-
-def tx_create(doc: dict) -> None:
-    data = {**doc}
-    if "lines" in data:
-        data["meta"] = {**(data.get("meta") or {}), "lines": data.pop("lines")}
-    T.objects.create(**_vals({"updated_at": now(), **data}))
-
-
-def tx_get(session_id: str) -> Optional[dict]:
-    x = T.objects.filter(session_id=session_id).first()
-    return _tx(row(x)) if x else None
-
-
-def set_tx(session_id: str, only_if_status_in=None, only_if_status_not=None, **changes) -> int:
-    qs = T.objects.filter(session_id=session_id)
-    if only_if_status_in is not None:
-        qs = qs.filter(payment_status__in=list(only_if_status_in))
-    if only_if_status_not is not None:
-        qs = qs.exclude(payment_status=only_if_status_not)
-    return qs.update(**_vals({**changes, "updated_at": now()}))
-
-
-def claim_fulfilment(session_id: str, minutes: int) -> Optional[dict]:
-    """Atomically claim a paid, unfulfilled payment (a stale claim from a crashed attempt expires)."""
-    t = now()
-    n = (T.objects.filter(Q(fulfil_claimed_until__isnull=True) | Q(fulfil_claimed_until__lt=t), session_id=session_id,
-                          payment_status="paid", fulfilled=False)
-         .update(fulfil_claimed_until=t + timedelta(minutes=minutes), fulfil_attempts=F("fulfil_attempts") + 1))
-    return tx_get(session_id) if n else None
-
-
-def unfulfilled(older_than=None, max_attempts=None, limit: int = 200) -> list[dict]:
-    qs = T.objects.filter(payment_status="paid", fulfilled=False)
-    if older_than is not None:
-        qs = qs.filter(updated_at__lt=older_than)
-    if max_attempts is not None:
-        qs = qs.filter(fulfil_attempts__lt=max_attempts)
-    return [_tx(row(x)) for x in qs.order_by("-updated_at")[:limit]]
 
 
 # ---------- hand-over (exactly once) ----------

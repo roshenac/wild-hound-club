@@ -5,12 +5,11 @@ import { AdminFreeButton } from "@/components/AdminShortcut";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { ArrowLeft, Info, KeyRound, LogOut, Trash2 } from "lucide-react";
+import { ArrowLeft, KeyRound, LogOut, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { PageHeader, Panel } from "@/components/ui-kit";
 import { apiBlob, apiPatch, apiPost, errorMessage } from "@/lib/api";
 import { OFFLINE_BOOT } from "@/lib/offline";
@@ -23,7 +22,7 @@ import { MY_PHOTO_KEY, MyAvatar } from "@/components/MyAvatar";
 import { compress } from "@/lib/image";
 import { apiDelete, apiUpload } from "@/lib/api";
 import { PhotoCropDialog } from "@/components/PhotoCropDialog";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { FieldInfoLabel } from "@/components/FieldInfoLabel";
 
 function ProfilePhotoPanel() {
   const qc = useQueryClient();
@@ -119,16 +118,7 @@ export default function Account() {
   };
   const field = (key: keyof ProfileUpdate, label: string, type = "text") => (
     <div className="grid gap-1.5">
-      <div className="flex items-center gap-1.5">
-        <Label htmlFor={`acc-${key}`}>{label}</Label>
-        <Popover>
-          <PopoverTrigger type="button" aria-label={`More information about ${label}`} data-testid={`account-${key.replace("_", "-")}-info`}
-            className="inline-flex size-6 items-center justify-center rounded-full text-sage transition-colors hover:bg-cream hover:text-forest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest">
-            <Info className="size-4" />
-          </PopoverTrigger>
-          <PopoverContent align="start" className="w-64 text-sm leading-relaxed text-forest">{fieldNotes[key]}</PopoverContent>
-        </Popover>
-      </div>
+      <FieldInfoLabel htmlFor={`acc-${key}`} label={label} note={fieldNotes[key]} testId={`account-${key.replace("_", "-")}-info`} />
       <Input
         id={`acc-${key}`}
         type={type}
@@ -157,16 +147,7 @@ export default function Account() {
             {field("first_name", "First name")}
             {field("last_name", "Last name")}
             <div className="grid gap-1.5 sm:col-span-2">
-              <div className="flex items-center gap-1.5">
-                <Label>Email</Label>
-                <Popover>
-                  <PopoverTrigger type="button" aria-label="More information about Email" data-testid="account-email-info"
-                    className="inline-flex size-6 items-center justify-center rounded-full text-sage transition-colors hover:bg-cream hover:text-forest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest">
-                    <Info className="size-4" />
-                  </PopoverTrigger>
-                  <PopoverContent align="start" className="w-64 text-sm leading-relaxed text-forest">Used to sign in and receive account and membership emails. Club admins can see it.</PopoverContent>
-                </Popover>
-              </div>
+              <FieldInfoLabel label="Email" note="Used to sign in and receive account and membership emails. Club admins can see it." testId="account-email-info" />
               <Input value={me?.email ?? ""} disabled data-testid="account-email-value" />
             </div>
             {field("phone", "Phone", "tel")}

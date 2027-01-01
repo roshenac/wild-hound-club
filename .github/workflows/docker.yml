@@ -63,6 +63,11 @@ jobs:
           curl -fsS http://127.0.0.1:8080/ | grep -qi '<html'
           curl -fsS -H 'Host: club.example.com' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8080/api/config > /dev/null
           docker compose -f compose.ci.yml exec -T wildhound python docker/health.py
+      - name: Check key browser journeys
+        run: |
+          docker run --rm --network host -v "$PWD:/src:ro" -w /tmp \
+            mcr.microsoft.com/playwright:v1.58.2-noble \
+            sh -c 'npm install --no-save --prefix /tmp/browser-tools playwright@1.58.2 && PLAYWRIGHT_MODULE=/tmp/browser-tools/node_modules/playwright BROWSER_TEST_BASE_URL=http://127.0.0.1:8080 node --test /src/frontend/tests/browser/*.test.mjs'
       - name: Run Django tests
         run: |
           docker compose -f compose.ci.yml exec -T wildhound python -c 'import config.settings.combined; import os; os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings.test"; import pytest; raise SystemExit(pytest.main(["-c", "pytest-django.ini", "-q", "-p", "no:cacheprovider"]))'

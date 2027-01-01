@@ -5,7 +5,7 @@ import { AdminFreeButton } from "@/components/AdminShortcut";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { ArrowLeft, KeyRound, LogOut, Trash2 } from "lucide-react";
+import { ArrowLeft, Info, KeyRound, LogOut, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -23,6 +23,7 @@ import { MY_PHOTO_KEY, MyAvatar } from "@/components/MyAvatar";
 import { compress } from "@/lib/image";
 import { apiDelete, apiUpload } from "@/lib/api";
 import { PhotoCropDialog } from "@/components/PhotoCropDialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 function ProfilePhotoPanel() {
   const qc = useQueryClient();
@@ -111,14 +112,23 @@ export default function Account() {
 
   const fieldNotes: Record<keyof ProfileUpdate, string> = {
     first_name: "Shown to members in club areas and used in messages from the club.",
-    last_name: "Shown to club admins and used in your member and booking records.",
-    phone: "Saved to your account profile. The app does not currently use it elsewhere.",
-    country: "Saved to your account profile. The app does not currently use it elsewhere.",
+    last_name: "Shown to club admins in member and booking records.",
+    phone: "Used to prefill the owner phone on a dog’s medical card. Changing the dog’s number won’t change this one.",
+    country: "Included in the member CSV export available to club admins.",
     instagram_handle: "Shown to club admins only. Enter your handle with or without @.",
   };
   const field = (key: keyof ProfileUpdate, label: string, type = "text") => (
     <div className="grid gap-1.5">
-      <Label htmlFor={`acc-${key}`}>{label}</Label>
+      <div className="flex items-center gap-1.5">
+        <Label htmlFor={`acc-${key}`}>{label}</Label>
+        <Popover>
+          <PopoverTrigger aria-label={`More information about ${label}`} data-testid={`account-${key.replace("_", "-")}-info`}
+            className="inline-flex size-6 items-center justify-center rounded-full text-sage transition-colors hover:bg-cream hover:text-forest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest">
+            <Info className="size-4" />
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-64 text-sm leading-relaxed text-forest">{fieldNotes[key]}</PopoverContent>
+        </Popover>
+      </div>
       <Input
         id={`acc-${key}`}
         type={type}
@@ -127,7 +137,6 @@ export default function Account() {
         onChange={(e) => setForm({ ...form, [key]: e.target.value })}
         data-testid={`account-${key.replace("_", "-")}-input`}
       />
-      <p className="text-xs leading-relaxed text-sage">{fieldNotes[key]}</p>
     </div>
   );
 
@@ -148,9 +157,17 @@ export default function Account() {
             {field("first_name", "First name")}
             {field("last_name", "Last name")}
             <div className="grid gap-1.5 sm:col-span-2">
-              <Label>Email</Label>
+              <div className="flex items-center gap-1.5">
+                <Label>Email</Label>
+                <Popover>
+                  <PopoverTrigger aria-label="More information about Email" data-testid="account-email-info"
+                    className="inline-flex size-6 items-center justify-center rounded-full text-sage transition-colors hover:bg-cream hover:text-forest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest">
+                    <Info className="size-4" />
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-64 text-sm leading-relaxed text-forest">Used to sign in and receive account and membership emails. Club admins can see it.</PopoverContent>
+                </Popover>
+              </div>
               <Input value={me?.email ?? ""} disabled data-testid="account-email-value" />
-              <p className="text-xs leading-relaxed text-sage">Used to sign in and receive account and membership emails. Club admins can see it.</p>
             </div>
             {field("phone", "Phone", "tel")}
             {field("country", "Country")}

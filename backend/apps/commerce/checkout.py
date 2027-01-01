@@ -16,7 +16,7 @@ from apps.training.progress import unlocked_slugs
 from models.payments import CheckoutIn, CheckoutOut, Pricing
 from apps.commerce import payments as payment_service
 from apps.commerce.payments import (
-    CATALOG, CURRENCY, LOOKUP, PRICE_PENCE, TAX_DIGITAL, TAX_PHYSICAL,
+    CATALOG, CURRENCY, LOOKUP, PRICE_PENCE, TAX_DIGITAL, TAX_PHYSICAL, check_origin,
     acceptance, delivery_pence, fulfil, now,
     require_terms, stripe_ready, tx_create,
 )
@@ -27,14 +27,6 @@ logger = logging.getLogger(__name__)
 def pricing(request):
     return Pricing(membership_gbp=PRICE_PENCE["membership"] / 100, skill_unlock_gbp=PRICE_PENCE["skill_unlock"] / 100,
                    delivery_gbp=delivery_pence() / 100, payments_ready=bool(os.environ.get("STRIPE_SECRET_KEY")))
-
-
-def check_origin(origin_url: str, request) -> str:
-    # Never construct payment return links from an untrusted forwarded header.
-    expected = os.environ.get("APP_URL", "").strip().rstrip("/") or request.build_absolute_uri("/").rstrip("/")
-    if origin_url.rstrip("/") != expected:
-        raise ApiError(400, "Invalid origin_url")
-    return expected
 
 
 def require_admin_free(me: dict, admin_free: bool) -> bool:

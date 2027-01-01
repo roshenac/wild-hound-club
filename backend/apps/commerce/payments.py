@@ -124,6 +124,14 @@ def stripe_ready() -> None:
     stripe.api_key = key
 
 
+def check_origin(origin_url: str, request) -> str:
+    # Never construct payment return links from an untrusted forwarded header.
+    expected = os.environ.get("APP_URL", "").strip().rstrip("/") or request.build_absolute_uri("/").rstrip("/")
+    if origin_url.rstrip("/") != expected:
+        raise ApiError(400, "Invalid origin_url")
+    return expected
+
+
 def require_terms(me: dict, version: str) -> None:
     if version != TERMS_VERSION:
         raise ApiError(400, "Please accept the Terms & Conditions to continue")

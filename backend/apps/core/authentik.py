@@ -457,6 +457,10 @@ def user_settings(request):
     if not request.user.is_authenticated:
         return HttpResponseRedirect("/sign-in")
     target = os.environ.get("AUTHENTIK_USER_SETTINGS_URL", "").strip()
+    if not target:
+        discovery = urlsplit(os.environ.get("AUTHENTIK_DISCOVERY_URL", "").strip())
+        if discovery.scheme == "https" and discovery.hostname and discovery.username is None:
+            target = urlunsplit((discovery.scheme, discovery.netloc, "/if/user/", "", "#/settings"))
     if not target.startswith("https://"):
         return JsonResponse({"detail": "Authentik user settings are not configured."}, status=503)
     return HttpResponseRedirect(target)

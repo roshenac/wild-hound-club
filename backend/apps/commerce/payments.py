@@ -16,6 +16,7 @@ from apps.accounts import members as m
 from apps.commerce import shop
 from apps.commerce.mailers import send_order_confirmation
 from apps.core.api import ApiError, api_path, endpoint, row
+from apps.core.admin_email import send_membership_active_email
 from apps.core.notify import notify
 from apps.data.models import EventBooking, PaymentTransaction as T, User
 from apps.commerce.payment_records import claim_fulfilment, now, set_tx, tx_create, tx_get, unfulfilled
@@ -190,11 +191,17 @@ def fulfil(tx: dict, s: dict) -> None:
     uid, kind = tx["user_id"], tx.get("kind")
     if kind == "membership":
         facts = _subscription_facts(s.get("subscription"))
-        User.objects.filter(user_id=uid).update(
-            membership_status=MEMBERSHIP_STATUS.get(facts.get("status") or "active", "active"),
-            membership_renews_at=facts.get("renews_at"), stripe_customer_id=s.get("customer"),
-            stripe_subscription_id=s.get("subscription"), subscription_status=facts.get("status"),
-            membership_cancels_at_period_end=False, membership_provider="stripe")
+        membership_status = MEMBERSHIP_STATUS.get(facts.get("status") or "active", "active")
+        with transaction.atomic():
+            member = User.objects.select_for_update().filter(user_id=uid).first()
+            became_active = bool(member and membership_status == "active" and member.membership_status != "active")
+            User.objects.filter(user_id=uid).update(
+                membership_status=membership_status,
+                membership_renews_at=facts.get("renews_at"), stripe_customer_id=s.get("customer"),
+                stripe_subscription_id=s.get("subscription"), subscription_status=facts.get("status"),
+                membership_cancels_at_period_end=False, membership_provider="stripe")
+            if became_active:
+                transaction.on_commit(lambda: send_membership_active_email(uid, "Stripe"))
         for dog in m.dogs_of(uid):
             grant_membership(dog)
         notify(uid, "Welcome to Wild Hound Club membership — every skill is now unlocked for your dogs.", "/skills")
@@ -373,7 +380,13 @@ def sync_subscription(obj: dict) -> None:
         changes["subscription_status"] = obj["status"]
     if status:
         changes["membership_status"] = status
-    User.objects.filter(stripe_subscription_id=obj["id"]).update(**changes)
+    with transaction.atomic():
+        member = User.objects.select_for_update().filter(stripe_subscription_id=obj["id"]).first()
+        if member:
+            became_active = status == "active" and member.membership_status != "active"
+            User.objects.filter(pk=member.pk).update(**changes)
+            if became_active:
+                transaction.on_commit(lambda: send_membership_active_email(member.user_id, "Stripe"))
     T.objects.filter(stripe_subscription_id=obj["id"]).update(subscription_status=obj.get("status"), updated_at=now())
 
 

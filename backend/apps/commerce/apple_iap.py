@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from apps.core.api import ApiError, api_path, endpoint
 from apps.data.models import PaymentTransaction, User
 from apps.commerce.payments import grant_membership, now, require_terms
+from apps.core.admin_email import send_membership_active_email
 from apps.accounts import members as member_service
 
 logger = logging.getLogger(__name__)
@@ -105,6 +106,7 @@ def _apply_transaction(decoded, expected_user_id=None):
         if (member.membership_provider == "apple" and member.apple_original_transaction_id == original_id
                 and member.membership_renews_at and renews_at and member.membership_renews_at > renews_at):
             return member, transaction_id  # Older Apple notifications must not roll back a newer renewal.
+        became_active = active and member.membership_status != "active"
         same_apple_subscription = member.membership_provider == "apple" and member.apple_original_transaction_id == original_id
         member.apple_original_transaction_id = original_id
         member.membership_provider = "apple"
@@ -115,6 +117,8 @@ def _apply_transaction(decoded, expected_user_id=None):
         member.subscription_status = "active" if active else ("revoked" if revoked else "expired")
         member.save(update_fields=["apple_original_transaction_id", "membership_provider", "membership_status",
                                    "membership_renews_at", "membership_cancels_at_period_end", "subscription_status"])
+        if became_active:
+            transaction.on_commit(lambda: send_membership_active_email(member.user_id, "Apple"))
         paid_at = _expiry(decoded.purchaseDate) or now()
         amount = int(round(decoded.price / 10)) if decoded.price is not None else 1500
         PaymentTransaction.objects.get_or_create(

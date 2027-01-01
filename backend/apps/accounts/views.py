@@ -16,6 +16,7 @@ from apps.accounts.member_admin import manage_member, deletion_path
 from apps.accounts.archive import archive_response
 from apps.accounts.export import build_export
 from apps.core.access import ROLES, effective_role, require_recent_login, change_role
+from apps.core.admin_email import send_admin_email
 from apps.core.api import ApiError, api_path, endpoint, jsonable, row
 from apps.core.storage import IMAGE_TYPES, StorageError, get_object
 from apps.data.models import AuthentikIdentity, Dog as DogRow, File, PodMember, User
@@ -164,6 +165,16 @@ def create_dog(request):
     if member.get("membership_status") == "active":
         from apps.training.progress import grant_membership  # members' new dogs get every skill too
         grant_membership({**dog.model_dump(), "owner_id": member["user_id"]})
+    owner_name = " ".join(part for part in ((member.get("first_name") or "").strip(),
+                                              (member.get("last_name") or "").strip()) if part)
+    send_admin_email(
+        "A dog was added to Wild Hound Club",
+        "A member has added a dog to their account.\n\n"
+        f"Dog: {dog.name}\n"
+        f"Breed: {dog.breed or 'Not provided'}\n"
+        f"Owner: {owner_name or 'Not provided'}\n"
+        f"Email: {member.get('email') or 'Not provided'}\n",
+    )
     return dog
 
 

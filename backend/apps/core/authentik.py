@@ -20,6 +20,7 @@ from django.template.loader import render_to_string
 from django.views.decorators.http import require_GET
 
 from apps.core.access import provision_user
+from apps.core.admin_email import send_admin_email
 from apps.data.models import AuthentikIdentity, RegistrationRequest, User
 
 logger = logging.getLogger(__name__)
@@ -317,6 +318,18 @@ def _registration_names(email):
             .values_list("first_name", "last_name").first())
 
 
+def _schedule_first_member_login_email(email: str, first_name: str, last_name: str) -> None:
+    name = " ".join(part for part in (first_name.strip(), last_name.strip()) if part)
+    base_url = os.environ.get("APP_URL", "https://wildhound.club").strip().rstrip("/")
+    body = (
+        "A new member has completed their first Wild Hound Club sign-in.\n\n"
+        f"Name: {name or 'Not provided'}\n"
+        f"Email: {email}\n\n"
+        f"View members in the admin dashboard: {base_url}/admin"
+    )
+    transaction.on_commit(lambda: send_admin_email("New Wild Hound Club member signed in", body))
+
+
 def _member_session(claims):
     """Only a validated OIDC subject can reopen an existing account."""
     subject = str(claims["sub"])
@@ -362,6 +375,8 @@ def _member_session(claims):
                 AuthentikIdentity.objects.create(subject=subject, issuer=issuer, user=auth)
             except IntegrityError:
                 raise PermissionError("account_needs_admin_help") from None
+            if member.role == "member":
+                _schedule_first_member_login_email(email, member.first_name, member.last_name)
             return auth, member.user_id, True
         if AuthUser.objects.filter(email__iexact=email).exists():
             raise PermissionError("account_needs_admin_help")
@@ -380,6 +395,8 @@ def _member_session(claims):
             raise PermissionError("account_needs_admin_help") from None
         provision_user(auth.username, {"email": email, "first_name": auth.first_name,
                                        "last_name": auth.last_name, "role": "admin" if bootstrap else "member"})
+        if not bootstrap:
+            _schedule_first_member_login_email(email, auth.first_name, auth.last_name)
         return auth, auth.username, True
 
 

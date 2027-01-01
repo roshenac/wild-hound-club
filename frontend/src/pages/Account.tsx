@@ -109,6 +109,13 @@ export default function Account() {
     onError: (e) => toast.error(errorMessage(e)),
   });
 
+  const fieldNotes: Record<keyof ProfileUpdate, string> = {
+    first_name: "Shown to members in club areas and used in messages from the club.",
+    last_name: "Shown to club admins and used in your member and booking records.",
+    phone: "Saved to your account profile. The app does not currently use it elsewhere.",
+    country: "Saved to your account profile. The app does not currently use it elsewhere.",
+    instagram_handle: "Shown to club admins only. Enter your handle with or without @.",
+  };
   const field = (key: keyof ProfileUpdate, label: string, type = "text") => (
     <div className="grid gap-1.5">
       <Label htmlFor={`acc-${key}`}>{label}</Label>
@@ -120,6 +127,7 @@ export default function Account() {
         onChange={(e) => setForm({ ...form, [key]: e.target.value })}
         data-testid={`account-${key.replace("_", "-")}-input`}
       />
+      <p className="text-xs leading-relaxed text-sage">{fieldNotes[key]}</p>
     </div>
   );
 
@@ -142,11 +150,11 @@ export default function Account() {
             <div className="grid gap-1.5 sm:col-span-2">
               <Label>Email</Label>
               <Input value={me?.email ?? ""} disabled data-testid="account-email-value" />
+              <p className="text-xs leading-relaxed text-sage">Used to sign in and receive account and membership emails. Club admins can see it.</p>
             </div>
             {field("phone", "Phone", "tel")}
             {field("country", "Country")}
             {field("instagram_handle", "Instagram handle")}
-            <p className="-mt-2 text-xs text-sage sm:col-span-2">Shown to club admins only. Enter your handle with or without @.</p>
             <div className="sticky bottom-24 z-10 flex items-center gap-3 rounded-xl bg-white/95 py-2 sm:col-span-2 lg:static lg:bg-transparent">
               <Button type="submit" disabled={save.isPending || !me || !dirty} data-testid="account-save-button">
                 {save.isPending ? "Saving…" : "Save details"}

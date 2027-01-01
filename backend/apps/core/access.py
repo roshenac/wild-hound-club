@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from apps.core.api import ApiError, row
 from apps.data.models import User, UserFavouriteSkill
+from models.names import capitalize_name
 
 logger = logging.getLogger(__name__)
 ROLES = ["admin", "member"]  # highest first
@@ -47,8 +48,8 @@ def provision_user(uid: str, facts: dict) -> dict:
     with transaction.atomic():
         User.objects.filter(Q(role__isnull=True) | Q(role=""), user_id=uid).update(role=facts["role"])
         User.objects.bulk_create([User(
-            user_id=uid, role=facts["role"], email=facts["email"], first_name=facts["first_name"],
-            last_name=facts["last_name"], phone="", country="United Kingdom", membership_status="none",
+            user_id=uid, role=facts["role"], email=facts["email"], first_name=capitalize_name(facts["first_name"]),
+            last_name=capitalize_name(facts["last_name"]), phone="", country="United Kingdom", membership_status="none",
             created_at=timezone.now())], ignore_conflicts=True)
     return member_dict(uid)
 

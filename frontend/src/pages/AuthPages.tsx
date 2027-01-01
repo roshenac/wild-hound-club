@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError, apiPost } from "@/lib/api";
+import { capitalizeName } from "@/lib/names";
 
 const AUTH_ERRORS: Record<string, string> = {
   not_wildhound_member: "This email isn't registered with Wild Hound Club. Submit a registration request first.",
@@ -72,7 +73,7 @@ function AuthForm({ mode, closed = false }: { mode: "sign-in" | "sign-up"; close
     {requestSubmitted ? <><h2 className="mb-3 font-heading text-2xl text-forest">Request sent</h2><p className="text-sm text-sage">Your registration request has been sent to the club admins for review.</p><p className="my-4 rounded-xl border-2 border-[#D9B451] bg-[#FBF1CE] px-4 py-3 text-center text-base font-bold text-forest">Please allow up to 48 hours for review.</p><p className="text-sm text-sage">If approved, we’ll email you the next steps to set up your account.</p></> : <>
     <h2 className="mb-5 font-heading text-2xl text-forest">{signingUp ? "Join the pack" : "Welcome back"}</h2>
     <form className="grid gap-4" onSubmit={submit}>
-      {signingUp && <div className="grid grid-cols-2 gap-3"><div className="grid gap-1.5"><Label htmlFor="auth-first">First name</Label><Input id="auth-first" value={first} onChange={e => setFirst(e.target.value)} maxLength={60} required /></div><div className="grid gap-1.5"><Label htmlFor="auth-last">Last name</Label><Input id="auth-last" value={last} onChange={e => setLast(e.target.value)} maxLength={60} /></div></div>}
+      {signingUp && <div className="grid grid-cols-2 gap-3"><div className="grid gap-1.5"><Label htmlFor="auth-first">First name</Label><Input id="auth-first" value={first} onChange={e => setFirst(e.target.value)} onBlur={e => setFirst(capitalizeName(e.target.value))} autoCapitalize="words" maxLength={60} required /></div><div className="grid gap-1.5"><Label htmlFor="auth-last">Last name</Label><Input id="auth-last" value={last} onChange={e => setLast(e.target.value)} onBlur={e => setLast(capitalizeName(e.target.value))} autoCapitalize="words" maxLength={60} /></div></div>}
       <div className="grid gap-1.5"><Label htmlFor="auth-email">Email</Label><Input id="auth-email" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required /></div>
       {!signingUp && <label className="flex items-center gap-2 text-sm text-forest">
         <input type="checkbox" checked={rememberMe} onChange={e => setRememberMe(e.target.checked)} className="size-4 accent-forest" data-testid="remember-me-checkbox" />

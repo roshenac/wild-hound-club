@@ -4,6 +4,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from models.core import UTCDateTime
+from models.names import capitalize_name
 
 
 class ConfirmMissingInvitation(BaseModel):
@@ -69,7 +70,7 @@ class RegistrationRequestIn(BaseModel):
     @field_validator("first_name", "last_name")
     @classmethod
     def _strip(cls, v: str) -> str:
-        return v.strip()
+        return capitalize_name(v)
 
 
 class RegistrationRequest(BaseModel):
@@ -81,6 +82,11 @@ class RegistrationRequest(BaseModel):
     created_at: UTCDateTime
     reviewed_at: Optional[UTCDateTime] = None
     reviewed_by: Optional[str] = None
+
+    @field_validator("first_name", "last_name")
+    @classmethod
+    def _capitalise_names(cls, value: str) -> str:
+        return capitalize_name(value)
 
 
 class SignupAdmin(BaseModel):

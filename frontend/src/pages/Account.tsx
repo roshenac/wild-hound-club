@@ -23,6 +23,7 @@ import { compress } from "@/lib/image";
 import { apiDelete, apiUpload } from "@/lib/api";
 import { PhotoCropDialog } from "@/components/PhotoCropDialog";
 import { FieldInfoLabel } from "@/components/FieldInfoLabel";
+import { capitalizeName } from "@/lib/names";
 
 function ProfilePhotoPanel() {
   const qc = useQueryClient();
@@ -125,6 +126,10 @@ export default function Account() {
         value={form[key]}
         maxLength={key === "instagram_handle" ? 30 : 60}
         onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+        onBlur={(e) => {
+          if (key === "first_name" || key === "last_name") setForm((current) => ({ ...current, [key]: capitalizeName(e.target.value) }));
+        }}
+        autoCapitalize={key === "first_name" || key === "last_name" ? "words" : undefined}
         data-testid={`account-${key.replace("_", "-")}-input`}
       />
     </div>

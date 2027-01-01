@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 from typing import Annotated
 
 from pydantic import computed_field, AfterValidator, BaseModel, Field, field_validator, model_validator
+from models.names import capitalize_name
 
 # Datetimes are stored as UTC; tag any naive value so JSON always carries the offset.
 UTCDateTime = Annotated[datetime, AfterValidator(lambda d: d if d.tzinfo else d.replace(tzinfo=timezone.utc))]
@@ -38,6 +39,11 @@ class Profile(BaseModel):
     def has_photo(self) -> bool:
         return bool(self.photo_path)
 
+    @field_validator("first_name", "last_name")
+    @classmethod
+    def _capitalise_names(cls, value: str) -> str:
+        return capitalize_name(value)
+
 
 class ProfileUpdate(BaseModel):
     first_name: str = Field("", max_length=60)
@@ -45,6 +51,11 @@ class ProfileUpdate(BaseModel):
     phone: str = Field("", max_length=30)
     country: str = Field("", max_length=60)
     instagram_handle: str = Field("", max_length=30)
+
+    @field_validator("first_name", "last_name")
+    @classmethod
+    def _capitalise_names(cls, value: str) -> str:
+        return capitalize_name(value)
 
     @field_validator("instagram_handle")
     @classmethod
@@ -236,6 +247,11 @@ class MemberRow(BaseModel):
     dog_count: int = 0
     created_at: Optional[UTCDateTime] = None
     deletion_scheduled_for: Optional[UTCDateTime] = None
+
+    @field_validator("first_name", "last_name")
+    @classmethod
+    def _capitalise_names(cls, value: str) -> str:
+        return capitalize_name(value)
 
 
 class MembersResponse(BaseModel):

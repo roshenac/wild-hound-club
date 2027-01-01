@@ -15,6 +15,7 @@ from django.views.decorators.http import require_http_methods
 from apps.core.access import signups_open
 from apps.core.push import send_registration_request_notification
 from apps.data.models import RegistrationRequest as RegistrationRequestRow
+from models.names import capitalize_name
 
 
 def _body(request):
@@ -50,8 +51,8 @@ def register(request):
         return _error("signups_closed", 403)
     data = _body(request)
     email = str(data.get("email", "")).strip().lower()
-    first = str(data.get("first_name", "")).strip()[:150]
-    last = str(data.get("last_name", "")).strip()[:150]
+    first = capitalize_name(str(data.get("first_name", "")))[:150]
+    last = capitalize_name(str(data.get("last_name", "")))[:150]
     if len(email) > 254:
         return _error("Enter a valid email address.")
     try:

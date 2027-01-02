@@ -33,7 +33,7 @@ export function MemberControls({ member, onDeleted }: { member: MemberRow; onDel
     reinstate: "Restore Wild Hound access by adding this member back to the Wild Hound Authentik group. Other groups are unchanged.",
     reset: "Ask Authentik to email a password reset link to " + member.email + ".",
     delete: (state === "cleanup" ? "Wild Hound Authentik access already removed. " : "Remove this member’s Wild Hound Authentik access. ") +
-      "Erase this member’s Wild Hound account, dogs and files now. Keep any Authentik account used by other groups; delete a Wild Hound-created account only if no other groups use it. Financial records are retained. This cannot be undone.",
+      "Erase this member’s Wild Hound account, dogs and files now. Keep any Authentik account used by other groups; delete the external Authentik account when no other groups use it. Financial records are retained. This cannot be undone.",
   };
   const actions: Action[] = state === "active" ? ["reset", "suspend"] : pending ? ["suspend", "reinstate", "delete"]
     : state === "suspended" ? ["reinstate", "delete"] : state === "cleanup" ? ["delete"] : [];

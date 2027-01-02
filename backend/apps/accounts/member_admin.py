@@ -14,7 +14,7 @@ from apps.accounts.members import in_env
 from apps.accounts.purge import purge_member
 from apps.core.api import ApiError, endpoint
 from apps.core.authentik import authentik_api
-from apps.data.models import AuthentikIdentity, RegistrationRequest, User
+from apps.data.models import AuthentikIdentity, User
 
 log = logging.getLogger(__name__)
 
@@ -166,12 +166,6 @@ def _set_members_group(member, subject, *, add):
     return path, verified_active, verified_groups
 
 
-def _authentik_created_by_wildhound(member):
-    return RegistrationRequest.objects.filter(
-        email__iexact=member.email, status="approved", authentik_invitation_id__isnull=False
-    ).exists()
-
-
 def remove_wildhound_authentik_access(member, subject):
     """Remove club membership; return None when Authentik already has no linked user."""
     directory_user = _directory_user(member, subject, require_membership=False, missing_ok=True)
@@ -182,7 +176,10 @@ def remove_wildhound_authentik_access(member, subject):
         _set_members_group(member, subject, add=False)
         _, _, _, group_names, roles = _directory_user(member, subject, require_membership=False)
     other_groups = group_names - {"wildhound-members"}
-    delete_identity = _authentik_created_by_wildhound(member) and not other_groups and not roles
+    # The external user type and Wild Hound folder were verified by
+    # _directory_user. Delete that identity when no other Authentik access
+    # depends on it, including accounts created through public enrollment.
+    delete_identity = not other_groups and not roles
     if delete_identity:
         _request("DELETE", path)
     return delete_identity

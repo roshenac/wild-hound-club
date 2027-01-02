@@ -396,7 +396,10 @@ def _member_session(claims):
             raise PermissionError("account_needs_admin_help")
         if email in admins and not bootstrap:
             raise PermissionError("account_needs_admin_help")
-        if not bootstrap and not is_existing_user_in_members_group(email):
+        # Existing admin-approved invitations are already authorized by the
+        # approval record. Public self-enrollment has no such record, so it
+        # must prove group membership before a local member account is created.
+        if not bootstrap and names is None and not is_existing_user_in_members_group(email):
             raise PermissionError("not_wildhound_member")
         first, last = names or (claims.get("given_name") or claims.get("first_name") or "",
                                 claims.get("family_name") or claims.get("last_name") or "")

@@ -15,7 +15,7 @@ from django.views.decorators.http import require_http_methods
 from apps.core.access import signups_open
 from apps.core.push import send_registration_request_notification
 from apps.core.registration_email import send_registration_request_email
-from apps.data.models import RegistrationRequest as RegistrationRequestRow
+from apps.data.models import RegistrationRequest as RegistrationRequestRow, User as Member
 from models.names import capitalize_name
 
 
@@ -62,8 +62,15 @@ def register(request):
         return _error("Enter a valid email address.")
     if not first:
         return _error("Enter your first name.")
-    if get_user_model().objects.filter(email__iexact=email, is_active=True).exists():
-        return JsonResponse({"request_pending": True, "already_pending": True}, status=202)
+    try:
+        already_registered = (
+            Member.objects.filter(email__iexact=email).exists()
+            or get_user_model().objects.filter(email__iexact=email).exists()
+        )
+    except Exception:
+        return _error("Could not check whether this email is already registered. Please try again.", 503)
+    if already_registered:
+        return _error("An account already exists for this email. Please sign in or contact the club team.", 409)
     existing = RegistrationRequestRow.objects.filter(email=email, status="pending").first()
     if existing:
         return JsonResponse({"request_pending": True, "already_pending": True}, status=202)

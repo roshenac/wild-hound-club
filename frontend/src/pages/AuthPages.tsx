@@ -12,6 +12,8 @@ import { capitalizeName } from "@/lib/names";
 
 const AUTH_ERRORS: Record<string, string> = {
   not_wildhound_member: "Account not found. Please register for Wild Hound Club before signing in.",
+  email_already_registered: "An account already exists for this email. Please sign in or contact the club team.",
+  email_required: "Enter your email address before registering.",
   email_not_registered: "This email isn't registered with Wild Hound Club. Create an account first.",
   registration_not_approved: "Your account is not ready yet. Please finish signup and confirm your email.",
   account_needs_admin_help: "Please contact the club team to link your account.",
@@ -85,7 +87,7 @@ function AuthForm({ mode, closed = false }: { mode: "sign-in" | "sign-up"; close
       {!signingUp && params.get("auth_error") && <p className="text-sm text-destructive" role="alert">{AUTH_ERRORS[params.get("auth_error")!] || "Sign-in could not be completed. Please try again."}</p>}
       <Button type="submit" disabled={busy}>{busy ? "Please wait…" : signingUp ? "Send registration request" : "Log in"}</Button>
     </form>
-    {!closed && <Button type="button" variant="outline" className="mt-3 w-full" onClick={() => window.location.assign("/api/auth/enroll")}>Register</Button>}
+    {!closed && <Button type="button" variant="outline" className="mt-3 w-full" onClick={() => window.location.assign(`/api/auth/enroll?email=${encodeURIComponent(email)}`)}>Register</Button>}
     {signingUp && <p className="mt-2 text-center text-xs text-sage">Try the new Authentik signup flow with CAPTCHA and email confirmation.</p>}
     {!signingUp && <Link className="mt-4 block text-center text-sm text-forest underline" to="/forgot-password">Forgot your password? Authentik manages recovery.</Link>}
     {signingUp && <p className="mt-4 text-center text-sm text-sage">Already a member? <Link className="font-semibold text-forest underline" to="/sign-in">Sign in</Link></p>}

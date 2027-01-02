@@ -12,6 +12,7 @@ import httpx
 import jwt
 from django.conf import settings
 from django.contrib.auth import get_user_model, login, logout
+from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.core.mail import EmailMessage
 from django.db import IntegrityError, transaction
@@ -103,6 +104,15 @@ def is_existing_user_in_members_group(email: str) -> bool:
     # The user list serializer returns group UUIDs in `groups`. Checking that
     # field avoids relying on the group detail serializer's user ID format.
     return group_id in {str(value) for value in matches[0].get("groups", [])}
+
+
+def authentik_user_exists(email: str) -> bool:
+    """Return whether Authentik already has an account with this email."""
+    base, headers = authentik_api()
+    response = httpx.get(base + "core/users/", params={"email": email}, headers=headers, timeout=15)
+    response.raise_for_status()
+    return any(str(user.get("email", "")).strip().casefold() == email.casefold()
+               for user in response.json().get("results", []))
 
 
 class InvitationAccessDenied(Exception):
@@ -288,6 +298,17 @@ def enrollment_start(request):
     """Send public signups to the separately configured Authentik enrollment flow."""
     if not signups_open():
         return HttpResponseRedirect(_frontend_url("/sign-up", signup_error="closed"))
+    email = request.GET.get("email", "").strip().lower()
+    try:
+        validate_email(email)
+    except ValidationError:
+        return HttpResponseRedirect(_frontend_url("/sign-in", auth_error="email_required"))
+    try:
+        if User.objects.filter(email__iexact=email).exists() or authentik_user_exists(email):
+            return HttpResponseRedirect(_frontend_url("/sign-in", auth_error="email_already_registered"))
+    except Exception as exc:
+        logger.warning("Could not check registration email against Authentik (%s)", exc.__class__.__name__)
+        return HttpResponseRedirect(_frontend_url("/sign-in", auth_error="unavailable"))
     configured = os.environ.get("AUTHENTIK_PUBLIC_ENROLLMENT_URL", "").strip()
     parts = urlsplit(configured)
     if (parts.scheme != "https" or not parts.hostname or parts.username is not None or parts.password is not None

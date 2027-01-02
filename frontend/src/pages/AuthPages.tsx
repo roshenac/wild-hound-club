@@ -11,9 +11,9 @@ import { ApiError, apiPost } from "@/lib/api";
 import { capitalizeName } from "@/lib/names";
 
 const AUTH_ERRORS: Record<string, string> = {
-  not_wildhound_member: "This email isn't registered with Wild Hound Club. Submit a registration request first.",
-  email_not_registered: "This email isn't registered with Wild Hound Club. Submit a registration request first.",
-  registration_not_approved: "Your registration is still awaiting admin approval.",
+  not_wildhound_member: "This account has not completed Wild Hound Club signup. Please finish the email confirmation, then try again.",
+  email_not_registered: "This email isn't registered with Wild Hound Club. Create an account first.",
+  registration_not_approved: "Your account is not ready yet. Please finish signup and confirm your email.",
   account_needs_admin_help: "Please contact the club team to link your account.",
   account_mismatch: "Authentik signed you in with a different email. Sign out of Authentik and try again.",
   account_disabled: "This account is disabled. Please contact the club team.",
@@ -72,6 +72,8 @@ function AuthForm({ mode, closed = false }: { mode: "sign-in" | "sign-up"; close
   return <AuthLayout><div className="w-full max-w-sm rounded-2xl border border-sand bg-white p-6 shadow-sm" data-testid={signingUp ? "sign-up-form" : "sign-in-form"}>
     {requestSubmitted ? <><h2 className="mb-3 font-heading text-2xl text-forest">Request sent</h2><p className="text-sm text-sage">Your registration request has been sent to the club admins for review.</p><p className="my-4 rounded-xl border-2 border-[#D9B451] bg-[#FBF1CE] px-4 py-3 text-center text-base font-bold text-forest">Please allow up to 48 hours for review.</p><p className="text-sm text-sage">If approved, we’ll email you the next steps to set up your account.</p></> : <>
     <h2 className="mb-5 font-heading text-2xl text-forest">{signingUp ? "Join the pack" : "Welcome back"}</h2>
+    {signingUp && params.get("signup_error") === "unavailable" && <p className="mb-4 text-sm text-destructive" role="alert">Signup is not configured right now. Please try again later.</p>}
+    {signingUp && params.get("signup_error") === "closed" && <p className="mb-4 text-sm text-destructive" role="alert">New memberships are paused. Join the waiting list below.</p>}
     <form className="grid gap-4" onSubmit={submit}>
       {signingUp && <div className="grid grid-cols-2 gap-3"><div className="grid gap-1.5"><Label htmlFor="auth-first">First name</Label><Input id="auth-first" value={first} onChange={e => setFirst(e.target.value)} onBlur={e => setFirst(capitalizeName(e.target.value))} autoCapitalize="words" maxLength={60} required /></div><div className="grid gap-1.5"><Label htmlFor="auth-last">Last name</Label><Input id="auth-last" value={last} onChange={e => setLast(e.target.value)} onBlur={e => setLast(capitalizeName(e.target.value))} autoCapitalize="words" maxLength={60} /></div></div>}
       <div className="grid gap-1.5"><Label htmlFor="auth-email">Email</Label><Input id="auth-email" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required /></div>
@@ -83,10 +85,12 @@ function AuthForm({ mode, closed = false }: { mode: "sign-in" | "sign-up"; close
       {!signingUp && params.get("auth_error") && <p className="text-sm text-destructive" role="alert">{AUTH_ERRORS[params.get("auth_error")!] || "Sign-in could not be completed. Please try again."}</p>}
       <Button type="submit" disabled={busy}>{busy ? "Please wait…" : signingUp ? "Send registration request" : "Log in"}</Button>
     </form>
+    {!closed && <Button type="button" variant="outline" className="mt-3 w-full" onClick={() => window.location.assign("/api/auth/enroll")}>Trial register</Button>}
+    {signingUp && <p className="mt-2 text-center text-xs text-sage">Try the new Authentik signup flow with CAPTCHA and email confirmation.</p>}
     {!signingUp && <Link className="mt-4 block text-center text-sm text-forest underline" to="/forgot-password">Forgot your password? Authentik manages recovery.</Link>}
     <p className="mt-4 text-center text-sm text-sage">{signingUp ? "Already a member? " : "New to the club? "}<Link className="font-semibold text-forest underline" to={signingUp ? "/sign-in" : "/sign-up"}>{signingUp ? "Sign in" : "Create an account"}</Link></p>
     {closed && <p className="mt-3 text-center text-sm text-sage">New memberships are paused. <Link to="/sign-up" className="font-semibold text-forest underline">Join the waiting list</Link></p>}
-  </>}</div></AuthLayout>;
+    </>}</div></AuthLayout>;
 }
 
 export function SignInPage() {

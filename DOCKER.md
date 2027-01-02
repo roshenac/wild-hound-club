@@ -114,6 +114,16 @@ WH_SMTP_FROM=noreply@wildhound.club
 
 Enter the SMTP password privately on the server. Keep `WH_RECEIPTS_ENABLED=false` if purchase emails should stay disabled; invitation email uses the same SMTP settings but has its own enable flag. The sender address must be an authorised, verified sender for the DuoCircle service. Recreate the Wild Hound app after setting these values. Approval and Resend invitation send a fresh link automatically; existing Authentik accounts are added to `wildhound-members` without an invitation email. Check the app logs and DuoCircle delivery history if an invitation email fails. SMTP acceptance does not guarantee inbox delivery.
 
+## Public self-service signup
+
+The Join the pack page redirects to a separate, public Authentik enrollment flow when signups are open. Configure this additional server environment value after creating that flow:
+
+```dotenv
+AUTHENTIK_PUBLIC_ENROLLMENT_URL=https://auth.wildhound.club/if/flow/wildhound-public-enrollment/
+```
+
+Keep `AUTHENTIK_ENROLLMENT_URL` for the existing admin invitation flow. In the public Authentik flow, collect first name, last name, email and password; run the CAP CAPTCHA stage; create the Authentik user and add it to the `wildhound-members` group; then send email verification and activate the account only after the user follows the confirmation link. Finish with User Login and redirect to `/api/auth/login?reauth=1&redirect_url=%2F` on `https://wildhound.club`. Authentik must return `email_verified=true` in the OIDC ID token. The app checks the verified email and members-group membership before creating the local member account. The app's signup open/closed setting controls whether the Join the pack redirect is available.
+
 ## Phone alerts for registration requests
 
 Wild Hound uses standard Web Push for administrator registration alerts. iPhone users must add `https://wildhound.club` to the Home Screen, open that Home Screen app, sign in as an administrator, and tap **Get phone alerts** in **Admin → New sign-ups**. iOS asks for notification permission. The separate App Store wrapper does not itself subscribe to web push.

@@ -19,7 +19,7 @@ from django.http import HttpResponseRedirect, JsonResponse
 from django.template.loader import render_to_string
 from django.views.decorators.http import require_GET
 
-from apps.core.access import provision_user
+from apps.core.access import provision_user, signups_open
 from apps.core.admin_email import send_admin_email
 from apps.data.models import AuthentikIdentity, RegistrationRequest, User
 
@@ -283,6 +283,20 @@ def login_start(request):
     return HttpResponseRedirect(f"{metadata['authorization_endpoint']}?{urlencode(params)}")
 
 
+@require_GET
+def enrollment_start(request):
+    """Send public signups to the separately configured Authentik enrollment flow."""
+    if not signups_open():
+        return HttpResponseRedirect(_frontend_url("/sign-up", signup_error="closed"))
+    configured = os.environ.get("AUTHENTIK_PUBLIC_ENROLLMENT_URL", "").strip()
+    parts = urlsplit(configured)
+    if (parts.scheme != "https" or not parts.hostname or parts.username is not None or parts.password is not None
+            or not parts.path.startswith("/if/flow/") or parts.query or parts.fragment):
+        logger.error("Public Authentik enrollment flow URL is missing or invalid")
+        return HttpResponseRedirect(_frontend_url("/sign-up", signup_error="unavailable"))
+    return HttpResponseRedirect(urlunsplit((parts.scheme, parts.netloc, parts.path, "", "")))
+
+
 def _verified_claims(code, pending):
     config, metadata = _discovery()
     response = httpx.post(metadata["token_endpoint"], data={
@@ -382,9 +396,13 @@ def _member_session(claims):
             raise PermissionError("account_needs_admin_help")
         if email in admins and not bootstrap:
             raise PermissionError("account_needs_admin_help")
-        if not bootstrap and names is None:
-            raise PermissionError("registration_not_approved")
-        first, last = names or (claims.get("given_name") or "", claims.get("family_name") or "")
+        if not bootstrap and not is_existing_user_in_members_group(email):
+            raise PermissionError("not_wildhound_member")
+        first, last = names or (claims.get("given_name") or claims.get("first_name") or "",
+                                claims.get("family_name") or claims.get("last_name") or "")
+        if not names and not first and claims.get("name"):
+            name_parts = str(claims["name"]).strip().split(maxsplit=1)
+            first, last = name_parts[0], name_parts[1] if len(name_parts) > 1 else ""
         auth = AuthUser(username=str(uuid.uuid4()), email=email,
                         first_name=str(first)[:150], last_name=str(last)[:150], is_active=True)
         auth.set_unusable_password()

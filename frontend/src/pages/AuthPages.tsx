@@ -85,10 +85,10 @@ function AuthForm({ mode, closed = false }: { mode: "sign-in" | "sign-up"; close
       {!signingUp && params.get("auth_error") && <p className="text-sm text-destructive" role="alert">{AUTH_ERRORS[params.get("auth_error")!] || "Sign-in could not be completed. Please try again."}</p>}
       <Button type="submit" disabled={busy}>{busy ? "Please wait…" : signingUp ? "Send registration request" : "Log in"}</Button>
     </form>
-    {!closed && <Button type="button" variant="outline" className="mt-3 w-full" onClick={() => window.location.assign("/api/auth/enroll")}>Trial register</Button>}
+    {!closed && <Button type="button" variant="outline" className="mt-3 w-full" onClick={() => window.location.assign("/api/auth/enroll")}>Register</Button>}
     {signingUp && <p className="mt-2 text-center text-xs text-sage">Try the new Authentik signup flow with CAPTCHA and email confirmation.</p>}
     {!signingUp && <Link className="mt-4 block text-center text-sm text-forest underline" to="/forgot-password">Forgot your password? Authentik manages recovery.</Link>}
-    <p className="mt-4 text-center text-sm text-sage">{signingUp ? "Already a member? " : "New to the club? "}<Link className="font-semibold text-forest underline" to={signingUp ? "/sign-in" : "/sign-up"}>{signingUp ? "Sign in" : "Create an account"}</Link></p>
+    {signingUp && <p className="mt-4 text-center text-sm text-sage">Already a member? <Link className="font-semibold text-forest underline" to="/sign-in">Sign in</Link></p>}
     {closed && <p className="mt-3 text-center text-sm text-sage">New memberships are paused. <Link to="/sign-up" className="font-semibold text-forest underline">Join the waiting list</Link></p>}
     </>}</div></AuthLayout>;
 }

@@ -11,7 +11,7 @@ import { ApiError, apiPost } from "@/lib/api";
 import { capitalizeName } from "@/lib/names";
 
 const AUTH_ERRORS: Record<string, string> = {
-  not_wildhound_member: "This account has not completed Wild Hound Club signup. Please finish the email confirmation, then try again.",
+  not_wildhound_member: "Account not found. Please register for Wild Hound Club before signing in.",
   email_not_registered: "This email isn't registered with Wild Hound Club. Create an account first.",
   registration_not_approved: "Your account is not ready yet. Please finish signup and confirm your email.",
   account_needs_admin_help: "Please contact the club team to link your account.",

@@ -361,7 +361,7 @@ def _member_session(claims):
                 raise PermissionError("account_disabled")
             if (not member or member.email.lower() != email or auth.email.lower() != email
                     or (identity.issuer and identity.issuer != issuer)):
-                raise PermissionError("account_needs_admin_help")
+                raise PermissionError("linked_identity_mismatch")
             # Existing links predate issuer storage. Pin once after all checks.
             if issuer and not identity.issuer:
                 identity.issuer = issuer
@@ -378,7 +378,7 @@ def _member_session(claims):
             # pre-provisioned locally by the admin approval flow. Link their
             # verified OIDC subject on first sign-in, after rechecking group access.
             if AuthUser.objects.filter(email__iexact=email).exists():
-                raise PermissionError("account_needs_admin_help")
+                raise PermissionError("member_has_local_auth_user")
             if not is_existing_user_in_members_group(email):
                 raise PermissionError("registration_not_approved")
             auth = AuthUser(username=member.user_id, email=email,
@@ -388,14 +388,14 @@ def _member_session(claims):
             try:
                 AuthentikIdentity.objects.create(subject=subject, issuer=issuer, user=auth)
             except IntegrityError:
-                raise PermissionError("account_needs_admin_help") from None
+                raise PermissionError("authentik_subject_already_linked") from None
             if member.role == "member":
                 _schedule_first_member_login_email(email, member.first_name, member.last_name)
             return auth, member.user_id, True
         if AuthUser.objects.filter(email__iexact=email).exists():
-            raise PermissionError("account_needs_admin_help")
+            raise PermissionError("existing_local_auth_user")
         if email in admins and not bootstrap:
-            raise PermissionError("account_needs_admin_help")
+            raise PermissionError("admin_subject_mismatch")
         # Existing admin-approved invitations are already authorized by the
         # approval record. Public self-enrollment has no such record, so it
         # must prove group membership before a local member account is created.
@@ -413,7 +413,7 @@ def _member_session(claims):
         try:
             AuthentikIdentity.objects.create(subject=subject, issuer=issuer, user=auth)
         except IntegrityError:
-            raise PermissionError("account_needs_admin_help") from None
+            raise PermissionError("authentik_subject_already_linked") from None
         provision_user(auth.username, {"email": email, "first_name": auth.first_name,
                                        "last_name": auth.last_name, "role": "admin" if bootstrap else "member"})
         if not bootstrap:
@@ -462,7 +462,15 @@ def callback(request):
         return HttpResponseRedirect(_frontend_url(pending.get("redirect", "/")))
     except PermissionError as exc:
         record("login.denied", 403)
-        code = str(exc) if str(exc) in {"registration_not_approved", "account_needs_admin_help", "account_disabled"} else "failed"
+        reason = str(exc)
+        logger.warning("Authentik OIDC callback denied (stage=%s, reason=%s)", stage, reason)
+        admin_link_reasons = {
+            "account_needs_admin_help", "linked_identity_mismatch", "member_has_local_auth_user",
+            "existing_local_auth_user", "admin_subject_mismatch", "authentik_subject_already_linked",
+        }
+        code = reason if reason in {"registration_not_approved", "account_disabled"} else (
+            "account_needs_admin_help" if reason in admin_link_reasons else "failed"
+        )
         return HttpResponseRedirect(_frontend_url("/sign-in", auth_error=code))
     except Exception as exc:
         record("login.failed", 400)

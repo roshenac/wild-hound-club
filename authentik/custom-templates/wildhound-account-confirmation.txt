@@ -1,0 +1,12 @@
+WILD HOUND CLUB
+
+Welcome to the pack
+
+Thanks for joining Wild Hound Club. Confirm your email address to finish setting up your account.
+
+Confirm my email:
+{{ url }}
+
+This link is valid for {{ expires|timeuntil }}. If you didn’t request a Wild Hound Club account, you can ignore this email.
+
+Wild Hound Club · https://wildhound.club
